@@ -1,6 +1,15 @@
-@import "@fontsource/noto-serif-sc/chinese-simplified-600.css";
+@import "@fontsource/noto-serif-sc/chinese-simplified-500.css";
 @import "@fontsource-variable/inter";
 @import "@fontsource/jetbrains-mono";
+
+@font-face {
+  font-family: "EB Garamond VL";
+  src: url("@fontsource/eb-garamond/files/eb-garamond-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+  size-adjust: 112%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 @tailwind base;
 @tailwind components;
@@ -8,6 +17,14 @@
 
 @layer base {
   :root {
+    /* web/DESIGN.md 动效令牌 */
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --duration-fast: 150ms;
+    --duration-base: 200ms;
+    --duration-slow: 320ms;
+    --stagger: 40ms;
+    --shimmer-cycle: 2s;
+
     /* web/DESIGN.md 浅色主题暖色令牌（奶油底、陶土色、衬线标题） */
     --canvas: #faf9f5;
     --surface: #f5f0e8;
@@ -72,3 +89,122 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* =========================================================================
+   暖色编辑风格文字微光与思考动效 (Specular Text Shimmer & Breathing Dot)
+   参考 motion-primitives TextShimmer (MIT) 与 Vercel AI Elements (Apache-2.0)
+   光斑自左向右以 2s 周期扫过文字
+   ========================================================================= */
+@keyframes vl-shimmer-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.vl-shimmer-neutral {
+  background: linear-gradient(
+    90deg,
+    #787670 0%,
+    #787670 30%,
+    #141413 50%,
+    #787670 70%,
+    #787670 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  display: inline-block;
+  animation: vl-shimmer-sweep 2s linear infinite;
+}
+
+.dark .vl-shimmer-neutral {
+  background: linear-gradient(
+    90deg,
+    #827e77 0%,
+    #827e77 30%,
+    #ffffff 50%,
+    #827e77 70%,
+    #827e77 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.vl-shimmer-accent {
+  background: linear-gradient(
+    90deg,
+    #787670 0%,
+    #787670 30%,
+    #ad5a3c 50%,
+    #787670 70%,
+    #787670 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  display: inline-block;
+  animation: vl-shimmer-sweep 2s linear infinite;
+}
+
+.dark .vl-shimmer-accent {
+  background: linear-gradient(
+    90deg,
+    #827e77 0%,
+    #827e77 30%,
+    #ffad94 50%,
+    #827e77 70%,
+    #827e77 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* 呼吸微光点动效（思考指示灯） */
+@keyframes vl-breathing-dot {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.vl-thinking-dot {
+  display: inline-block;
+  animation: vl-breathing-dot 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* 动效必须遵守 prefers-reduced-motion：关闭位移与循环动画，保留瞬时状态切换 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .vl-shimmer-neutral,
+  .vl-shimmer-accent {
+    animation: none !important;
+    background: none !important;
+    color: currentColor !important;
+  }
+  .vl-thinking-dot {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+

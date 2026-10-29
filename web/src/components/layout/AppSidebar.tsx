@@ -1,6 +1,6 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
-import { X } from "lucide-react";
+import { X, Palette } from "lucide-react";
 import { NAV_ITEMS } from "@/config/navigation";
 import { cn } from "@/lib/utils";
 
@@ -136,6 +136,33 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, onClose }) => {
             );
           })}
         </nav>
+
+        {/* DEV 模式下快捷访问设计与动效实验室 */}
+        {import.meta.env.DEV && (
+          <div className="px-2.5 pb-2">
+            <NavLink
+              to="/__design"
+              onClick={onClose}
+              aria-label="打开设计系统与动效实验室"
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors",
+                  isActive
+                    ? "bg-surface-strong text-ink font-semibold border-l-[3px] border-l-accent pl-[9px]"
+                    : "text-muted hover:text-ink hover:bg-surface-card"
+                )
+              }
+            >
+              <div className="flex items-center gap-2.5">
+                <Palette className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                <span className="truncate">设计实验室</span>
+              </div>
+              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-primary/10 text-primary border border-primary/20">
+                DEV
+              </span>
+            </NavLink>
+          </div>
+        )}
 
         {/* 底部课程与被测靶场提示 */}
         <div className="p-3 border-t border-hairline bg-surface">

@@ -27,12 +27,12 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       )}
     >
       <div>
-        <div className="flex items-center gap-3">
-          <h1 className="font-serif font-semibold text-2xl text-ink tracking-tight">
+        <div className="flex items-center gap-3 flex-wrap">
+          <h1 className="font-serif font-medium text-2xl sm:text-3xl text-ink tracking-tight">
             {title}
           </h1>
           {tag && (
-            <span className="text-xs px-2.5 py-0.5 rounded-sm font-sans font-medium bg-surface text-muted border border-hairline">
+            <span className="text-xs px-2.5 py-0.5 rounded-full font-mono font-medium bg-surface-card text-muted border border-hairline select-none">
               {tag}
             </span>
           )}
