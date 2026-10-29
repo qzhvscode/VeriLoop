@@ -17,6 +17,8 @@ export interface ThinkingBlockProps {
   reducedMotion?: boolean;
   className?: string;
   ariaLabel?: string;
+  variant?: "default" | "accent";
+  showShimmer?: boolean;
 }
 
 export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
@@ -29,6 +31,8 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
   reducedMotion: propReducedMotion,
   className,
   ariaLabel,
+  variant = "accent",
+  showShimmer,
 }) => {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const contentId = useId();
@@ -39,6 +43,8 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
   const defaultSummary = isThinking
     ? `正在深度思考 (${durationSeconds}s)...`
     : `已深度思考 ${durationSeconds} 秒`;
+
+  const shouldShimmer = isThinking || Boolean(showShimmer);
 
   const buttonAriaLabel =
     ariaLabel ||
@@ -78,11 +84,11 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
           )}
 
           <div className="flex items-center gap-2 min-w-0">
-            {isThinking ? (
+            {shouldShimmer ? (
               <ThinkingText
-                variant="accent"
+                variant={variant}
                 reducedMotion={isReduced}
-                className="truncate"
+                className="truncate font-medium text-xs sm:text-sm"
               >
                 {summary || defaultSummary}
               </ThinkingText>

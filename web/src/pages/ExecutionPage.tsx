@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { VerdictLegend } from "@/components/common/VerdictLegend";
-import { ProcessBlock, SummaryBar } from "@/components/status";
+import { ProcessBlock, SummaryBar, ThinkingText } from "@/components/status";
 import { type VerdictCode } from "@/design-tokens/tokens";
 import { cn } from "@/lib/utils";
 
@@ -182,6 +182,15 @@ export const ExecutionPage: React.FC = () => {
     },
   ];
 
+  const [isRegressing, setIsRegressing] = useState(false);
+
+  const handleStartRegression = () => {
+    setIsRegressing(true);
+    setTimeout(() => {
+      setIsRegressing(false);
+    }, 3600);
+  };
+
   return (
     <div className="space-y-8">
       <PageHeader
@@ -192,23 +201,45 @@ export const ExecutionPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={handleStartRegression}
+              disabled={isRegressing}
               aria-label="单步步进执行"
-              className="h-9 px-3.5 rounded-md border border-hairline bg-surface text-ink text-xs font-medium hover:bg-surface-strong transition-all flex items-center gap-1.5 active:scale-[0.98]"
+              className="h-9 px-3.5 rounded-md border border-hairline bg-surface text-ink text-xs font-medium hover:bg-surface-strong transition-all flex items-center gap-1.5 active:scale-[0.98] disabled:opacity-60"
             >
               <StepForward className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
               <span>单步步进</span>
             </button>
             <button
               type="button"
+              onClick={handleStartRegression}
+              disabled={isRegressing}
               aria-label="启动全量自动化回归"
-              className="h-9 px-4 rounded-md bg-primary hover:bg-primary-hover text-white text-xs font-medium transition-all flex items-center gap-1.5 active:scale-[0.98] shadow-xs"
+              className="h-9 px-4 rounded-md bg-primary hover:bg-primary-hover text-white text-xs font-medium transition-all flex items-center gap-1.5 active:scale-[0.98] shadow-xs disabled:opacity-60"
             >
               <Play className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>全量回归执行 (24)</span>
+              <span>{isRegressing ? "靶场回归执行中..." : "全量回归执行 (24)"}</span>
             </button>
           </div>
         }
       />
+
+      {/* 陶土色品牌微光常驻执行横幅 (Terracotta Accent Shimmer) */}
+      <div className="p-3.5 px-4 rounded-xl border border-hairline bg-surface-card flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xs">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0 claude-thinking-dot" aria-hidden="true" />
+          <ThinkingText variant="accent" className="font-serif">
+            {isRegressing
+              ? "正在向被测靶场 TrainLab (:8100) 下发测试用例并依据 ADR-005 实时捕获断言证据..."
+              : "自动化执行引擎处于就绪状态 · 与右侧 TrainLab 靶场同屏实时双向联动已打通"}
+          </ThinkingText>
+        </div>
+        <div className="flex items-center gap-2 text-muted font-mono text-[11px] shrink-0">
+          <span>时钟步进驱动: {virtualTime}</span>
+          <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold">
+            实时捕获
+          </span>
+        </div>
+      </div>
 
       {/* 顶部六类判定结论轻量横栏 */}
       <VerdictLegend variant="bar" />

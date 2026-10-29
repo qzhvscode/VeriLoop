@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { PageHeader } from "@/components/common/PageHeader";
-import { ThinkingBlock } from "@/components/status";
+import { ThinkingBlock, ThinkingText } from "@/components/status";
 import { cn } from "@/lib/utils";
 
 type BlackBoxMethod = "ALL" | "EP" | "BVA" | "DT" | "ST";
@@ -174,6 +174,14 @@ export const TestDesignPage: React.FC = () => {
   const [expandedCases, setExpandedCases] = useState<Record<string, boolean>>({
     "TC-RFD-003": true, // 默认展开第一条，清晰展示推导链
   });
+  const [isDeriving, setIsDeriving] = useState(false);
+
+  const handleStartDerivation = () => {
+    setIsDeriving(true);
+    setTimeout(() => {
+      setIsDeriving(false);
+    }, 3200);
+  };
 
   const toggleCase = (id: string) => {
     setExpandedCases((prev) => ({
@@ -204,23 +212,46 @@ export const TestDesignPage: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={handleStartDerivation}
+              disabled={isDeriving}
               aria-label="运行黑盒算法重新推导用例"
-              className="h-9 px-4 rounded-md bg-primary hover:bg-primary-hover text-white text-xs font-medium transition-all flex items-center gap-1.5 active:scale-[0.98] shadow-xs"
+              className="h-9 px-4 rounded-md bg-primary hover:bg-primary-hover text-white text-xs font-medium transition-all flex items-center gap-1.5 active:scale-[0.98] shadow-xs disabled:opacity-60"
             >
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>重新推导用例 (24)</span>
+              <span>{isDeriving ? "算法推导中..." : "重新推导用例 (24)"}</span>
             </button>
           </div>
         }
       />
 
+      {/* 陶土色品牌微光提示 (Terracotta Accent Shimmer) */}
+      <div className="p-3.5 px-4 rounded-xl border border-hairline bg-surface-card flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xs">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0 claude-thinking-dot" aria-hidden="true" />
+          <ThinkingText variant="accent" className="font-serif">
+            {isDeriving
+              ? "正在运行四大黑盒算法：针对 DeltaTime 计算离点 (23h59m) 与 48h 阶梯下界..."
+              : "四大黑盒算法形式化推导引擎就绪 · 杜绝大模型随机猜想 · 100% 形式化确定性映射"}
+          </ThinkingText>
+        </div>
+        <span className="text-muted font-mono text-[11px] shrink-0">
+          四种经典算法全覆盖
+        </span>
+      </div>
+
       {/* Claude 风格的大模型与确定性黑盒推导思考块 */}
       <section aria-labelledby="test-design-ai-heading">
         <ThinkingBlock
-          status="completed"
-          durationSeconds={6}
+          status={isDeriving ? "thinking" : "completed"}
+          durationSeconds={isDeriving ? 2 : 6}
           title="黑盒推导引擎核心计算链"
-          summary="已深度思考 6 秒 · 14 条受控约束模型完成确定性方法学映射与边界计算"
+          summary={
+            isDeriving
+              ? "正在基于四大经典黑盒算法推导确定性测试用例..."
+              : "已深度思考 6 秒 · 14 条受控约束模型完成确定性方法学映射与边界计算"
+          }
+          variant="accent"
+          showShimmer={true}
           defaultExpanded={true}
         >
           <div className="space-y-1.5 font-mono text-xs">

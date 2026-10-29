@@ -22,6 +22,7 @@ import {
   ProcessBlock,
   SummaryBar,
   NumberTicker,
+  ThinkingText,
 } from "@/components/status";
 import { type VerdictCode } from "@/design-tokens/tokens";
 import { fadeInUpVariants, staggerListVariants } from "@/lib/motion";
@@ -36,6 +37,15 @@ export const OverviewPage: React.FC = () => {
     SKIPPED: 0,
   });
 
+  const [isSimulating, setIsSimulating] = useState(false);
+
+  const handleStartSimulate = () => {
+    setIsSimulating(true);
+    setTimeout(() => {
+      setIsSimulating(false);
+    }, 3500);
+  };
+
   return (
     <div className="space-y-8">
       <PageHeader
@@ -44,17 +54,45 @@ export const OverviewPage: React.FC = () => {
         tag="Dashboard · v0.1.0"
         actions={
           <div className="flex items-center gap-2">
-            <Link
-              to="/execution"
+            <button
+              type="button"
+              onClick={handleStartSimulate}
+              disabled={isSimulating}
               aria-label="启动自动化测试执行"
-              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md bg-primary hover:bg-primary-hover text-white text-xs font-medium shadow-sm transition-all active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md bg-primary hover:bg-primary-hover text-white text-xs font-medium shadow-sm transition-all active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-60"
             >
               <Play className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>启动自动化执行</span>
+              <span>{isSimulating ? "回归执行中..." : "启动自动化执行"}</span>
+            </button>
+            <Link
+              to="/execution"
+              aria-label="前往靶场执行台"
+              className="inline-flex items-center gap-1 h-9 px-3 rounded-md border border-hairline bg-surface text-ink text-xs font-medium hover:bg-surface-strong transition-all"
+            >
+              <span>靶场执行台</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           </div>
         }
       />
+
+      {/* 陶土色品牌微光常驻看板 (Terracotta Accent Shimmer) */}
+      <div className="p-3.5 px-4 rounded-xl border border-hairline bg-surface-card flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xs">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0 claude-thinking-dot" aria-hidden="true" />
+          <ThinkingText variant="accent" className="font-serif text-xs sm:text-sm">
+            {isSimulating
+              ? "正在向 TrainLab 靶场下发实时回归测试指令并依据 ADR-005 契约判定中..."
+              : "VeriLoop 闭环引擎常驻运行中 · 陶土色品牌微光实时守护 14 条核心规则与 ADR-005 契约"}
+          </ThinkingText>
+        </div>
+        <div className="flex items-center gap-2 text-muted font-mono text-[11px] shrink-0">
+          <span className="hidden sm:inline">被测靶场: TrainLab (:8100)</span>
+          <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold">
+            时钟受控
+          </span>
+        </div>
+      </div>
 
       {/* 高阶质量决策中枢 (Executive Bento Grid：告别单调数字平铺) */}
       <motion.div
@@ -269,10 +307,16 @@ export const OverviewPage: React.FC = () => {
         </div>
 
         <ThinkingBlock
-          status="completed"
-          durationSeconds={5}
+          status={isSimulating ? "thinking" : "completed"}
+          durationSeconds={isSimulating ? 2 : 5}
           title="VeriLoop 自动化闭环引擎"
-          summary="已深度思考 5 秒 · 需求基线锁定与四种黑盒推导链已就绪"
+          summary={
+            isSimulating
+              ? "正在实时遍历追溯拓扑并向 TrainLab 发送回归断言..."
+              : "已深度思考 5 秒 · 需求基线锁定与四种黑盒推导链已就绪"
+          }
+          variant="accent"
+          showShimmer={true}
           defaultExpanded={true}
         >
           <div className="space-y-1 font-mono text-xs">

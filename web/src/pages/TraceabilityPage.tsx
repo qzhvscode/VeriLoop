@@ -10,7 +10,7 @@ import {
   AlertOctagon,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
-import { ThinkingBlock } from "@/components/status";
+import { ThinkingBlock, ThinkingText } from "@/components/status";
 import { cn } from "@/lib/utils";
 
 type TraceMode = "forward" | "backward" | "impact";
@@ -225,6 +225,23 @@ export const TraceabilityPage: React.FC = () => {
         }
       />
 
+      {/* 陶土色品牌微光提示 (Terracotta Accent Shimmer) */}
+      <div className="p-3.5 px-4 rounded-xl border border-hairline bg-surface-card flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xs">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0 claude-thinking-dot" aria-hidden="true" />
+          <ThinkingText variant="accent" className="font-serif">
+            {activeMode === "backward"
+              ? "反向溯源中：缺陷 BUG-RFD-01 沿执行流水 100% 精确溯源至需求 REQ-RFD-03..."
+              : activeMode === "impact"
+              ? "变更波及分析中：模拟修改 REQ-RFD-03，自动计算 CN-014 关联用例需立即回归..."
+              : "五层有向图拓扑引擎持续运行中 · 正反向双向路径高亮与穿透下钻已就绪"}
+          </ThinkingText>
+        </div>
+        <span className="text-muted font-mono text-[11px] shrink-0">
+          连通度: {highlightedSet.size} 个关联节点
+        </span>
+      </div>
+
       {/* Claude 风格的图谱分析思考块 */}
       <section aria-labelledby="traceability-ai-heading">
         <ThinkingBlock
@@ -232,6 +249,8 @@ export const TraceabilityPage: React.FC = () => {
           durationSeconds={4}
           title="双向追溯图谱遍历引擎"
           summary="已构建 5 层有向图拓扑 · 计算 14 条核心规则的连通度、闭环率与影响域"
+          variant="accent"
+          showShimmer={true}
           defaultExpanded={true}
         >
           <div className="space-y-1.5 font-mono text-xs">

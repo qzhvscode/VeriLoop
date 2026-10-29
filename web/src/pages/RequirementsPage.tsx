@@ -9,7 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
-import { ThinkingBlock } from "@/components/status";
+import { ThinkingBlock, ThinkingText } from "@/components/status";
 
 interface ConstraintItem {
   id: string;
@@ -71,6 +71,19 @@ export const RequirementsPage: React.FC = () => {
         }
       />
 
+      {/* 陶土色品牌微光提示 (Terracotta Accent Shimmer) */}
+      <div className="p-3.5 px-4 rounded-xl border border-hairline bg-surface-card flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xs">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0 claude-thinking-dot" aria-hidden="true" />
+          <ThinkingText variant="accent" className="font-serif">
+            Claude-3.5-Sonnet 实时解析约束边界中 · 字段规则严格依据《业务规则基线 v1.3》
+          </ThinkingText>
+        </div>
+        <span className="text-muted font-mono text-[11px] shrink-0">
+          锁定基线: 14 条规则全部就绪
+        </span>
+      </div>
+
       {/* Claude 风格的大模型抽取监控块 */}
       <section aria-labelledby="requirements-ai-status">
         <ThinkingBlock
@@ -78,6 +91,8 @@ export const RequirementsPage: React.FC = () => {
           durationSeconds={4}
           title="大模型约束抽取引擎"
           summary="已完成需求文本解析 · 提取出 14 项字段约束与状态机转移条件"
+          variant="accent"
+          showShimmer={true}
           defaultExpanded={true}
         >
           <div className="space-y-1 font-mono text-xs">
