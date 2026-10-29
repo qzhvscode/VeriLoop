@@ -5,6 +5,7 @@ description = "VeriLoop 核心：约束模型、测试设计引擎（M1）、执
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.9",
+    "pyyaml>=6.0.3",
 ]
 
 [build-system]

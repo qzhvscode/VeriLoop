@@ -1,0 +1,1145 @@
+requirements:
+- id: REQ-QRY-01
+  text: 出发站与到达站不得相同
+- id: REQ-QRY-02
+  text: 乘车日期须在预售期内：设 d = 乘车日期 − 今天（按日历日），要求 0 ≤ d ≤ 14（预售期 15 天，含当天）
+- id: REQ-QRY-03
+  text: 返回满足条件的运行车次及各席别余票数；余票数 = 该席别状态为"可售"的席位数
+- id: REQ-ORD-01
+  text: 一个订单的乘车人数为 1–5 人
+- id: REQ-ORD-02
+  text: 订票请求中的乘车日期须满足 REQ-QRY-02
+- id: REQ-ORD-03
+  text: 订票请求中的出发站与到达站须满足 REQ-QRY-01
+- id: REQ-ORD-04
+  text: 停售时间：当前时间 ≥ 开车时间 − 30 分钟时停止售票
+- id: REQ-ORD-05
+  text: 席别必须是"二等座、一等座、商务座"之一
+- id: REQ-ORD-06
+  text: 同一订单内的乘车人不得重复
+- id: REQ-ORD-07
+  text: 每名乘车人必须已实名核验
+- id: REQ-ORD-08
+  text: 证件号须为 18 位居民身份证号：前 17 位为数字，第 18 位为数字或 X，校验码按 GB 11643 规则正确
+- id: REQ-ORD-09
+  text: 同一乘车人对同一运行车次，不得已持有"有效"客票或处于"待支付"订单中
+- id: REQ-ORD-10
+  text: 所选席别的余票数必须 ≥ 乘车人数；不足时拒绝，且不锁定任何席位
+- id: REQ-ORD-11
+  text: 下单成功：订单状态为"待支付"，金额 = 票价 × 乘车人数；为每名乘车人锁定一个席位；支付截止时间 = 下单时间 + 15 分钟
+- id: REQ-PAY-01
+  text: 回执金额必须等于订单金额；不等时拒绝该回执，订单保持"待支付"
+- id: REQ-PAY-02
+  text: 支付成功：回执到达时间 ≤ 支付截止时间，且订单为"待支付"时，订单变为"已支付"；为每名乘车人生成一张"有效"客票；对应席位变为"已售"
+- id: REQ-PAY-03
+  text: 支付超时：当前时间 > 支付截止时间且订单仍为"待支付"时，订单自动变为"已取消"，锁定的席位全部恢复"可售"
+- id: REQ-PAY-04
+  text: 回执幂等：同一支付流水号的回执重复到达时，不重复出票、不重复改变状态，返回首次处理的结果
+- id: REQ-PAY-05
+  text: 迟到支付：订单已为"已取消"时到达的成功回执，不出票、订单保持"已取消"，并生成一笔全额原路退款记录
+- id: REQ-PAY-06
+  text: 用户取消：订单为"待支付"时用户可主动取消，订单变为"已取消"，席位恢复"可售"；订单不是"待支付"时返回资源错误 `ORDER_NOT_CANCELLABLE`
+- id: REQ-RFD-01
+  text: 可退条件：客票状态为"有效"，且申请时间 < 开车时间；否则拒绝
+- id: REQ-RFD-02
+  text: 手续费率：h ≥ 192（8 天）为 0；48 ≤ h < 192 为 5%；24 ≤ h < 48 为 10%；h < 24 为 20%
+- id: REQ-RFD-03
+  text: 手续费金额 = 票价 × 费率，按 0.5 元为单位舍入：尾数 < 0.25 元舍去，0.25 元 ≤ 尾数 < 0.75 元计为 0.5 元，尾数
+    ≥ 0.75 元进为 1 元；费率大于 0 时，手续费不低于 2 元且不高于票价
+- id: REQ-RFD-04
+  text: 受理退票：客票变为"已退票"，席位恢复"可售"；生成退票申请，退款金额 = 票价 − 手续费，申请状态为"退款处理中"
+- id: REQ-RFD-05
+  text: 退款结果由模拟支付平台在受理退票（或重试）后立即返回，**未预设时默认为成功**；测试模式下可通过第 7 节接口预设下一笔的结果。成功时申请变为"退款成功"；失败时变为"退款失败"，**客票保持"已退票"，不得恢复为"有效"**，席位不收回
+- id: REQ-RFD-06
+  text: 退款失败的申请可以重试，重试后回到"退款处理中"
+variables:
+- id: var.same_station
+  refines:
+  - REQ-QRY-01
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 出发站与到达站不得相同
+  type: enum
+  unit: ''
+  values:
+  - 符合
+  - 违反
+  definition: 查询出发站与到达站是否不同
+  control: input
+- id: var.order_same_station
+  refines:
+  - REQ-ORD-03
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 订票请求中的出发站与到达站须满足 REQ-QRY-01
+  type: enum
+  unit: ''
+  values:
+  - 符合
+  - 违反
+  definition: 订票出发站与到达站是否不同
+  control: input
+- id: var.seat_class
+  refines:
+  - REQ-ORD-05
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 席别必须是"二等座、一等座、商务座"之一
+  type: enum
+  unit: ''
+  values:
+  - 二等座
+  - 一等座
+  - 商务座
+  definition: 订票请求中的席别
+  control: input
+- id: var.passenger_unique
+  refines:
+  - REQ-ORD-06
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 同一订单内的乘车人不得重复
+  type: enum
+  unit: ''
+  values:
+  - 符合
+  - 违反
+  definition: 订单内乘车人是否互不重复
+  control: input
+- id: var.passenger_verified
+  refines:
+  - REQ-ORD-07
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 每名乘车人必须已实名核验
+  type: enum
+  unit: ''
+  values:
+  - 符合
+  - 违反
+  definition: 乘车人是否全部实名核验
+  control: fixture
+- id: var.identity_valid
+  refines:
+  - REQ-ORD-08
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 证件号须为 18 位居民身份证号：前 17 位为数字，第 18 位为数字或 X，校验码按 GB 11643 规则正确
+  type: string
+  unit: ''
+  definition: 乘车人证件号码，须满足 18 位格式和校验码要求
+  control: fixture
+- id: var.no_duplicate_ticket
+  refines:
+  - REQ-ORD-09
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 同一乘车人对同一运行车次，不得已持有"有效"客票或处于"待支付"订单中
+  type: enum
+  unit: ''
+  values:
+  - 符合
+  - 违反
+  definition: 乘车人是否无该车次有效票或待支付订单
+  control: fixture
+- id: var.seats_sufficient
+  refines:
+  - REQ-ORD-10
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 所选席别的余票数必须 ≥ 乘车人数；不足时拒绝，且不锁定任何席位
+  type: enum
+  unit: ''
+  values:
+  - 符合
+  - 违反
+  definition: 所选席别可售席位是否不少于乘车人数
+  control: fixture
+- id: var.payment_amount_matches
+  refines:
+  - REQ-PAY-01
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 回执金额必须等于订单金额；不等时拒绝该回执，订单保持"待支付"
+  type: enum
+  unit: ''
+  values:
+  - 符合
+  - 违反
+  definition: 支付回执金额是否等于订单金额
+  control: input
+- id: var.refund_eligible
+  refines:
+  - REQ-RFD-01
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 可退条件：客票状态为"有效"，且申请时间 < 开车时间；否则拒绝
+  type: enum
+  unit: ''
+  values:
+  - 符合
+  - 违反
+  definition: 客票有效且申请时间早于开车时间
+  control: fixture
+- id: var.presale_day
+  refines:
+  - REQ-QRY-02
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 乘车日期须在预售期内：设 d = 乘车日期 − 今天（按日历日），要求 0 ≤ d ≤ 14（预售期 15 天，含当天）
+  type: int
+  unit: 天
+  step: 1
+  bounds: null
+  definition: 查询乘车日期减当前日历日
+  control: clock
+- id: var.order_presale_day
+  refines:
+  - REQ-ORD-02
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 订票请求中的乘车日期须满足 REQ-QRY-02
+  type: int
+  unit: 天
+  step: 1
+  bounds: null
+  definition: 订票日期减当前日历日
+  control: clock
+- id: var.passenger_count
+  refines:
+  - REQ-ORD-01
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 一个订单的乘车人数为 1–5 人
+  type: int
+  unit: 人
+  step: 1
+  bounds:
+    lower: 0
+    lower_closed: true
+    upper: null
+    upper_closed: false
+  definition: 订单乘车人数
+  control: input
+- id: var.sales_lead
+  refines:
+  - REQ-ORD-04
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 停售时间：当前时间 ≥ 开车时间 − 30 分钟时停止售票
+  type: duration
+  unit: 分钟
+  step: 1
+  bounds: null
+  definition: 开车时间减当前时间，单位分钟
+  control: clock
+- id: var.refund_lead
+  refines:
+  - REQ-RFD-01
+  - REQ-RFD-02
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 可退条件：客票状态为"有效"，且申请时间 < 开车时间；否则拒绝
+  type: duration
+  unit: 分钟
+  step: 1
+  bounds: null
+  definition: 开车时间减退票申请时间，单位分钟
+  control: clock
+- id: var.fare
+  refines:
+  - REQ-RFD-02
+  - REQ-RFD-03
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 手续费率：h ≥ 192（8 天）为 0；48 ≤ h < 192 为 5%；24 ≤ h < 48 为 10%；h < 24 为 20%；手续费金额
+    = 票价 × 费率，按 0.5 元为单位舍入：尾数 < 0.25 元舍去，0.25 元 ≤ 尾数 < 0.75 元计为 0.5 元，尾数 ≥ 0.75 元进为
+    1 元；费率大于 0 时，手续费不低于 2 元且不高于票价
+  type: decimal
+  unit: 元
+  step: '0.01'
+  bounds: null
+  definition: 客票票价
+  control: fixture
+domains:
+- id: dom.same_station
+  refines:
+  - REQ-QRY-01
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 出发站与到达站不得相同
+  variable: var.same_station
+  partitions:
+  - name: valid
+    valid: true
+    members:
+    - 符合
+  - name: invalid
+    valid: false
+    members:
+    - 违反
+  on_invalid: out.reject_req_qry_01
+- id: dom.order_same_station
+  refines:
+  - REQ-ORD-03
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 订票请求中的出发站与到达站须满足 REQ-QRY-01
+  variable: var.order_same_station
+  partitions:
+  - name: valid
+    valid: true
+    members:
+    - 符合
+  - name: invalid
+    valid: false
+    members:
+    - 违反
+  on_invalid: out.reject_req_ord_03
+- id: dom.seat_class
+  refines:
+  - REQ-ORD-05
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 席别必须是"二等座、一等座、商务座"之一
+  variable: var.seat_class
+  partitions:
+  - name: valid
+    valid: true
+    members:
+    - 二等座
+    - 一等座
+    - 商务座
+  - name: invalid
+    valid: false
+    members:
+    - 硬座
+  on_invalid: out.reject_req_ord_05
+- id: dom.passenger_unique
+  refines:
+  - REQ-ORD-06
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 同一订单内的乘车人不得重复
+  variable: var.passenger_unique
+  partitions:
+  - name: valid
+    valid: true
+    members:
+    - 符合
+  - name: invalid
+    valid: false
+    members:
+    - 违反
+  on_invalid: out.reject_req_ord_06
+- id: dom.passenger_verified
+  refines:
+  - REQ-ORD-07
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 每名乘车人必须已实名核验
+  variable: var.passenger_verified
+  partitions:
+  - name: valid
+    valid: true
+    members:
+    - 符合
+  - name: invalid
+    valid: false
+    members:
+    - 违反
+  on_invalid: out.reject_req_ord_07
+- id: dom.identity_valid
+  refines:
+  - REQ-ORD-08
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 证件号须为 18 位居民身份证号：前 17 位为数字，第 18 位为数字或 X，校验码按 GB 11643 规则正确
+  variable: var.identity_valid
+  partitions:
+  - name: valid
+    valid: true
+    members:
+    - 18位格式和校验码正确
+  - name: invalid_length
+    valid: false
+    members:
+    - 长度不是18位
+  - name: invalid_prefix
+    valid: false
+    members:
+    - 前17位非数字
+  - name: invalid_last
+    valid: false
+    members:
+    - 末位非数字或X
+  - name: invalid_checksum
+    valid: false
+    members:
+    - 校验码错误
+  on_invalid: out.reject_req_ord_08
+- id: dom.no_duplicate_ticket
+  refines:
+  - REQ-ORD-09
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 同一乘车人对同一运行车次，不得已持有"有效"客票或处于"待支付"订单中
+  variable: var.no_duplicate_ticket
+  partitions:
+  - name: valid
+    valid: true
+    members:
+    - 符合
+  - name: invalid
+    valid: false
+    members:
+    - 违反
+  on_invalid: out.reject_req_ord_09
+- id: dom.seats_sufficient
+  refines:
+  - REQ-ORD-10
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 所选席别的余票数必须 ≥ 乘车人数；不足时拒绝，且不锁定任何席位
+  variable: var.seats_sufficient
+  partitions:
+  - name: valid
+    valid: true
+    members:
+    - 符合
+  - name: invalid
+    valid: false
+    members:
+    - 违反
+  on_invalid: out.reject_req_ord_10
+- id: dom.payment_amount_matches
+  refines:
+  - REQ-PAY-01
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 回执金额必须等于订单金额；不等时拒绝该回执，订单保持"待支付"
+  variable: var.payment_amount_matches
+  partitions:
+  - name: valid
+    valid: true
+    members:
+    - 符合
+  - name: invalid
+    valid: false
+    members:
+    - 违反
+  on_invalid: out.reject_req_pay_01
+- id: dom.refund_eligible
+  refines:
+  - REQ-RFD-01
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 可退条件：客票状态为"有效"，且申请时间 < 开车时间；否则拒绝
+  variable: var.refund_eligible
+  partitions:
+  - name: valid
+    valid: true
+    members:
+    - 符合
+  - name: invalid
+    valid: false
+    members:
+    - 违反
+  on_invalid: out.reject_req_rfd_01
+- id: dom.presale_day
+  refines:
+  - REQ-QRY-02
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 乘车日期须在预售期内：设 d = 乘车日期 − 今天（按日历日），要求 0 ≤ d ≤ 14（预售期 15 天，含当天）
+  variable: var.presale_day
+  partitions:
+  - name: valid
+    valid: true
+    interval:
+      lower: 0
+      lower_closed: true
+      upper: 14
+      upper_closed: true
+  on_invalid: out.reject_req_qry_02
+- id: dom.order_presale_day
+  refines:
+  - REQ-ORD-02
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 订票请求中的乘车日期须满足 REQ-QRY-02
+  variable: var.order_presale_day
+  partitions:
+  - name: valid
+    valid: true
+    interval:
+      lower: 0
+      lower_closed: true
+      upper: 14
+      upper_closed: true
+  on_invalid: out.reject_req_ord_02
+- id: dom.passenger_count
+  refines:
+  - REQ-ORD-01
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 一个订单的乘车人数为 1–5 人
+  variable: var.passenger_count
+  partitions:
+  - name: valid
+    valid: true
+    interval:
+      lower: 1
+      lower_closed: true
+      upper: 5
+      upper_closed: true
+  on_invalid: out.reject_req_ord_01
+- id: dom.sales_lead
+  refines:
+  - REQ-ORD-04
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 停售时间：当前时间 ≥ 开车时间 − 30 分钟时停止售票
+  variable: var.sales_lead
+  partitions:
+  - name: valid
+    valid: true
+    interval:
+      lower: 30
+      lower_closed: false
+      upper: null
+      upper_closed: false
+  on_invalid: out.reject_req_ord_04
+- id: dom.refund_lead
+  refines:
+  - REQ-RFD-01
+  - REQ-RFD-02
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 可退条件：客票状态为"有效"，且申请时间 < 开车时间；否则拒绝
+  variable: var.refund_lead
+  partitions:
+  - name: ge192h
+    valid: true
+    interval:
+      lower: 11520
+      lower_closed: true
+      upper: null
+      upper_closed: false
+  - name: 48to192h
+    valid: true
+    interval:
+      lower: 2880
+      lower_closed: true
+      upper: 11520
+      upper_closed: false
+  - name: 24to48h
+    valid: true
+    interval:
+      lower: 1440
+      lower_closed: true
+      upper: 2880
+      upper_closed: false
+  - name: lt24h
+    valid: true
+    interval:
+      lower: 0
+      lower_closed: false
+      upper: 1440
+      upper_closed: false
+  on_invalid: out.reject_req_rfd_01
+decision_tables:
+- id: dt.refund_fee
+  refines:
+  - REQ-RFD-01
+  - REQ-RFD-02
+  - REQ-RFD-03
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 可退条件：客票状态为"有效"，且申请时间 < 开车时间；否则拒绝；手续费率：h ≥ 192（8 天）为 0；48 ≤ h < 192 为 5%；24
+    ≤ h < 48 为 10%；h < 24 为 20%；手续费金额 = 票价 × 费率，按 0.5 元为单位舍入：尾数 < 0.25 元舍去，0.25 元
+    ≤ 尾数 < 0.75 元计为 0.5 元，尾数 ≥ 0.75 元进为 1 元；费率大于 0 时，手续费不低于 2 元且不高于票价
+  conditions:
+  - id: C1
+    text: 客票是否有效
+    values:
+    - 是
+    - 否
+  - id: C2
+    text: 是否已开车
+    values:
+    - 是
+    - 否
+  - id: C3
+    text: 距开车时间区间
+    values:
+    - ge192h
+    - 48to192h
+    - 24to48h
+    - lt24h
+  - id: C4
+    text: 按费率计算并舍入后的手续费是否低于2元（正费率时）
+    values:
+    - 是
+    - 否
+  - id: C5
+    text: 票价是否低于2元
+    values:
+    - 是
+    - 否
+  actions:
+  - id: A1
+    text: 拒绝
+    outcome: out.reject_req_rfd_01
+  - id: A2
+    text: 免费
+    outcome: out.refund_free
+  - id: A3
+    text: 按费率收费
+    outcome: out.refund_rate5
+  - id: A4
+    text: 按2元收费
+    outcome: out.refund_minimum
+  - id: A5
+    text: 按票价收费
+    outcome: out.refund_fare
+  - id: A6
+    text: 10%档按费率收费
+    outcome: out.refund_rate10
+  - id: A7
+    text: 20%档按费率收费
+    outcome: out.refund_rate20
+  rules:
+  - id: R1
+    when:
+      C1: 否
+    then:
+    - A1
+  - id: R2
+    when:
+      C1: 是
+      C2: 是
+    then:
+    - A1
+  - id: R3
+    when:
+      C1: 是
+      C2: 否
+      C3: ge192h
+    then:
+    - A2
+  - id: R4
+    when:
+      C1: 是
+      C2: 否
+      C3:
+      - 48to192h
+      - 24to48h
+      - lt24h
+      C4: 是
+      C5: 是
+    then:
+    - A5
+  - id: R5
+    when:
+      C1: 是
+      C2: 否
+      C3:
+      - 48to192h
+      - 24to48h
+      - lt24h
+      C4: 是
+      C5: 否
+    then:
+    - A4
+  - id: R6
+    when:
+      C1: 是
+      C2: 否
+      C3: 48to192h
+      C4: 否
+      C5: 否
+    then:
+    - A3
+  - id: R7
+    when:
+      C1: 是
+      C2: 否
+      C3: 24to48h
+      C4: 否
+      C5: 否
+    then:
+    - A6
+  - id: R8
+    when:
+      C1: 是
+      C2: 否
+      C3: lt24h
+      C4: 否
+      C5: 否
+    then:
+    - A7
+  infeasible:
+  - C2: 是
+    C3:
+    - ge192h
+    - 48to192h
+    - 24to48h
+    - lt24h
+  - C3:
+    - 48to192h
+    - 24to48h
+    - lt24h
+    C5: 是
+    C4: 否
+state_machines:
+- id: sm.seat
+  refines:
+  - REQ-ORD-11
+  - REQ-PAY-02
+  - REQ-PAY-03
+  - REQ-PAY-06
+  - REQ-RFD-04
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 下单成功：订单状态为"待支付"，金额 = 票价 × 乘车人数；为每名乘车人锁定一个席位；支付截止时间 = 下单时间 + 15 分钟；支付成功：回执到达时间
+    ≤ 支付截止时间，且订单为"待支付"时，订单变为"已支付"；为每名乘车人生成一张"有效"客票；对应席位变为"已售"；支付超时：当前时间 > 支付截止时间且订单仍为"待支付"时，订单自动变为"已取消"，锁定的席位全部恢复"可售"；用户取消：订单为"待支付"时用户可主动取消，订单变为"已取消"，席位恢复"可售"；订单不是"待支付"时返回资源错误
+    `ORDER_NOT_CANCELLABLE`；受理退票：客票变为"已退票"，席位恢复"可售"；生成退票申请，退款金额 = 票价 − 手续费，申请状态为"退款处理中"
+  entity: 席位
+  states:
+  - name: 可售
+    initial: true
+    final: false
+    observable: true
+  - name: 锁定
+    initial: false
+    final: false
+    observable: true
+  - name: 已售
+    initial: false
+    final: false
+    observable: true
+  events:
+  - 下单锁定
+  - 支付成功
+  - 订单取消或超时
+  - 退票受理
+  transitions:
+  - id: sm.seat/T1
+    source: 可售
+    event: 下单锁定
+    guard: REQ-ORD-11
+    target: 锁定
+    outcome: out.sm_seat_t1
+  - id: sm.seat/T2
+    source: 锁定
+    event: 支付成功
+    guard: REQ-PAY-02
+    target: 已售
+    outcome: out.sm_seat_t2
+  - id: sm.seat/T3
+    source: 锁定
+    event: 订单取消或超时
+    guard: REQ-PAY-03 / REQ-PAY-06
+    target: 可售
+    outcome: out.sm_seat_t3
+  - id: sm.seat/T4
+    source: 已售
+    event: 退票受理
+    guard: REQ-RFD-04
+    target: 可售
+    outcome: out.sm_seat_t4
+  illegal_event_outcome: out.invalid_transition
+- id: sm.order
+  refines:
+  - REQ-PAY-01
+  - REQ-PAY-02
+  - REQ-PAY-03
+  - REQ-PAY-04
+  - REQ-PAY-05
+  - REQ-PAY-06
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 回执金额必须等于订单金额；不等时拒绝该回执，订单保持"待支付"；支付成功：回执到达时间 ≤ 支付截止时间，且订单为"待支付"时，订单变为"已支付"；为每名乘车人生成一张"有效"客票；对应席位变为"已售"；支付超时：当前时间
+    > 支付截止时间且订单仍为"待支付"时，订单自动变为"已取消"，锁定的席位全部恢复"可售"；回执幂等：同一支付流水号的回执重复到达时，不重复出票、不重复改变状态，返回首次处理的结果；迟到支付：订单已为"已取消"时到达的成功回执，不出票、订单保持"已取消"，并生成一笔全额原路退款记录；用户取消：订单为"待支付"时用户可主动取消，订单变为"已取消"，席位恢复"可售"；订单不是"待支付"时返回资源错误
+    `ORDER_NOT_CANCELLABLE`
+  entity: 订单
+  states:
+  - name: 待支付
+    initial: true
+    final: false
+    observable: true
+  - name: 已支付
+    initial: false
+    final: true
+    observable: true
+  - name: 已取消
+    initial: false
+    final: true
+    observable: true
+  events:
+  - 支付回执
+  - 超时
+  - 用户取消
+  transitions:
+  - id: sm.order/T1
+    source: 待支付
+    event: 支付回执
+    guard: REQ-PAY-01 / REQ-PAY-02
+    target: 已支付
+    outcome: out.sm_order_t1
+  - id: sm.order/T2
+    source: 待支付
+    event: 超时
+    guard: REQ-PAY-03
+    target: 已取消
+    outcome: out.sm_order_t2
+  - id: sm.order/T3
+    source: 待支付
+    event: 用户取消
+    guard: REQ-PAY-06
+    target: 已取消
+    outcome: out.sm_order_t3
+  - id: sm.order/T4
+    source: 已取消
+    event: 支付回执
+    guard: REQ-PAY-05
+    target: 已取消
+    outcome: out.sm_order_t4
+  - id: sm.order/T5
+    source: 已支付
+    event: 支付回执
+    guard: REQ-PAY-04
+    target: 已支付
+    outcome: out.sm_order_t5
+  illegal_event_outcome: out.invalid_transition
+- id: sm.ticket
+  refines:
+  - REQ-RFD-04
+  - REQ-RFD-05
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 受理退票：客票变为"已退票"，席位恢复"可售"；生成退票申请，退款金额 = 票价 − 手续费，申请状态为"退款处理中"；退款结果由模拟支付平台在受理退票（或重试）后立即返回，**未预设时默认为成功**；测试模式下可通过第
+    7 节接口预设下一笔的结果。成功时申请变为"退款成功"；失败时变为"退款失败"，**客票保持"已退票"，不得恢复为"有效"**，席位不收回
+  entity: 客票
+  states:
+  - name: 有效
+    initial: true
+    final: false
+    observable: true
+  - name: 已退票
+    initial: false
+    final: true
+    observable: true
+  events:
+  - 退票受理
+  transitions:
+  - id: sm.ticket/T1
+    source: 有效
+    event: 退票受理
+    guard: REQ-RFD-04
+    target: 已退票
+    outcome: out.sm_ticket_t1
+  illegal_event_outcome: out.invalid_transition
+- id: sm.refund_request
+  refines:
+  - REQ-RFD-01
+  - REQ-RFD-05
+  - REQ-RFD-06
+  origin:
+    kind: manual
+  review:
+    status: draft
+  excerpt: 可退条件：客票状态为"有效"，且申请时间 < 开车时间；否则拒绝；退款结果由模拟支付平台在受理退票（或重试）后立即返回，**未预设时默认为成功**；测试模式下可通过第
+    7 节接口预设下一笔的结果。成功时申请变为"退款成功"；失败时变为"退款失败"，**客票保持"已退票"，不得恢复为"有效"**，席位不收回；退款失败的申请可以重试，重试后回到"退款处理中"
+  entity: 退票申请
+  states:
+  - name: 新建
+    initial: true
+    final: false
+    observable: false
+  - name: 退款处理中
+    initial: false
+    final: false
+    observable: false
+  - name: 退款成功
+    initial: false
+    final: true
+    observable: true
+  - name: 退款失败
+    initial: false
+    final: false
+    observable: true
+  events:
+  - 提交
+  - 退款成功
+  - 退款失败
+  - 重试
+  transitions:
+  - id: sm.refund_request/T1
+    source: 新建
+    event: 提交
+    guard: REQ-RFD-01
+    target: 退款处理中
+    outcome: out.accept
+  - id: sm.refund_request/T2
+    source: 退款处理中
+    event: 退款成功
+    guard: REQ-RFD-05
+    target: 退款成功
+    outcome: out.sm_refund_request_t2
+  - id: sm.refund_request/T3
+    source: 退款处理中
+    event: 退款失败
+    guard: REQ-RFD-05
+    target: 退款失败
+    outcome: out.sm_refund_request_t3
+  - id: sm.refund_request/T4
+    source: 退款失败
+    event: 重试
+    guard: REQ-RFD-06
+    target: 退款处理中
+    outcome: out.accept
+  illegal_event_outcome: out.invalid_transition
+outcomes:
+- id: out.reject_req_qry_01
+  kind: reject
+  error_code: SAME_STATION
+  http_status: 422
+- id: out.reject_req_ord_03
+  kind: reject
+  error_code: SAME_STATION
+  http_status: 422
+- id: out.reject_req_ord_05
+  kind: reject
+  error_code: SEAT_CLASS_INVALID
+  http_status: 422
+- id: out.reject_req_ord_06
+  kind: reject
+  error_code: DUPLICATE_PASSENGER
+  http_status: 422
+- id: out.reject_req_ord_07
+  kind: reject
+  error_code: PASSENGER_NOT_VERIFIED
+  http_status: 422
+- id: out.reject_req_ord_08
+  kind: reject
+  error_code: ID_INVALID
+  http_status: 422
+- id: out.reject_req_ord_09
+  kind: reject
+  error_code: DUPLICATE_TICKET
+  http_status: 422
+- id: out.reject_req_ord_10
+  kind: reject
+  error_code: SOLD_OUT
+  http_status: 422
+- id: out.reject_req_pay_01
+  kind: reject
+  error_code: AMOUNT_MISMATCH
+  http_status: 422
+- id: out.reject_req_rfd_01
+  kind: reject
+  error_code: REFUND_NOT_ALLOWED
+  http_status: 422
+- id: out.reject_req_qry_02
+  kind: reject
+  error_code: DATE_OUT_OF_PRESALE
+  http_status: 422
+- id: out.reject_req_ord_02
+  kind: reject
+  error_code: DATE_OUT_OF_PRESALE
+  http_status: 422
+- id: out.reject_req_ord_01
+  kind: reject
+  error_code: PASSENGER_COUNT_INVALID
+  http_status: 422
+- id: out.reject_req_ord_04
+  kind: reject
+  error_code: SALES_CLOSED
+  http_status: 422
+- id: out.refund_free
+  kind: accept
+  assertions:
+  - target: refund.fee
+    op: eq
+    expr: '0'
+- id: out.refund_rate5
+  kind: accept
+  assertions:
+  - target: refund.fee
+    op: eq
+    expr: min(var.fare, max(2, round_to(var.fare * 0.05, 0.5, half_up)))
+- id: out.refund_rate10
+  kind: accept
+  assertions:
+  - target: refund.fee
+    op: eq
+    expr: min(var.fare, max(2, round_to(var.fare * 0.10, 0.5, half_up)))
+- id: out.refund_rate20
+  kind: accept
+  assertions:
+  - target: refund.fee
+    op: eq
+    expr: min(var.fare, max(2, round_to(var.fare * 0.20, 0.5, half_up)))
+- id: out.refund_minimum
+  kind: accept
+  assertions:
+  - target: refund.fee
+    op: eq
+    expr: '2'
+- id: out.refund_fare
+  kind: accept
+  assertions:
+  - target: refund.fee
+    op: eq
+    expr: var.fare
+- id: out.accept
+  kind: accept
+  assertions: []
+- id: out.invalid_transition
+  kind: reject
+  error_code: INVALID_TRANSITION
+  http_status: 409
+- id: out.sm_seat_t1
+  kind: accept
+  assertions:
+  - target: seat.status
+    op: eq
+    expr: '''锁定'''
+- id: out.sm_seat_t2
+  kind: accept
+  assertions:
+  - target: seat.status
+    op: eq
+    expr: '''已售'''
+- id: out.sm_seat_t3
+  kind: accept
+  assertions:
+  - target: seat.status
+    op: eq
+    expr: '''可售'''
+- id: out.sm_seat_t4
+  kind: accept
+  assertions:
+  - target: seat.status
+    op: eq
+    expr: '''可售'''
+- id: out.sm_order_t1
+  kind: accept
+  assertions:
+  - target: order.status
+    op: eq
+    expr: '''已支付'''
+- id: out.sm_order_t2
+  kind: accept
+  assertions:
+  - target: order.status
+    op: eq
+    expr: '''已取消'''
+- id: out.sm_order_t3
+  kind: accept
+  assertions:
+  - target: order.status
+    op: eq
+    expr: '''已取消'''
+- id: out.sm_order_t4
+  kind: accept
+  assertions:
+  - target: order.status
+    op: eq
+    expr: '''已取消'''
+- id: out.sm_order_t5
+  kind: accept
+  assertions:
+  - target: order.status
+    op: eq
+    expr: '''已支付'''
+- id: out.sm_ticket_t1
+  kind: accept
+  assertions:
+  - target: ticket.status
+    op: eq
+    expr: '''已退票'''
+- id: out.sm_refund_request_t2
+  kind: accept
+  assertions:
+  - target: refund.status
+    op: eq
+    expr: '''退款成功'''
+- id: out.sm_refund_request_t3
+  kind: accept
+  assertions:
+  - target: refund.status
+    op: eq
+    expr: '''退款失败'''
