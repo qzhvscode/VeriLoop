@@ -7,11 +7,13 @@ from sqlalchemy.orm import Session
 
 from trainlab.domain import Clock, OrderStatus, SeatStatus
 from trainlab.models import Account, Order, OrderPassenger, Passenger, Seat, TrainRun
-from trainlab.rules import booking_rules, query_rules
+from trainlab.rules import booking_request_rules, booking_rules, query_rules
 
 
-class MissingEntity(Exception):
-    pass
+class ResourceError(Exception):
+    def __init__(self, code: str, message: str, status_code: int = 404):
+        self.code, self.message, self.status_code = code, message, status_code
+        super().__init__(message)
 
 
 def search(session: Session, clock: Clock, origin: str, destination: str, day: date) -> list[dict]:
@@ -46,22 +48,39 @@ def search(session: Session, clock: Clock, origin: str, destination: str, day: d
 
 
 def book(
-    session: Session, clock: Clock, account_id: int, run_id: int, seat_class: str, ids: list[int]
+    session: Session,
+    clock: Clock,
+    account_id: int,
+    number: str,
+    travel_date: date,
+    origin: str,
+    destination: str,
+    seat_class: str,
+    ids: list[int],
 ) -> int:
     """REQ-ORD-01 至 11: 原子校验、锁座并创建待支付订单。"""
     session.execute(text("BEGIN IMMEDIATE"))
-    run = session.get(TrainRun, run_id)
-    if run is None or session.get(Account, account_id) is None:
-        raise MissingEntity("车次或账户不存在")
+    now = clock.now()
+    booking_request_rules(ids, travel_date, origin, destination, now)
+    run = session.scalar(
+        select(TrainRun).where(
+            TrainRun.number == number,
+            TrainRun.travel_date == travel_date,
+            TrainRun.origin == origin,
+            TrainRun.destination == destination,
+        )
+    )
+    if run is None:
+        raise ResourceError("RUN_NOT_FOUND", "运行车次不存在")
+    if session.get(Account, account_id) is None:
+        raise ResourceError("ACCOUNT_NOT_FOUND", "账户不存在")
     passengers = list(
         session.scalars(
             select(Passenger).where(Passenger.id.in_(ids), Passenger.account_id == account_id)
         )
     )
-    # Invalid cardinality is a business rule and must take precedence over lookup.
-    if 1 <= len(ids) <= 5 and len(passengers) != len(set(ids)):
-        raise MissingEntity("乘车人不存在或不属于账户")
-    now = clock.now()
+    if len(passengers) != len(set(ids)):
+        raise ResourceError("PASSENGER_NOT_FOUND", "乘车人不存在或不属于账户")
     seats = booking_rules(session, run, seat_class, ids, passengers, now)
     created = now.replace(tzinfo=None)
     order = Order(
@@ -85,7 +104,7 @@ def book(
 def detail(session: Session, order_id: int) -> dict:
     order = session.get(Order, order_id)
     if order is None:
-        raise MissingEntity("订单不存在")
+        raise ResourceError("ORDER_NOT_FOUND", "订单不存在")
     ids = session.scalars(
         select(OrderPassenger.passenger_id)
         .where(OrderPassenger.order_id == order_id)
@@ -109,9 +128,9 @@ def cancel(session: Session, order_id: int) -> None:
     session.execute(text("BEGIN IMMEDIATE"))
     order = session.get(Order, order_id)
     if order is None:
-        raise MissingEntity("订单不存在")
+        raise ResourceError("ORDER_NOT_FOUND", "订单不存在")
     if order.status != OrderStatus.PENDING:
-        raise ValueError("仅待支付订单可以取消")
+        raise ResourceError("ORDER_NOT_CANCELLABLE", "仅待支付订单可以取消", 409)
     for seat in session.scalars(
         select(Seat).where(Seat.order_id == order.id, Seat.status == SeatStatus.LOCKED)
     ):

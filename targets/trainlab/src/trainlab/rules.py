@@ -38,6 +38,18 @@ def query_rules(origin: str, destination: str, day: date, now: datetime) -> None
         raise RuleError("DATE_OUT_OF_PRESALE", "乘车日期不在预售期内")
 
 
+def booking_request_rules(
+    ids: list[int], day: date, origin: str, destination: str, now: datetime
+) -> None:
+    """REQ-ORD-01、02、03: 在资源查询之前按请求字段检查。"""
+    if not 1 <= len(ids) <= 5:
+        raise RuleError("PASSENGER_COUNT_INVALID", "乘车人数必须为 1 至 5 人")
+    if not 0 <= (day - now.date()).days <= 14:
+        raise RuleError("DATE_OUT_OF_PRESALE", "乘车日期不在预售期内")
+    if origin == destination:
+        raise RuleError("SAME_STATION", "出发站与到达站不能相同")
+
+
 def booking_rules(
     session: Session,
     run: TrainRun,
@@ -46,13 +58,7 @@ def booking_rules(
     passengers: list[Passenger],
     now: datetime,
 ) -> list[Seat]:
-    """REQ-ORD-01 至 REQ-ORD-10: 依次验证，并返回可锁定的席位。"""
-    if not 1 <= len(ids) <= 5:
-        raise RuleError("PASSENGER_COUNT_INVALID", "乘车人数必须为 1 至 5 人")
-    if not 0 <= (run.travel_date - now.date()).days <= 14:
-        raise RuleError("DATE_OUT_OF_PRESALE", "乘车日期不在预售期内")
-    if run.origin == run.destination:
-        raise RuleError("SAME_STATION", "出发站与到达站不能相同")
+    """REQ-ORD-04 至 REQ-ORD-10: 依次验证，并返回可锁定的席位。"""
     if now.replace(tzinfo=None) >= run.departure - timedelta(minutes=30):
         raise RuleError("SALES_CLOSED", "已停止售票")
     if seat_class not in CLASSES:

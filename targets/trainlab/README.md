@@ -17,8 +17,8 @@ uv run uvicorn trainlab.app:app --port 8100
 ## 接口
 
 - `GET /api/trains?origin=南京南&destination=上海虹桥&day=2026-11-01`：查询余票。
-- `POST /api/orders`：JSON 如 `{"account_id":1,"run_id":1,"seat_class":"二等座","passenger_ids":[1]}`。
+- `POST /api/orders`：JSON 如 `{"account_id":1,"number":"G7101","travel_date":"2026-11-01","origin":"南京南","destination":"上海虹桥","seat_class":"二等座","passenger_ids":[1]}`。
 - `GET /api/orders/{id}`、`POST /api/orders/{id}/cancel`：查看及取消待支付订单。
-- 仅 `TRAINLAB_TEST_MODE=1`：`POST /__test__/clock` 可用 `{"set_time":"2026-11-01T12:00:00+08:00"}` 或 `{"advance_minutes":30}` 控制时钟；`POST /__test__/reset` 清空并重建数据。先设时钟，再 reset，可生成对应日期的车次。
+- 仅 `TRAINLAB_TEST_MODE=1`：`POST /__test__/clock` 可用 `{"set_time":"2026-11-01T12:00:00+08:00"}` 或 `{"advance_minutes":30}` 控制时钟；`POST /__test__/reset` 清空并重建数据。设置或推进后时钟保持冻结，直到再次设置或推进；先设时钟，再 reset，可生成对应日期的车次。
 
 此卡不实现支付回执、超时取消和退票；这些属于 T9.2。查询结果和成功下单规则本身没有定义独立拒绝码，拒绝测试对应其前置业务校验。

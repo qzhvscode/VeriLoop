@@ -25,13 +25,18 @@ def client(tmp_path):
         yield c
 
 
-def payload(ids=None, cls="二等座", run=1):
-    return {
+def payload(ids=None, cls="二等座", **changes):
+    data = {
         "account_id": 1,
-        "run_id": run,
+        "number": "G7101",
+        "travel_date": "2026-11-01",
+        "origin": "南京南",
+        "destination": "上海虹桥",
         "seat_class": cls,
         "passenger_ids": [1] if ids is None else ids,
     }
+    data.update(changes)
+    return data
 
 
 def mutate(client, model, key, **values):
@@ -113,16 +118,14 @@ def test_REQ_ORD_01_count_boundaries(client, ids, code):
 )
 def test_REQ_ORD_02_date_boundaries(client, offset, code):
     day = datetime(2026, 11, 1) + timedelta(days=offset)
-    mutate(client, TrainRun, 1, travel_date=day.date(), departure=day.replace(hour=23, minute=59))
-    r = client.post("/api/orders", json=payload())
+    r = client.post("/api/orders", json=payload(travel_date=day.date().isoformat()))
     assert r.status_code == (422 if code else 201)
     if code:
         assert r.json()["code"] == code
 
 
 def test_REQ_ORD_03_same_station(client):
-    mutate(client, TrainRun, 1, destination="南京南")
-    r = client.post("/api/orders", json=payload())
+    r = client.post("/api/orders", json=payload(destination="南京南"))
     assert r.status_code == 422 and r.json()["code"] == "SAME_STATION"
 
 
@@ -196,8 +199,12 @@ def test_REQ_PAY_06_cancel_releases_and_rebook(client):
 
 
 def test_rule_priority(client):
-    mutate(client, TrainRun, 1, destination="南京南")
-    r = client.post("/api/orders", json=payload([], cls="错误"))
+    r = client.post(
+        "/api/orders",
+        json=payload(
+            [], cls="错误", destination="南京南", travel_date="2026-11-16", number="不存在"
+        ),
+    )
     assert r.status_code == 422 and r.json()["code"] == "PASSENGER_COUNT_INVALID"
 
 
@@ -241,4 +248,117 @@ def test_pages_use_same_rejection_message(client):
     )
     assert r.status_code == 422 and "出发站与到达站不能相同" in r.text
     assert "查询余票" in client.get("/").text
-    assert "乘车人编号" in client.get("/booking/1").text
+    assert "示例乘车人1" in client.get("/booking/1").text
+
+
+@pytest.mark.parametrize(
+    ("changes", "status", "code"),
+    [
+        ({"travel_date": "2026-11-16", "number": "missing"}, 422, "DATE_OUT_OF_PRESALE"),
+        ({"destination": "南京南", "number": "missing"}, 422, "SAME_STATION"),
+        ({"number": "missing"}, 404, "RUN_NOT_FOUND"),
+        ({"account_id": 999}, 404, "ACCOUNT_NOT_FOUND"),
+        ({"passenger_ids": [999]}, 404, "PASSENGER_NOT_FOUND"),
+    ],
+)
+def test_booking_request_and_resource_errors(client, changes, status, code):
+    r = client.post("/api/orders", json=payload(**changes))
+    assert r.status_code == status
+    assert r.json()["code"] == code and r.json()["message"]
+
+
+def test_passenger_belongs_to_other_account(client):
+    from trainlab.models import Account
+
+    with Session(client.app.state.engine) as s, s.begin():
+        s.add(Account(id=2, username="other"))
+        s.get(Passenger, 1).account_id = 2
+    r = client.post("/api/orders", json=payload())
+    assert r.status_code == 404 and r.json()["code"] == "PASSENGER_NOT_FOUND"
+
+
+def test_order_resource_errors(client):
+    for path, method in [("/api/orders/999", "get"), ("/api/orders/999/cancel", "post")]:
+        r = getattr(client, method)(path)
+        assert r.status_code == 404 and r.json()["code"] == "ORDER_NOT_FOUND"
+    order = client.post("/api/orders", json=payload()).json()
+    assert client.post(f"/api/orders/{order['id']}/cancel").status_code == 200
+    r = client.post(f"/api/orders/{order['id']}/cancel")
+    assert r.status_code == 409 and r.json()["code"] == "ORDER_NOT_CANCELLABLE"
+
+
+def test_request_rule_priority_before_lookup(client):
+    r = client.post(
+        "/api/orders",
+        json=payload([], travel_date="2026-11-16", destination="南京南", number="missing"),
+    )
+    assert r.json()["code"] == "PASSENGER_COUNT_INVALID"
+    r = client.post(
+        "/api/orders",
+        json=payload(travel_date="2026-11-16", destination="南京南", number="missing"),
+    )
+    assert r.json()["code"] == "DATE_OUT_OF_PRESALE"
+    r = client.post("/api/orders", json=payload(destination="南京南", number="missing"))
+    assert r.json()["code"] == "SAME_STATION"
+
+
+def test_booking_page_fields_and_error_codes(client):
+    from html.parser import HTMLParser
+
+    page = client.get("/booking/1").text
+    assert all(
+        x in page
+        for x in ["G7101", "2026-11-01", "南京南", "上海虹桥", "23:59", "示例乘车人1", "证件尾号"]
+    )
+
+    class Labels(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.checkboxes = set()
+            self.labels = set()
+
+        def handle_starttag(self, tag, attrs):
+            a = dict(attrs)
+            if tag == "input" and a.get("type") == "checkbox":
+                self.checkboxes.add(a["id"])
+            if tag == "label" and "for" in a:
+                self.labels.add(a["for"])
+
+    parser = Labels()
+    parser.feed(page)
+    assert len(parser.checkboxes) == 7 and parser.checkboxes <= parser.labels
+    fields = {
+        "account_id": "1",
+        "number": "G7101",
+        "travel_date": "2026-11-01",
+        "origin": "南京南",
+        "destination": "上海虹桥",
+        "seat_class": "商务座",
+        "passenger_ids": ["1", "2", "3"],
+    }
+    r = client.post("/pages/orders", data=fields)
+    assert r.status_code == 422 and "余票不足（SOLD_OUT）" in r.text
+    fields["passenger_ids"] = ["1", "2"]
+    r = client.post("/pages/orders", data=fields)
+    assert r.status_code == 200 and "600.00" in r.text
+    fields["number"] = "missing"
+    r = client.post("/pages/orders", data=fields)
+    assert r.status_code == 404 and "RUN_NOT_FOUND" in r.text
+    r = client.post(
+        "/pages/search", data={"origin": "南京南", "destination": "南京南", "day": "2026-11-01"}
+    )
+    assert r.status_code == 422 and "SAME_STATION" in r.text
+
+
+def test_booking_page_no_passengers_reports_count_error(client):
+    fields = {
+        "account_id": "1",
+        "number": "G7101",
+        "travel_date": "2026-11-01",
+        "origin": "南京南",
+        "destination": "上海虹桥",
+        "seat_class": "二等座",
+    }
+    response = client.post("/pages/orders", data=fields)
+    assert response.status_code == 422
+    assert "PASSENGER_COUNT_INVALID" in response.text

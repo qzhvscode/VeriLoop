@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
+from html import escape
 from pathlib import Path
 from typing import Annotated
 
@@ -11,12 +12,14 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, model_validator
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from trainlab.database import database, ensure_seeded, seed
 from trainlab.domain import SHANGHAI, ControlledClock, SystemClock
+from trainlab.models import Passenger, TrainRun
 from trainlab.rules import RuleError
-from trainlab.services import MissingEntity, book, cancel, detail, search
+from trainlab.services import ResourceError, book, cancel, detail, search
 
 ROOT = Path(__file__).parent
 
@@ -25,7 +28,10 @@ auto = Jinja2Templates(directory=str(ROOT / "templates"))
 
 class Booking(BaseModel):
     account_id: int
-    run_id: int
+    number: str
+    travel_date: date
+    origin: str
+    destination: str
     seat_class: str
     passenger_ids: list[int]
 
@@ -67,9 +73,11 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
     async def rule_error(request: Request, exc: RuleError):
         return JSONResponse(status_code=422, content={"code": exc.code, "message": exc.message})
 
-    @app.exception_handler(MissingEntity)
-    async def missing(request: Request, exc: MissingEntity):
-        return JSONResponse(status_code=404, content={"detail": str(exc)})
+    @app.exception_handler(ResourceError)
+    async def resource_error(request: Request, exc: ResourceError):
+        return JSONResponse(
+            status_code=exc.status_code, content={"code": exc.code, "message": exc.message}
+        )
 
     @app.get("/api/trains")
     def trains(origin: str, destination: str, day: date):
@@ -80,7 +88,15 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
     def create_order(data: Booking):
         with Session(engine) as session:
             order_id = book(
-                session, clock, data.account_id, data.run_id, data.seat_class, data.passenger_ids
+                session,
+                clock,
+                data.account_id,
+                data.number,
+                data.travel_date,
+                data.origin,
+                data.destination,
+                data.seat_class,
+                data.passenger_ids,
             )
             return detail(session, order_id)
 
@@ -92,10 +108,7 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
     @app.post("/api/orders/{order_id}/cancel")
     def cancel_order(order_id: int):
         with Session(engine) as session:
-            try:
-                cancel(session, order_id)
-            except ValueError as exc:
-                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            cancel(session, order_id)
             return detail(session, order_id)
 
     @app.post("/__test__/reset")
@@ -140,31 +153,56 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
                     request=request, name="results.html", context={"results": results}
                 )
             except RuleError as exc:
-                return HTMLResponse(exc.message, status_code=422)
+                return HTMLResponse(f"{escape(exc.message)}（{escape(exc.code)}）", status_code=422)
 
     @app.get("/booking/{run_id}", response_class=HTMLResponse)
     def booking_page(request: Request, run_id: int):
+        with Session(engine) as session:
+            run = session.get(TrainRun, run_id)
+            if run is None:
+                raise ResourceError("RUN_NOT_FOUND", "运行车次不存在")
+            passengers = list(
+                session.scalars(
+                    select(Passenger).where(Passenger.account_id == 1).order_by(Passenger.id)
+                )
+            )
         return auto.TemplateResponse(
-            request=request, name="booking.html", context={"run_id": run_id}
+            request=request, name="booking.html", context={"run": run, "passengers": passengers}
         )
 
     @app.post("/pages/orders", response_class=HTMLResponse)
     def page_order(
         request: Request,
-        run_id: Annotated[int, Form()],
+        account_id: Annotated[int, Form()],
+        number: Annotated[str, Form()],
+        travel_date: Annotated[date, Form()],
+        origin: Annotated[str, Form()],
+        destination: Annotated[str, Form()],
         seat_class: Annotated[str, Form()],
-        passenger_ids: Annotated[str, Form()],
+        passenger_ids: Annotated[list[int] | None, Form()] = None,
     ):
         try:
-            ids = [int(part.strip()) for part in passenger_ids.split(",") if part.strip()]
             with Session(engine) as session:
-                order_id = book(session, clock, 1, run_id, seat_class, ids)
+                order_id = book(
+                    session,
+                    clock,
+                    account_id,
+                    number,
+                    travel_date,
+                    origin,
+                    destination,
+                    seat_class,
+                    passenger_ids or [],
+                )
                 order = detail(session, order_id)
             return auto.TemplateResponse(
                 request=request, name="order_fragment.html", context={"order": order}
             )
-        except (RuleError, MissingEntity, ValueError) as exc:
-            return HTMLResponse(getattr(exc, "message", str(exc)), status_code=422)
+        except (RuleError, ResourceError) as exc:
+            return HTMLResponse(
+                f"{escape(exc.message)}（{escape(exc.code)}）",
+                status_code=getattr(exc, "status_code", 422),
+            )
 
     @app.get("/orders/{order_id}", response_class=HTMLResponse)
     def order_page(request: Request, order_id: int):
