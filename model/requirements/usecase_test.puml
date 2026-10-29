@@ -1,0 +1,28 @@
+@startuml usecase_test
+!include ../style.iuml
+left to right direction
+skinparam ranksep 90
+
+actor "测试工程师" as Tester
+actor "项目负责人" as Lead
+actor "大模型服务" as LLM
+actor "被测系统" as SUT
+
+rectangle "测试设计、执行与追溯" {
+  usecase "UC07 推导测试用例" as UC07
+  usecase "UC08 执行测试" as UC08
+  usecase "UC09 编译执行脚本" as UC09
+  usecase "UC10 处理缺陷" as UC10
+  usecase "UC11 查询追溯关系" as UC11
+  usecase "UC14 查看度量报告" as UC14
+}
+
+Tester -- UC07
+Tester -- UC08
+Tester -- UC09
+Tester -- UC10
+Lead -- UC11
+Lead -- UC14
+UC08 --> SUT
+UC09 --> LLM
+@enduml

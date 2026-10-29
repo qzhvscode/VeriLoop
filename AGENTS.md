@@ -6,7 +6,7 @@
 2. `docs/rfc/RFC-001_总体方案与路线图.md`（尤其第 3–6 节）
 3. `docs/adr/` 下全部 ADR
 4. `docs/trainlab/业务规则基线.md`（凡涉及靶场业务规则，一律以它为准）
-5. 你被分配的任务卡（`docs/tasks/`）
+5. 你被分配的任务卡（`docs/tasks/`），以及任务卡指定的规格（`docs/spec/`）
 
 ## 1. 角色与目录权限
 

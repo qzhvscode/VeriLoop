@@ -1,0 +1,109 @@
+@startuml domain
+!include ../style.iuml
+hide circle
+hide methods
+skinparam classAttributeIconSize 0
+
+class "项目" as Project {
+  名称
+  被测系统地址
+}
+class "需求" as Requirement {
+  需求编号
+  原文
+  状态
+}
+abstract class "约束条目" as Constraint {
+  条目编号
+  来源
+  评审状态
+  支撑片段
+}
+class "变量" as Variable {
+  类型
+  单位
+  步长
+  类型范围
+  控制方式
+}
+class "字段域" as Domain
+class "划分" as Partition {
+  名称
+  是否有效
+  取值区间或成员
+}
+class "判定表" as DecisionTable {
+  条件
+  动作
+  规则
+  不可行组合
+}
+class "状态机" as StateMachine {
+  实体
+  状态
+  事件
+  迁移
+}
+class "预期结果" as Outcome {
+  类别
+  错误码
+  断言
+}
+class "评审记录" as Review {
+  结论
+  评审人
+  时间
+  意见
+}
+class "需求基线" as Baseline {
+  基线编号
+  建立时间
+  批准人
+  内容摘要
+}
+class "变更请求" as ChangeRequest {
+  变更编号
+  问题
+  变更内容
+  涉及需求
+}
+class "测试用例" as TestCase {
+  用例编号
+  测试方法
+  推导依据
+  输入
+}
+class "执行记录" as Execution {
+  执行时间
+  实际结果
+  判定结论
+  证据
+}
+class "缺陷" as Defect {
+  缺陷编号
+  说明
+  状态
+}
+
+Project "1" *-- "1..*" Requirement
+Project "1" *-- "0..*" Baseline
+Constraint <|-- Variable
+Constraint <|-- Domain
+Constraint <|-- DecisionTable
+Constraint <|-- StateMachine
+Constraint "0..*" -- "1..*" Requirement : 精化 >
+Domain "0..*" --> "1" Variable : 约束 >
+Domain "1" *-- "1..*" Partition
+Partition "0..*" --> "0..1" Outcome : 预期 >
+DecisionTable "0..*" --> "1..*" Outcome : 预期 >
+StateMachine "0..*" --> "1..*" Outcome : 预期 >
+Constraint "1" -- "0..*" Review
+Baseline "0..*" o-- "1..*" Constraint : 快照包含 >
+Baseline "0..1" -- "0..*" Baseline : 上一版本
+ChangeRequest "0..1" -- "1" Baseline : 产生 >
+TestCase "0..*" --> "1" Constraint : 推导自 >
+TestCase "0..*" --> "1" Baseline : 依据 >
+TestCase "0..*" --> "1" Outcome : 预期 >
+Execution "0..*" --> "1" TestCase : 验证 >
+Defect "0..1" --> "1" Execution : 检出于 >
+@enduml

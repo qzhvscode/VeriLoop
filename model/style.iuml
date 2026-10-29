@@ -1,0 +1,9 @@
+' 全部 UML 图共用的黑白样式，便于打印与插入 Word
+skinparam dpi 180
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam monochrome true
+skinparam backgroundColor white
+skinparam ArrowColor black
+skinparam roundCorner 8

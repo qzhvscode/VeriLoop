@@ -1,0 +1,36 @@
+@startuml usecase_model
+!include ../style.iuml
+' 布局遵循教材 p.88：主动执行者在左、被动执行者在右；
+' 包含关系水平绘制、被包含用例在右。
+left to right direction
+skinparam ranksep 90
+
+actor "需求分析员" as Analyst
+actor "项目负责人" as Lead
+actor "大模型服务" as LLM
+
+rectangle "需求建模与评审" {
+  usecase "UC01 导入需求" as UC01
+  usecase "UC02 抽取约束模型" as UC02
+  usecase "UC03 编辑约束模型" as UC03
+  usecase "UC04 评审约束模型" as UC04
+  usecase "UC12 提交需求变更" as UC12
+  usecase "UC05 建立需求基线" as UC05
+  usecase "UC06 校验约束模型" as UC06
+  usecase "UC13 分析变更影响" as UC13
+}
+
+Analyst -- UC01
+Analyst -- UC02
+Analyst -- UC03
+Analyst -- UC04
+Analyst -- UC12
+Lead -- UC05
+Lead -- UC13
+
+UC02 ..> UC06 : <<include>>
+UC03 ..> UC06 : <<include>>
+UC05 ..> UC06 : <<include>>
+UC12 ..> UC13 : <<include>>
+UC02 --> LLM
+@enduml
