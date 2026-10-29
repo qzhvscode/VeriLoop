@@ -1,0 +1,1 @@
+{% for run in results %}<article><h2>{{ run.number }} {{ run.origin }} → {{ run.destination }}</h2><p>开车时间：{{ run.departure }}</p><p>{% for cls, count in run.available.items() %}{{ cls }}：{{ count }} 张　{% endfor %}</p><a href="/booking/{{ run.id }}">选择车次订票</a></article>{% else %}<p>没有符合条件的车次。</p>{% endfor %}

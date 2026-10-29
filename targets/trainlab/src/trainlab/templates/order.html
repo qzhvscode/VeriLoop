@@ -1,0 +1,1 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>订单详情</title></head><body><h1>订单详情</h1>{% include 'order_fragment.html' %}<p>席别：{{ order.seat_class }}</p><p>乘车人编号：{{ order.passenger_ids | join('、') }}</p><a href="/">返回查询</a></body></html>

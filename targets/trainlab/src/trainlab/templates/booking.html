@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>TrainLab 下单</title><script src="/static/htmx.min.js"></script></head><body>
+<h1>下单</h1>
+<p>车次：{{ run.number }}　乘车日期：{{ run.travel_date }}　区间：{{ run.origin }} → {{ run.destination }}　开车时间：{{ run.departure.strftime('%Y-%m-%d %H:%M') }}</p>
+<form hx-post="/pages/orders" hx-target="#result">
+<input type="hidden" name="account_id" value="1">
+<input type="hidden" name="number" value="{{ run.number }}">
+<input type="hidden" name="travel_date" value="{{ run.travel_date }}">
+<input type="hidden" name="origin" value="{{ run.origin }}">
+<input type="hidden" name="destination" value="{{ run.destination }}">
+<label for="seat_class">席别</label><select id="seat_class" name="seat_class"><option>二等座</option><option>一等座</option><option>商务座</option></select>
+<fieldset><legend>乘车人</legend>{% for passenger in passengers %}
+<input type="checkbox" id="passenger-{{ passenger.id }}" name="passenger_ids" value="{{ passenger.id }}"><label for="passenger-{{ passenger.id }}">{{ passenger.name }}（证件尾号 {{ passenger.identity[-4:] }}）</label>
+{% endfor %}</fieldset>
+<button type="submit">提交订单</button></form><div id="result" aria-live="polite"></div>
+<script>document.body.addEventListener('htmx:beforeSwap',function(e){if([404,409,422].includes(e.detail.xhr.status)){e.detail.shouldSwap=true;e.detail.isError=false}})</script></body></html>
