@@ -13,11 +13,11 @@
 | 角色 | 职责 | 可以修改的目录 |
 |---|---|---|
 | **负责人** | 范围决策、转交任务卡、审查并合并 PR、亲自实现内环模块（见 RFC 第 7 节）、对老师汇报 | 全部 |
-| **Claude**（主控） | 方案、ADR、任务卡、需求基线、UML 源码、课程文档、PR 审查 | `docs/`、`model/`、`.github/`、`AGENTS.md`、`README.md`、根目录配置 |
-| **GPT**（后端） | `core/` 中除内环外的部分、`api/`、`targets/`、后端测试 | `core/`、`api/`、`targets/` |
-| **Gemini**（前端） | React 工作台、大屏、前端测试 | `web/` |
+| **主控 AI** | 方案、ADR、任务卡、需求基线、UML 源码、课程文档、PR 审查 | `docs/`、`model/`、`.github/`、`AGENTS.md`、`README.md`、根目录配置 |
+| **后端 AI** | `core/` 中除内环外的部分、`api/`、`targets/`、后端测试 | `core/`、`api/`、`targets/` |
+| **前端 AI** | React 工作台、大屏、前端测试 | `web/` |
 
-- 需要修改别人的目录：在 PR 描述中说明理由，由 Claude 审查。
+- 需要修改别人的目录：在 PR 描述中说明理由，由主控 AI 审查。
 - 接口变更（REST / WebSocket / TypeScript 类型）：先改 `docs/api/openapi.yaml` 并通过审查，再实现。
 - **业务规则只认 `docs/trainlab/业务规则基线.md`。** 发现规则缺失或矛盾时，提 Issue，不要自行假设数值。
 
@@ -25,7 +25,7 @@
 
 1. **一张任务卡 = 一个分支 = 一个 PR。** 分支名：`feat/<卡号>-<简述>`、`fix/<卡号>-<简述>`、`docs/<简述>`，例如 `feat/T9.1-trainlab-booking`。
 2. 从最新的 `main` 拉分支，完成后开 PR 到 `main`，按模板填写。
-3. CI 必须通过；Claude 审查；**负责人填写 PR 模板中的"审查意见"后合并**。不要直接推送 `main`，不要强制推送。
+3. CI 必须通过；主控 AI 审查；**负责人填写 PR 模板中的"审查意见"后合并**。不要直接推送 `main`，不要强制推送。
 4. Commit 使用 Conventional Commits：`feat(design): ...`、`fix(trainlab): ...`、`test(golden): ...`、`docs(rfc): ...`、`chore(ci): ...`。commit message 与 PR 描述中**不加任何 AI 署名行**（如 Co-Authored-By）。
 5. 无法直接操作仓库时：按"文件路径 + 完整文件内容"或统一 diff 格式输出全部改动，由负责人提交。
 
@@ -75,4 +75,4 @@ uv run lint-imports
 - [ ] 涉及业务规则的代码注明需求编号（如 `REQ-ORD-01`）
 - [ ] 失败时不会产生看似可信的结果
 - [ ] 必要的文档（docstring、需求基线、README）已更新
-- [ ] Claude 审查通过，负责人填写审查意见并合并
+- [ ] 主控 AI 审查通过，负责人填写审查意见并合并
