@@ -12,7 +12,6 @@ dist
 dist-ssr
 *.local
 screenshots/
-*.png
 
 # Editor directories and files
 .vscode/*

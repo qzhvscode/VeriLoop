@@ -61,7 +61,7 @@ export interface VerdictMeta {
  *
  * 审查红线与视觉规则：
  * 1. 唯一计为业务缺陷的结论为 FAIL；
- * 2. 结论永远以「图标 + 中文标签 + 英文代码」三者同时呈现（例如：⊗ 失败 FAIL），不单纯依赖色彩；
+ * 2. 结论永远以「图标 + 中文标签 + 英文代码」三者同时呈现（例如：octagon-x 失败 FAIL），不单纯依赖色彩；
  * 3. FAIL 具备强化表现：在列表行可启用左侧 4px 实色竖条；
  * 4. 主色 primary 不用于任何判定结论，红色仅归属于 FAIL；
  * 5. 对比度数据由脚本按 WCAG 2.1 相对亮度严格计算得出，浅色均达 AA（4.80~5.88:1），深色达 6.65~8.08:1。
@@ -284,8 +284,8 @@ export const VERDICT_LIST: VerdictMeta[] = [
  */
 export const DESIGN_TOKENS = {
   typography: {
-    display: "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
-    heading: "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
+    display: "'EB Garamond VL', 'Noto Serif SC', 'Songti SC', 'SimSun', serif",
+    heading: "'EB Garamond VL', 'Noto Serif SC', 'Songti SC', 'SimSun', serif",
     sans: "Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif",
     mono: "'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace",
   },
@@ -302,4 +302,19 @@ export const DESIGN_TOKENS = {
     lg: 12,
     pill: 9999,
   },
+  animation: {
+    easeStandard: "cubic-bezier(0.2, 0, 0, 1)",
+    easeStandardArray: [0.2, 0, 0, 1] as const,
+    durationFast: 150,
+    durationBase: 200,
+    durationSlow: 320,
+    durationFastSec: 0.15,
+    durationBaseSec: 0.2,
+    durationSlowSec: 0.32,
+    stagger: 40,
+    staggerSec: 0.04,
+    shimmerDuration: 2000,
+    shimmerDurationSec: 2,
+  },
 } as const;
+

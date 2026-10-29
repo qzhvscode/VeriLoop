@@ -87,7 +87,7 @@ export const VerdictLegend: React.FC<VerdictLegendProps> = ({
             </span>
           </h3>
           <p className="text-xs text-muted mt-1 leading-relaxed">
-            严格区分环境故障与业务缺陷；只有 FAIL 计为真实缺陷；对比度经 WCAG 2.1 脚本计算验证（浅色 4.80–5.88:1 达 AA 级，深色 6.65–8.08:1 达 AAA 级）
+            严格区分环境故障与业务缺陷；只有 FAIL 计为真实缺陷
           </p>
         </div>
       </div>
@@ -141,27 +141,18 @@ export const VerdictLegend: React.FC<VerdictLegendProps> = ({
                 </p>
               </div>
 
-              <div className="mt-3 pt-2.5 border-t border-hairline/80 flex flex-col gap-1 text-[11px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted">计入缺陷:</span>
-                  <span
-                    className={cn(
-                      "font-semibold",
-                      meta.isDefect
-                        ? "text-[#a1202d] dark:text-[#ff9b9b]"
-                        : "text-muted"
-                    )}
-                  >
-                    {meta.defectNote}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between font-mono text-[10px] text-muted">
-                  <span>对比度(浅/深):</span>
-                  <span>
-                    {meta.colors.light.contrast.split(" ")[0]} /{" "}
-                    {meta.colors.dark.contrast.split(" ")[0]}
-                  </span>
-                </div>
+              <div className="mt-3 pt-2.5 border-t border-hairline/80 flex items-center justify-between text-[11px]">
+                <span className="text-muted">计入缺陷:</span>
+                <span
+                  className={cn(
+                    "font-semibold",
+                    meta.isDefect
+                      ? "text-[#a1202d] dark:text-[#ff9b9b]"
+                      : "text-muted"
+                  )}
+                >
+                  {meta.defectNote}
+                </span>
               </div>
             </div>
           );
