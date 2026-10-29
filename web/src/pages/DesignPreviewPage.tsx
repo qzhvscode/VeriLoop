@@ -44,7 +44,7 @@ export const DesignPreviewPage: React.FC = () => {
   const [speedMultiplier, setSpeedMultiplier] = useState<1 | 0.5 | 0.25>(1);
   const [verdictAnimateKey, setVerdictAnimateKey] = useState(0);
 
-  // Claude 思考动效模拟器状态
+  // 思考动效模拟器状态
   const [isSimulatingThinking, setIsSimulatingThinking] = useState(true);
   const [thinkingSeconds, setThinkingSeconds] = useState(3);
   const [thinkingStep, setThinkingStep] = useState(3);
@@ -64,7 +64,7 @@ export const DesignPreviewPage: React.FC = () => {
     SKIPPED: 2,
   });
 
-  // 模拟 Claude 思考计时器
+  // 模拟思考计时器
   useEffect(() => {
     if (!isSimulatingThinking) return;
 
@@ -130,7 +130,7 @@ export const DesignPreviewPage: React.FC = () => {
             DEV ONLY
           </span>
           <span className="text-xs sm:text-sm font-medium text-amber-950 dark:text-amber-200">
-            开发预览 · 示例数据 (DESIGN.md v1.1 古典衬线与 Claude 风格动效系统)
+            开发预览 · 示例数据 (DESIGN.md v1.4 古典衬线与暖色编辑风动效系统)
           </span>
         </div>
 
@@ -188,9 +188,9 @@ export const DesignPreviewPage: React.FC = () => {
       </header>
 
       <main className="max-w-content mx-auto px-6 pt-8 space-y-12">
-        {/* ================= 0. Claude 风格大模型思考动效特写（用户重点关注） ================= */}
+        {/* ================= 0. 暖色编辑风大模型思考动效特写 ================= */}
         <section
-          aria-labelledby="claude-thinking-heading"
+          aria-labelledby="vl-thinking-heading"
           className="p-6 rounded-xl bg-surface border border-hairline shadow-sm space-y-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-4">
@@ -198,10 +198,10 @@ export const DesignPreviewPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Brain className="w-5 h-5 text-primary" aria-hidden="true" />
                 <h2
-                  id="claude-thinking-heading"
+                  id="vl-thinking-heading"
                   className="font-serif font-semibold text-lg text-ink"
                 >
-                  Claude 风格大模型思考动效 · Thinking Process
+                  大模型推理思考动效 · Thinking Process
                 </h2>
               </div>
               <p className="text-xs text-muted mt-1">
@@ -215,11 +215,11 @@ export const DesignPreviewPage: React.FC = () => {
               className="px-3.5 py-1.5 rounded-md bg-primary hover:bg-primary-hover text-white text-xs font-medium flex items-center gap-1.5 shadow-sm transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>重新模拟 6 秒 Claude 完整思考过程</span>
+              <span>重新模拟 6 秒完整思考过程</span>
             </button>
           </div>
 
-          {/* 实时交互的 Claude 思考块 */}
+          {/* 实时交互的思考块 */}
           <div className="space-y-3">
             <div className="text-xs font-mono text-muted flex items-center justify-between">
               <span>实时交互组件实例（ThinkingBlock · 模拟状态：{isSimulatingThinking ? "思考中 (Thinking)" : "思考完成 (Completed)"}）：</span>
@@ -240,7 +240,7 @@ export const DesignPreviewPage: React.FC = () => {
               defaultExpanded={true}
             >
               <div className="space-y-1.5 font-mono text-xs text-muted">
-                <div>[00:01] 接收需求文档: REQ-RFD-03 (开车前退票手续费梯次核算规则)...</div>
+                <div>[00:01] 接收需求文档: REQ-RFD-02 (开车前退票手续费梯次核算规则)...</div>
                 {thinkingStep >= 2 && (
                   <div className="text-ink dark:text-gray-200">
                     [00:02] 解析前置约束: 开车前 48h 费率 5%，24h~48h 费率 10%，不足 24h 费率 20%。
@@ -253,7 +253,7 @@ export const DesignPreviewPage: React.FC = () => {
                 )}
                 {thinkingStep >= 4 && (
                   <div className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                    [00:05] 生成约束模型 JSON 与测试推导链闭环 (REQ-RFD-03 -&gt; CN-014 -&gt; TC-RFD-008)。
+                    [00:05] 生成约束模型 JSON 与测试推导链闭环 (REQ-RFD-02 -&gt; dom.rfd.fee -&gt; TC-dom.rfd.fee-BVA-01)。
                   </div>
                 )}
               </div>
@@ -270,7 +270,7 @@ export const DesignPreviewPage: React.FC = () => {
                 <span className="text-[10px] font-mono text-muted">2s 循环</span>
               </div>
               <p className="text-xs text-muted">
-                模仿 Claude 原生浅灰到深色高亮（深色下为浅灰到高亮白光）流动：
+                中性浅灰到高对比度高亮光斑自左向右平滑流动：
               </p>
               <div className="pt-1">
                 <ThinkingText variant="default" reducedMotion={forceReducedMotion}>
@@ -345,15 +345,15 @@ export const DesignPreviewPage: React.FC = () => {
                 <span className="text-muted block mb-1 font-mono">编号与金额等宽对齐（JetBrains Mono tabular-nums）：</span>
                 <div className="font-mono text-xs text-ink bg-canvas p-3 rounded border border-hairline space-y-1">
                   <div className="flex justify-between">
-                    <span>TC-ORD-001 (有效中国身份证)</span>
+                    <span>TC-dom.ord.id-ECP-01 (有效中国身份证)</span>
                     <span className="tabular-nums font-semibold">¥186.50</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>TC-ORD-002 (发车前 48h 退票费 5%)</span>
+                    <span>TC-dom.rfd.fee-BVA-01 (发车前 48h 退票费 5%)</span>
                     <span className="tabular-nums font-semibold">¥9.50</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>TC-ORD-003 (发车前 24h 退票费 10%)</span>
+                    <span>TC-dom.rfd.fee-BVA-02 (发车前 24h 退票费 10%)</span>
                     <span className="tabular-nums font-semibold">¥18.70</span>
                   </div>
                 </div>
@@ -394,7 +394,7 @@ export const DesignPreviewPage: React.FC = () => {
                       <StatusBadge status="pending" />
                       <StatusBadge
                         status="running"
-                        label="执行中 · TC-012"
+                        label="执行中 · TC-dom.rfd.fee-BVA-01"
                         pulse={!forceReducedMotion}
                       />
                       <StatusBadge status="completed" />
@@ -426,7 +426,7 @@ export const DesignPreviewPage: React.FC = () => {
 
               <div className="space-y-2.5">
                 <ProcessBlock
-                  title="大模型抽取约束 · Claude-3.5-Sonnet"
+                  title="大模型抽取约束 · 结构化推理引擎"
                   icon={Cpu}
                   status="completed"
                   statusLabel="已完成"
@@ -442,7 +442,7 @@ export const DesignPreviewPage: React.FC = () => {
                 </ProcessBlock>
 
                 <ProcessBlock
-                  title="执行靶场测试用例 · TC-ORD-008"
+                  title="执行靶场测试用例 · TC-dom.rfd.fee-BVA-01"
                   icon={Terminal}
                   status="FAIL"
                 >
@@ -451,7 +451,7 @@ export const DesignPreviewPage: React.FC = () => {
                     <div className="text-rose-700 dark:text-rose-400 font-semibold">
                       AssertionError: 预期退票手续费为 20% (¥37.30)，靶场实际返回 0% (¥0.00)
                     </div>
-                    <div className="text-muted">REQ: REQ-RFD-03 (开车前不足24小时退款手续费率)</div>
+                    <div className="text-muted">REQ: REQ-RFD-02 (开车前不足24小时退款手续费率)</div>
                   </div>
                 </ProcessBlock>
               </div>
@@ -608,10 +608,10 @@ export const DesignPreviewPage: React.FC = () => {
                 className="space-y-2 pt-2"
               >
                 {[
-                  { id: "TC-001", name: "有效身份证订票", status: "PASS" as const },
-                  { id: "TC-002", name: "无效校验码退票拦截", status: "PASS" as const },
-                  { id: "TC-003", name: "发车前不足 24h 手续费计算", status: "FAIL" as const },
-                  { id: "TC-004", name: "重复申请退票 409", status: "PASS" as const },
+                  { id: "TC-dom.ord.id-ECP-01", name: "有效身份证订票", status: "PASS" as const },
+                  { id: "TC-dom.ord.id-ECP-02", name: "无效校验码拦截", status: "PASS" as const },
+                  { id: "TC-dom.rfd.fee-BVA-01", name: "不足 24h 手续费计算", status: "FAIL" as const },
+                  { id: "TC-sm.rfd.state-ST-01", name: "重复申请退票 409", status: "PASS" as const },
                 ].map((item) => (
                   <motion.div
                     key={item.id}
@@ -663,7 +663,7 @@ export const DesignPreviewPage: React.FC = () => {
                       <span className="font-mono text-[11px] text-muted block">
                         断言失败案例：
                       </span>
-                      <span className="font-medium text-ink">TC-RFD-003 判定结果</span>
+                      <span className="font-medium text-ink">TC-dom.rfd.fee-BVA-01 判定结果</span>
                     </div>
                     <motion.div
                       key={`verdict-${verdictAnimateKey}`}

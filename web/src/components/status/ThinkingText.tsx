@@ -1,5 +1,4 @@
-// Derived from Anthropic Claude Thinking UI, motion-primitives TextShimmer (MIT),
-// and Vercel AI Elements shimmer (Apache-2.0)
+// Based on motion-primitives TextShimmer (MIT) and Vercel AI Elements shimmer (Apache-2.0)
 // Source: https://github.com/ibelick/motion-primitives / https://github.com/vercel/ai-elements
 
 import React from "react";
@@ -48,8 +47,8 @@ export const ThinkingText: React.FC<ThinkingTextProps> = ({
 
   const shimmerClass =
     variant === "accent"
-      ? "claude-shimmer-accent"
-      : "claude-shimmer-neutral";
+      ? "vl-shimmer-accent"
+      : "vl-shimmer-neutral";
 
   return (
     <span

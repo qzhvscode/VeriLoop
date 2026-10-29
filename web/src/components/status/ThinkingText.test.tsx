@@ -15,7 +15,7 @@ describe("ThinkingText 状态组件单元测试", () => {
       <ThinkingText variant="accent">正在推导边界值测试用例...</ThinkingText>
     );
     expect(html).toContain("正在推导边界值测试用例...");
-    expect(html).toContain("claude-shimmer-accent");
+    expect(html).toContain("vl-shimmer-accent");
   });
 
   it("验收硬性要求：在减少动态效果时不播放动画", () => {
@@ -26,15 +26,15 @@ describe("ThinkingText 状态组件单元测试", () => {
       </ThinkingText>
     );
     expect(reducedHtml).toContain('data-reduced-motion="true"');
-    expect(reducedHtml).not.toContain("claude-shimmer");
+    expect(reducedHtml).not.toContain("vl-shimmer");
 
-    // 当 reducedMotion 为 false 时，包含 Claude 风格微光动画类
+    // 当 reducedMotion 为 false 时，包含微光动画类
     const normalHtml = ReactDOMServer.renderToString(
       <ThinkingText reducedMotion={false}>
         正在从需求文本中抽取约束
       </ThinkingText>
     );
     expect(normalHtml).toContain('data-reduced-motion="false"');
-    expect(normalHtml).toContain("claude-shimmer-neutral");
+    expect(normalHtml).toContain("vl-shimmer-neutral");
   });
 });

@@ -1,4 +1,4 @@
-// Derived from Anthropic Claude Thinking Block UI & Vercel AI Elements (Apache-2.0)
+// Based on Vercel AI Elements (Apache-2.0)
 // Source: https://github.com/vercel/ai-elements
 
 import React, { useState, useId } from "react";
@@ -66,12 +66,12 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
         className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-surface-strong/30 dark:hover:bg-surface-strong/20 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          {/* Claude 思考呼吸状态指示灯 */}
+          {/* 思考呼吸状态指示灯 */}
           {isThinking ? (
             <span
               className={cn(
                 "w-2 h-2 rounded-full bg-amber-600 dark:bg-amber-400 shrink-0",
-                !isReduced && "claude-thinking-dot"
+                !isReduced && "vl-thinking-dot"
               )}
               aria-hidden="true"
             />

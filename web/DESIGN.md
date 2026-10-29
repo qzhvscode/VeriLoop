@@ -1,7 +1,7 @@
 ---
-version: 1.2
+version: 1.4
 name: VeriLoop 设计规范
-description: VeriLoop 工作台与演示大屏的视觉与交互规范。采用 Claude / Anthropic 编辑风标准（奶油暖白底、陶土色强调、EB Garamond 500 衬线标题、硬件加速镜面高光与呼吸动效），针对测试工作台的信息密度、六类判定结论的可区分性、离线演示与可访问性做了深度优化。根据 AGENTS.md 约定，本文件由前端 AI 自行维护与修订。前端实现必须以本文件为准。
+description: VeriLoop 工作台与演示大屏的视觉与交互规范。采用暖色编辑风标准（奶油暖白底、陶土色强调、EB Garamond 500 衬线标题、硬件加速镜面高光与呼吸动效），针对测试工作台的信息密度、六类判定结论的可区分性、离线演示与可访问性做了深度优化。根据 AGENTS.md 约定，本文件由前端 AI 自行维护与修订。前端实现必须以本文件为准。
 
 colors:
   light:
@@ -61,7 +61,7 @@ layout:  { sidebar: 232px, sidebar-collapsed: 64px, topbar: 56px, content-max: 1
 
 ## 1. 来源与边界
 
-- 视觉基调参考暖色编辑风界面（奶油底色、陶土色强调、衬线标题），底稿为开源项目 VoltAgent/awesome-design-md 中的 `claude/DESIGN.md`（MIT 许可）。
+- 视觉基调参考暖色编辑风界面（奶油底色、陶土色强调、衬线标题），底稿为开源项目 VoltAgent/awesome-design-md 中的编辑风格规范（MIT 许可）。
 - 我们学的是**风格**，不是品牌。界面中**不得**出现任何第三方公司的名称、标志、图形符号；不得使用 Copernicus、Tiempos、Styrene 等商业字体（全部改用第 5 节的开源字体）。
 - 产品名一律为 **VeriLoop**；标志使用纯文字"VeriLoop"，可在前面加一个由本项目自行设计的简单几何图形（例如两段首尾相接的圆弧，表示"闭环"）。
 
@@ -279,6 +279,7 @@ VeriLoop 自己的界面也要用 Playwright 按"角色 + 可访问名称"做端
 |---|---|---|
 | 1.0 | 2026-10-29 | 初版 |
 | 1.1 | 2026-10-29 | 标题字体改为 EB Garamond（英文，放大 12%）+ 思源宋体 500（中文）；新增第 10 节状态表示（参照开源 agent 界面，禁用 emoji 图标）与第 11 节动效（motion 等开源库） |
-| 1.2 | 2026-10-29 | 参照 Claude / Anthropic 标准全面重塑工作台界面：纯 CSS 硬件加速镜面高光与呼吸动效（`claude-shimmer-sweep`、`claude-breathing-dot`）；新增 `ThinkingBlock` 思维链折叠组件；构建测试设计推导链、执行/靶场双栏同屏与 5 层全链路图谱；明确前端设计权属 |
+| 1.2 | 2026-10-29 | 暖色编辑风重塑工作台界面：纯 CSS 硬件加速镜面高光与呼吸动效（`vl-shimmer-sweep`、`vl-breathing-dot`）；新增 `ThinkingBlock` 思维链折叠组件；构建测试设计推导链、执行/靶场双栏同屏与 5 层全链路图谱；明确前端设计权属 |
 | 1.3 | 2026-10-29 | 数字滚动升级为纵向机械滚轮（Kinetic Odometer Reel，单字符弹簧垂直翻滚）；SummaryBar 升级为高阶多段交互轨与独立状态胶囊集群；概览与度量页重构为主次分明的 Executive Bento 架构，彻底消除简单的并排数字平铺 |
+| 1.4 | 2026-10-29 | 规范化去除非中性产品名称，类名统一为 `vl-*` 项目前缀；正式工作台页面恢复 EmptyState 空状态架构，杜绝未受控假数据；丰富示例与交互模拟集中收敛于开发环境 `/__design` 实验室预览页 |
 

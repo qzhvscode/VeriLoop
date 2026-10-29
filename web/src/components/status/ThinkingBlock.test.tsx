@@ -11,7 +11,7 @@ describe("ThinkingBlock 组件单元测试", () => {
     );
 
     expect(html).toContain("正在深度思考 (4s)...");
-    expect(html).toContain("claude-thinking-dot");
+    expect(html).toContain("vl-thinking-dot");
     expect(html).toContain("大模型正在实时流式生成推理链");
     expect(html).toContain("正在推导边界条件...");
   });
@@ -28,7 +28,7 @@ describe("ThinkingBlock 组件单元测试", () => {
     );
 
     expect(html).toContain("已完成深度思考 6 秒");
-    expect(html).not.toContain("claude-thinking-dot");
+    expect(html).not.toContain("vl-thinking-dot");
     expect(html).toContain("推理链已归档");
   });
 
@@ -43,7 +43,7 @@ describe("ThinkingBlock 组件单元测试", () => {
       </ThinkingBlock>
     );
 
-    expect(html).not.toContain("claude-thinking-dot");
-    expect(html).not.toContain("claude-shimmer");
+    expect(html).not.toContain("vl-thinking-dot");
+    expect(html).not.toContain("vl-shimmer");
   });
 });

@@ -91,10 +91,11 @@
 }
 
 /* =========================================================================
-   Claude 风格文字微光与思考动效 (Specular Text Shimmer & Breathing Dot)
-   参照 Anthropic Claude 思考状态：光斑自左向右以 2s 周期扫过文字
+   暖色编辑风格文字微光与思考动效 (Specular Text Shimmer & Breathing Dot)
+   参考 motion-primitives TextShimmer (MIT) 与 Vercel AI Elements (Apache-2.0)
+   光斑自左向右以 2s 周期扫过文字
    ========================================================================= */
-@keyframes claude-shimmer-sweep {
+@keyframes vl-shimmer-sweep {
   0% {
     background-position: 200% 0;
   }
@@ -103,7 +104,7 @@
   }
 }
 
-.claude-shimmer-neutral {
+.vl-shimmer-neutral {
   background: linear-gradient(
     90deg,
     #787670 0%,
@@ -117,10 +118,10 @@
   background-clip: text;
   color: transparent;
   display: inline-block;
-  animation: claude-shimmer-sweep 2s linear infinite;
+  animation: vl-shimmer-sweep 2s linear infinite;
 }
 
-.dark .claude-shimmer-neutral {
+.dark .vl-shimmer-neutral {
   background: linear-gradient(
     90deg,
     #827e77 0%,
@@ -135,7 +136,7 @@
   color: transparent;
 }
 
-.claude-shimmer-accent {
+.vl-shimmer-accent {
   background: linear-gradient(
     90deg,
     #787670 0%,
@@ -149,10 +150,10 @@
   background-clip: text;
   color: transparent;
   display: inline-block;
-  animation: claude-shimmer-sweep 2s linear infinite;
+  animation: vl-shimmer-sweep 2s linear infinite;
 }
 
-.dark .claude-shimmer-accent {
+.dark .vl-shimmer-accent {
   background: linear-gradient(
     90deg,
     #827e77 0%,
@@ -167,8 +168,8 @@
   color: transparent;
 }
 
-/* 呼吸微光点动效（Claude 思考指示灯） */
-@keyframes claude-breathing-dot {
+/* 呼吸微光点动效（思考指示灯） */
+@keyframes vl-breathing-dot {
   0%, 100% {
     opacity: 0.35;
     transform: scale(0.85);
@@ -179,9 +180,9 @@
   }
 }
 
-.claude-thinking-dot {
+.vl-thinking-dot {
   display: inline-block;
-  animation: claude-breathing-dot 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  animation: vl-breathing-dot 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 /* 动效必须遵守 prefers-reduced-motion：关闭位移与循环动画，保留瞬时状态切换 */
@@ -194,13 +195,13 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .claude-shimmer-neutral,
-  .claude-shimmer-accent {
+  .vl-shimmer-neutral,
+  .vl-shimmer-accent {
     animation: none !important;
     background: none !important;
     color: currentColor !important;
   }
-  .claude-thinking-dot {
+  .vl-thinking-dot {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;

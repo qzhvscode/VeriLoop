@@ -1,5 +1,5 @@
-// Derived from Vercel AI Elements 'test-results' component (Apache-2.0)
-// Enhanced to Claude / Anthropic High-Density Interactive Multi-Segment Rail
+// Based on Vercel AI Elements 'test-results' component (Apache-2.0)
+// High-Density Interactive Multi-Segment Rail
 // Source: https://github.com/vercel/ai-elements
 
 import React, { useState } from "react";
