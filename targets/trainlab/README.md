@@ -26,7 +26,7 @@ uv run uvicorn trainlab.app:app --port 8100
 - `POST /api/orders/{id}/pay` 模拟支付，`GET /api/tickets` 查看客票；页面依次访问 `/pay/{id}`、`/tickets`。
 - `POST /api/tickets/{id}/refund` 申请退票，`GET /api/refunds/{id}` 查询，`POST /api/refunds/{id}/retry` 重试失败的退款；也可通过客票页面操作。
 - 测试模式：`POST /__test__/payment-callback` 接收 `{"serial":"p1","order_id":1,"amount":"124.80"}`；`POST /__test__/refund-result` 的 `{"success":false}` 设定下一笔退款结果，或提供 `refund_id` 完成已受理申请；`POST /__test__/faults` 接收如 `{"faults":{"F-01":true}}`，复位时全部关闭。
-- 支付超时在测试时钟变更后及每次请求前检查，超过截止时间后取消订单并释放席位；不启动真实等待任务。
+- 支付超时由后台周期检查，拨动测试时钟后及每次请求前也会立即检查；超过截止时间后取消订单并释放席位。测试通过拨动时钟，无需真实等待。
 - 旧版数据库如已有数据，启动时保留数据并补充支付流水列；v1.2 种子数据仅在新库或测试模式重置时生成。不要对需要保留的数据执行重置。
 
 查询结果和成功下单规则本身没有定义独立拒绝码，拒绝测试对应其前置业务校验。

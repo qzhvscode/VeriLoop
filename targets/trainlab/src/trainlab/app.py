@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from html import escape
@@ -26,6 +28,17 @@ from trainlab.services import ResourceError, book, cancel, detail, search
 ROOT = Path(__file__).parent
 
 auto = Jinja2Templates(directory=str(ROOT / "templates"))
+logger = logging.getLogger(__name__)
+
+
+async def timeout_worker(engine, clock):
+    """REQ-PAY-03：服务运行期间自动检查超时；业务时间仍只来自 Clock。"""
+    while True:
+        await asyncio.sleep(1)
+        try:
+            await asyncio.to_thread(expire, engine, clock)
+        except Exception:
+            logger.exception("支付超时检查失败，将继续重试")
 
 
 class Booking(BaseModel):
@@ -74,8 +87,14 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         ensure_seeded(engine, clock.now())
-        yield
-        engine.dispose()
+        worker = asyncio.create_task(timeout_worker(engine, clock))
+        try:
+            yield
+        finally:
+            worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker
+            engine.dispose()
 
     app = FastAPI(title="TrainLab", lifespan=lifespan)
     app.state.engine = engine

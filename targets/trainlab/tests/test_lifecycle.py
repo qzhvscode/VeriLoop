@@ -349,3 +349,35 @@ def test_payment_refund_fault_support_hidden_in_normal_mode(tmp_path):
     with TestClient(create_app(str(tmp_path / "production.db"), test_mode=False)) as c:
         for path in ["/__test__/faults", "/__test__/payment-callback", "/__test__/refund-result"]:
             assert c.post(path, json={}).status_code == 404
+
+
+def test_timeout_worker_uses_clock_without_real_wait(monkeypatch):
+    import asyncio
+
+    import trainlab.app as app_module
+
+    async def exercise():
+        checked = asyncio.Event()
+
+        class Clock:
+            def now(self):
+                return datetime(2026, 11, 1, 0, 16)
+
+        clock = Clock()
+
+        async def immediate_sleep(_):
+            return None
+
+        async def fake_to_thread(fn, engine, passed_clock):
+            assert fn is app_module.expire and passed_clock is clock
+            assert passed_clock.now() == datetime(2026, 11, 1, 0, 16)
+            checked.set()
+            raise asyncio.CancelledError
+
+        monkeypatch.setattr(app_module.asyncio, "sleep", immediate_sleep)
+        monkeypatch.setattr(app_module.asyncio, "to_thread", fake_to_thread)
+        with pytest.raises(asyncio.CancelledError):
+            await app_module.timeout_worker(None, clock)
+        assert checked.is_set()
+
+    asyncio.run(exercise())
