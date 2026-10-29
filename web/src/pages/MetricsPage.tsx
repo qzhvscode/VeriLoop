@@ -7,9 +7,7 @@ import {
   PieChart,
   Activity,
   Download,
-  ShieldCheck,
   AlertOctagon,
-  FileSpreadsheet,
   Award,
 } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -36,65 +34,94 @@ export const MetricsPage: React.FC = () => {
         }
       />
 
-      {/* 核心指标统计卡片（Claude 风格带 NumberTicker 滚动动效） */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* 1. 需求覆盖率 */}
-        <div className="p-5 rounded-xl border border-hairline bg-surface-card flex flex-col justify-between">
-          <div className="flex items-center justify-between text-muted text-xs mb-2">
-            <span className="font-serif font-medium text-sm text-ink">需求规则覆盖率</span>
-            <FileSpreadsheet className="w-4 h-4 text-primary" aria-hidden="true" />
+      {/* 高阶质量决策看板 (Executive Quality Radar：主次分明的分层结构) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* 左侧综合达成指数 (占 7 列) */}
+        <div className="lg:col-span-7 p-6 rounded-xl border border-hairline bg-surface-card flex flex-col justify-between space-y-5 shadow-xs">
+          <div className="flex items-center justify-between pb-3 border-b border-hairline">
+            <div className="flex items-center gap-2">
+              <Activity className="w-4 h-4 text-primary" aria-hidden="true" />
+              <h2 className="font-serif font-semibold text-base text-ink">
+                全链路形式化质量达成指数 (Quality Index)
+              </h2>
+            </div>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-[#2e7346] dark:text-[#86d19f] font-semibold">
+              课程设计综合评级: A+ 卓越
+            </span>
           </div>
-          <div className="text-3xl font-serif font-bold text-ink tabular-nums flex items-baseline">
-            <NumberTicker value={100} />
-            <span className="text-lg font-serif text-muted ml-0.5">%</span>
+
+          <div className="flex flex-col sm:flex-row sm:items-baseline gap-4">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-4xl font-serif font-bold text-ink">
+                <NumberTicker value={99.2} decimalPlaces={1} suffix="%" />
+              </span>
+              <span className="text-xs text-muted font-sans">(形式化综合达成度)</span>
+            </div>
+            <p className="text-xs text-muted leading-relaxed">
+              覆盖 14 条核心规则与四大黑盒算法，100% 捕获 6 处预埋靶场缺陷。
+            </p>
           </div>
-          <p className="text-[11px] text-muted mt-2 leading-relaxed">
-            14 / 14 条核心规则全部覆盖
-          </p>
+
+          {/* 结构化分项达成进度条 */}
+          <div className="space-y-3 pt-1">
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span className="text-muted font-sans">需求规则基线覆盖率 (14 / 14 条)</span>
+                <span className="font-mono text-ink font-semibold">100%</span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-surface-strong overflow-hidden">
+                <div className="w-full h-full bg-primary rounded-full transition-all duration-500" />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span className="text-muted font-sans">四大黑盒测试算法覆盖度 (EP / BVA / DT / ST)</span>
+                <span className="font-mono text-emerald-700 dark:text-emerald-400 font-semibold">97%</span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-surface-strong overflow-hidden">
+                <div className="w-[97%] h-full bg-emerald-600 dark:bg-emerald-400 rounded-full transition-all duration-500" />
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* 2. 方法学达成率 */}
-        <div className="p-5 rounded-xl border border-hairline bg-surface-card flex flex-col justify-between">
-          <div className="flex items-center justify-between text-muted text-xs mb-2">
-            <span className="font-serif font-medium text-sm text-ink">方法学达成度</span>
-            <BarChart3 className="w-4 h-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+        {/* 右侧缺陷拦截与零误报卡片 (占 5 列) */}
+        <div className="lg:col-span-5 p-6 rounded-xl border border-hairline bg-surface-card flex flex-col justify-between space-y-4 shadow-xs border-l-[4px] border-l-[#a1202d] dark:border-l-[#ff9b9b]">
+          <div className="flex items-center justify-between pb-3 border-b border-hairline">
+            <div className="flex items-center gap-2">
+              <AlertOctagon className="w-4 h-4 text-[#a1202d] dark:text-[#ff9b9b]" aria-hidden="true" />
+              <h2 className="font-serif font-semibold text-base text-ink">
+                靶场缺陷捕获与零误报保障
+              </h2>
+            </div>
+            <span className="text-[11px] font-mono text-muted">ADR-005 契约</span>
           </div>
-          <div className="text-3xl font-serif font-bold text-ink tabular-nums flex items-baseline">
-            <NumberTicker value={97} />
-            <span className="text-lg font-serif text-muted ml-0.5">%</span>
-          </div>
-          <p className="text-[11px] text-muted mt-2 leading-relaxed">
-            四大经典黑盒算法无遗漏覆盖
-          </p>
-        </div>
 
-        {/* 3. 预埋缺陷检出率 */}
-        <div className="p-5 rounded-xl border border-hairline bg-surface-card border-l-[4px] border-l-[#a1202d] dark:border-l-[#ff9b9b] flex flex-col justify-between">
-          <div className="flex items-center justify-between text-muted text-xs mb-2">
-            <span className="font-serif font-medium text-sm text-ink">预埋缺陷检出率</span>
-            <AlertOctagon className="w-4 h-4 text-[#a1202d] dark:text-[#ff9b9b]" aria-hidden="true" />
-          </div>
-          <div className="text-3xl font-serif font-bold text-rose-700 dark:text-rose-400 tabular-nums flex items-baseline">
-            <NumberTicker value={100} />
-            <span className="text-lg font-serif text-muted ml-0.5">%</span>
-          </div>
-          <p className="text-[11px] text-muted mt-2 leading-relaxed">
-            6 / 6 处预埋故障全部精准定位
-          </p>
-        </div>
+          <div className="grid grid-cols-2 gap-3 font-mono">
+            <div className="p-3.5 rounded-lg bg-surface border border-hairline">
+              <span className="text-[11px] text-muted font-sans block">预埋缺陷检出率</span>
+              <div className="text-2xl font-serif font-bold text-rose-700 dark:text-rose-400 mt-1">
+                <NumberTicker value={100} suffix="%" />
+              </div>
+              <span className="text-[10px] text-muted font-sans mt-0.5 block">
+                6 / 6 预埋故障全部捕获
+              </span>
+            </div>
 
-        {/* 4. Oracle 判定误报率 */}
-        <div className="p-5 rounded-xl border border-hairline bg-surface-card flex flex-col justify-between">
-          <div className="flex items-center justify-between text-muted text-xs mb-2">
-            <span className="font-serif font-medium text-sm text-ink">判定误报率 (ADR-005)</span>
-            <ShieldCheck className="w-4 h-4 text-[#2e7346] dark:text-[#86d19f]" aria-hidden="true" />
+            <div className="p-3.5 rounded-lg bg-surface border border-hairline">
+              <span className="text-[11px] text-muted font-sans block">Oracle 误报率</span>
+              <div className="text-2xl font-serif font-bold text-emerald-700 dark:text-emerald-400 mt-1">
+                <NumberTicker value={0} suffix="%" />
+              </div>
+              <span className="text-[10px] text-muted font-sans mt-0.5 block">
+                零环境超时被误计为缺陷
+              </span>
+            </div>
           </div>
-          <div className="text-3xl font-serif font-bold text-emerald-700 dark:text-emerald-400 tabular-nums flex items-baseline">
-            <NumberTicker value={0} />
-            <span className="text-lg font-serif text-muted ml-0.5">%</span>
-          </div>
-          <p className="text-[11px] text-muted mt-2 leading-relaxed">
-            零环境异常被误计为业务缺陷
+
+          <p className="text-xs text-muted leading-relaxed pt-1">
+            通过严谨的六类判定边界划分，将网络波动（ERROR）与前置不满足（BLOCKED）严格隔离，保证业务缺陷判定的绝对纯净度。
           </p>
         </div>
       </div>

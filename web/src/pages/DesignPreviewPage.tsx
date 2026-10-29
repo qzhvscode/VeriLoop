@@ -502,27 +502,57 @@ export const DesignPreviewPage: React.FC = () => {
               <div className="p-4 rounded bg-canvas border border-hairline space-y-4">
                 <SummaryBar results={counts} />
 
-                <div className="pt-3 border-t border-hairline/60 grid grid-cols-3 gap-2 text-center">
-                  <div className="p-2 rounded bg-surface border border-hairline">
-                    <span className="text-[11px] text-muted block mb-0.5">需求覆盖率</span>
-                    <span className="text-lg font-serif font-bold text-ink flex items-center justify-center">
-                      <NumberTicker value={100} />
-                      <span>%</span>
+                {/* 纵向机械数轮 Odometer 交互游乐场 */}
+                <div className="pt-3 border-t border-hairline/60 space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-serif font-semibold text-ink">
+                      纵向机械数轮 · Kinetic Odometer Reel
+                    </span>
+                    <span className="text-[11px] text-muted font-mono">
+                      单个数字独立垂直翻滚 · 缓动弹簧对齐
                     </span>
                   </div>
-                  <div className="p-2 rounded bg-surface border border-hairline">
-                    <span className="text-[11px] text-muted block mb-0.5">执行用例总数</span>
-                    <span className="text-lg font-serif font-bold text-ink flex items-center justify-center">
-                      <NumberTicker
-                        value={Object.values(counts).reduce((a, b) => a + b, 0)}
-                      />
-                    </span>
-                  </div>
-                  <div className="p-2 rounded bg-surface border border-hairline">
-                    <span className="text-[11px] text-muted block mb-0.5">检出业务缺陷</span>
-                    <span className="text-lg font-serif font-bold text-rose-700 dark:text-rose-400 flex items-center justify-center">
-                      <NumberTicker value={counts.FAIL} />
-                    </span>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="p-3 rounded-lg bg-surface border border-hairline flex flex-col justify-between">
+                      <span className="text-[11px] text-muted block mb-1">通过率滚动</span>
+                      <div className="text-3xl font-serif font-bold text-emerald-700 dark:text-emerald-400">
+                        <NumberTicker
+                          value={
+                            Object.values(counts).reduce((a, b) => a + b, 0) > 0
+                              ? Math.round(
+                                  (counts.PASS /
+                                    Object.values(counts).reduce((a, b) => a + b, 0)) *
+                                    100
+                                )
+                              : 0
+                          }
+                          suffix="%"
+                        />
+                      </div>
+                      <span className="text-[10px] text-muted font-mono mt-1">自动计算百分比</span>
+                    </div>
+
+                    <div className="p-3 rounded-lg bg-surface border border-hairline flex flex-col justify-between">
+                      <span className="text-[11px] text-muted block mb-1">执行总数滚动</span>
+                      <div className="text-3xl font-serif font-bold text-ink">
+                        <NumberTicker
+                          value={Object.values(counts).reduce((a, b) => a + b, 0)}
+                          suffix=" 条"
+                        />
+                      </div>
+                      <span className="text-[10px] text-muted font-mono mt-1">点击上方 +1 查看动效</span>
+                    </div>
+
+                    <div className="p-3 rounded-lg bg-surface border border-hairline border-l-2 border-l-[#a1202d] dark:border-l-[#ff9b9b] flex flex-col justify-between">
+                      <span className="text-[11px] text-muted block mb-1">业务缺陷拦截</span>
+                      <div className="text-3xl font-serif font-bold text-rose-700 dark:text-rose-400">
+                        <NumberTicker value={counts.FAIL} />
+                      </div>
+                      <span className="text-[10px] text-rose-600 dark:text-rose-400 font-mono mt-1">
+                        仅断言失败 (FAIL)
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>

@@ -243,10 +243,10 @@ VeriLoop 自己的界面也要用 Playwright 按"角色 + 可访问名称"做端
 | 大模型抽取约束 | "文字微光"表示思考中；结果逐条淡入（每条 120ms 间隔），完成后微光消失 | `shimmer`；逐条 `duration-base` |
 | 执行队列 | 进行中项 `circle-dot` 慢速脉动；完成时图标与徽章交叉淡变为判定结论 | `duration-base` |
 | 判定结论出现 | 徽章从 96% 缩放至 100% 并淡入；`FAIL` 行左侧竖条由上向下展开 | `duration-base` |
-| 汇总进度条 | 分段宽度平滑过渡到新比例 | `duration-slow` |
+| 汇总进度条 | 高阶多段微隙微光交互轨 + 独立状态胶囊集群，悬停高亮关联段落 | `duration-slow` (350ms) |
 | 证据、过程块展开 | 高度展开 + 自顶部滑入 8px 并淡入；折叠箭头旋转 180° | `duration-base` |
 | 追溯路径 | 选中缺陷后，"缺陷 → 用例 → 约束 → 需求"各段连线依次描出，经过的节点描边变为 `accent` | 每段 `duration-slow`，段间 120ms |
-| 度量数字 | 首次进入页面时由 0 计数到实际值；数据刷新时不再重复计数 | 600ms |
+| 度量数字 | 纵向机械数轮（Kinetic Odometer Reel），各数位独立垂直弹簧翻滚对齐，字符间微交错 | 400ms，stiffness 120 / damping 18 |
 | 主题切换 | 背景与文字颜色过渡 | `duration-base` |
 | 悬停、按下 | 底色过渡；主按钮按下缩放到 98% | `duration-fast` |
 
@@ -280,3 +280,5 @@ VeriLoop 自己的界面也要用 Playwright 按"角色 + 可访问名称"做端
 | 1.0 | 2026-10-29 | 初版 |
 | 1.1 | 2026-10-29 | 标题字体改为 EB Garamond（英文，放大 12%）+ 思源宋体 500（中文）；新增第 10 节状态表示（参照开源 agent 界面，禁用 emoji 图标）与第 11 节动效（motion 等开源库） |
 | 1.2 | 2026-10-29 | 参照 Claude / Anthropic 标准全面重塑工作台界面：纯 CSS 硬件加速镜面高光与呼吸动效（`claude-shimmer-sweep`、`claude-breathing-dot`）；新增 `ThinkingBlock` 思维链折叠组件；构建测试设计推导链、执行/靶场双栏同屏与 5 层全链路图谱；明确前端设计权属 |
+| 1.3 | 2026-10-29 | 数字滚动升级为纵向机械滚轮（Kinetic Odometer Reel，单字符弹簧垂直翻滚）；SummaryBar 升级为高阶多段交互轨与独立状态胶囊集群；概览与度量页重构为主次分明的 Executive Bento 架构，彻底消除简单的并排数字平铺 |
+
