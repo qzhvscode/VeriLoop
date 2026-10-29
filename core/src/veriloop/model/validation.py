@@ -5,7 +5,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 from pydantic import ValidationError
 
-from veriloop.model.expression import ExpressionError, validate_expression
+from veriloop.model.expression import ExpressionError, validate_assertion_type, validate_expression
 from veriloop.model.schema import (
     ConstraintModel,
     DecisionTable,
@@ -252,7 +252,7 @@ def validate_model(data: dict, *, for_baseline: bool = False) -> list[dict[str, 
     requirements = {x.id for x in model.requirements}
     variables = {x.id: x for x in model.variables}
     outcomes = {x.id for x in model.outcomes}
-    observations = {x.id for x in model.observations}
+    observations = {x.id: x for x in model.observations}
     seen = set()
     groups = [
         ("requirements", model.requirements, r"REQ-[A-Z]+-\d+"),
@@ -460,6 +460,12 @@ def validate_model(data: dict, *, for_baseline: bool = False) -> list[dict[str, 
                 add("V9", f"{path}.assertions.{n}.target", "观察量未声明")
             try:
                 validate_expression(assertion.expr, set(variables))
+                if assertion.target in observations:
+                    validate_assertion_type(
+                        assertion.expr,
+                        {key: value.type for key, value in variables.items()},
+                        observations[assertion.target].type,
+                    )
             except ExpressionError as exc:
                 add("V9", f"{path}.assertions.{n}.expr", str(exc))
     return errors

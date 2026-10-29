@@ -1199,18 +1199,33 @@ outcomes:
   - target: order.status
     op: eq
     expr: '''已支付'''
+  - target: ticket.new_issued_count
+    op: eq
+    expr: var.passenger_count
+  - target: ticket.new_nonvalid_count
+    op: eq
+    expr: '0'
+  - target: order.sold_seat_count_diff
+    op: eq
+    expr: '0'
 - id: out.sm_order_t2
   kind: accept
   assertions:
   - target: order.status
     op: eq
     expr: '''已取消'''
+  - target: order.locked_seat_count
+    op: eq
+    expr: '0'
 - id: out.sm_order_t3
   kind: accept
   assertions:
   - target: order.status
     op: eq
     expr: '''已取消'''
+  - target: order.locked_seat_count
+    op: eq
+    expr: '0'
 - id: out.sm_order_t4
   kind: accept
   assertions:
@@ -1233,6 +1248,9 @@ outcomes:
     op: eq
     expr: '''已支付'''
   - target: ticket.new_issued_count
+    op: eq
+    expr: '0'
+  - target: payment.response_difference_count
     op: eq
     expr: '0'
 - id: out.sm_ticket_t1
@@ -1314,6 +1332,12 @@ observations:
 - id: order.locked_seat_count_diff
   type: int
   definition: 本次订单锁定席位数减乘车人数
+- id: order.sold_seat_count_diff
+  type: int
+  definition: 本订单已售席位数减乘车人数
+- id: order.locked_seat_count
+  type: int
+  definition: 本订单仍锁定的席位数
 - id: refund.fee
   type: decimal
   definition: 退票手续费，单位元
@@ -1341,3 +1365,9 @@ observations:
 - id: ticket.new_issued_count
   type: int
   definition: 本次支付回执新增客票数
+- id: ticket.new_nonvalid_count
+  type: int
+  definition: 本次支付回执新增客票中状态不是有效的数量
+- id: payment.response_difference_count
+  type: int
+  definition: 本次回执结果与首次处理结果的字段差异数，执行适配层比较完整结构化结果

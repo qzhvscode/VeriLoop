@@ -96,6 +96,55 @@ def test_payment_transition_outcomes_cover_refund_and_duplicate_tickets(model):
     assert late["payment.full_refund_amount_diff"] == "0"
     assert late["ticket.new_issued_count"] == "0"
     assert duplicate["ticket.new_issued_count"] == "0"
+    assert duplicate["payment.response_difference_count"] == "0"
+
+
+def test_payment_success_and_order_cancellation_outcomes(model):
+    outcomes = {item["id"]: item for item in model["outcomes"]}
+    observations = {item["id"]: item for item in model["observations"]}
+    success = {a["target"]: a["expr"] for a in outcomes["out.sm_order_t1"]["assertions"]}
+    assert success["ticket.new_issued_count"] == "var.passenger_count"
+    assert evaluate_expression(success["ticket.new_issued_count"], {"var.passenger_count": 2}) == 2
+    assert success["ticket.new_nonvalid_count"] == "0"
+    assert success["order.sold_seat_count_diff"] == "0"
+    assert observations["order.sold_seat_count_diff"]["type"] == "int"
+    assert observations["ticket.new_nonvalid_count"]["type"] == "int"
+    assert observations["order.locked_seat_count"]["type"] == "int"
+    assert observations["payment.response_difference_count"]["type"] == "int"
+    for outcome_id in ("out.sm_order_t2", "out.sm_order_t3"):
+        assertions = {a["target"]: a["expr"] for a in outcomes[outcome_id]["assertions"]}
+        assert assertions["order.locked_seat_count"] == "0"
+
+
+@pytest.mark.parametrize(
+    ("target", "expr", "valid"),
+    [
+        ("refund.fee", "'abc'", False),
+        ("refund.fee", "var.seat_class", False),
+        ("refund.fee", "1 + '2'", False),
+        ("refund.fee", "max(var.fare, 2)", True),
+        ("order.status", "1", False),
+        ("order.status", "var.seat_class", False),
+        ("order.status", "'已支付'", True),
+        ("order.payment_window_minutes", "15", True),
+        ("order.payment_window_minutes", "'15'", False),
+    ],
+)
+def test_v9_checks_assertion_type(model, target, expr, valid):
+    outcome = next(x for x in model["outcomes"] if x["id"] == "out.sm_order_t1")
+    outcome["assertions"].append({"target": target, "op": "eq", "expr": expr})
+    path = f"outcomes.out.sm_order_t1.assertions.{len(outcome['assertions']) - 1}.expr"
+    errors = validate_model(model)
+    assert any(e["rule"] == "V9" and e["path"] == path for e in errors) is (not valid)
+
+
+def test_v9_enum_observation_requires_string_literal(model):
+    model["observations"].append({"id": "seat.kind", "type": "enum", "definition": "席别"})
+    outcome = next(x for x in model["outcomes"] if x["id"] == "out.sm_order_t1")
+    outcome["assertions"].append({"target": "seat.kind", "op": "eq", "expr": "'二等座'"})
+    assert not any(e["rule"] == "V9" for e in validate_model(model))
+    outcome["assertions"][-1]["expr"] = "2"
+    assert any(e["rule"] == "V9" and e["path"].endswith(".expr") for e in validate_model(model))
 
 
 @pytest.mark.parametrize(
