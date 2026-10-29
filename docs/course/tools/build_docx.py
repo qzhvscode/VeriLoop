@@ -2,11 +2,12 @@
 
 用法（在仓库根目录）：
 
-    uv run --with python-docx python docs/course/tools/build_docx.py --seq 15
+    uv run --with python-docx --with pillow python docs/course/tools/build_docx.py --seq 15
 
 生成结果写入 docs/course/dist/，文件名遵守课设要求"序号-学号-姓名-文件类别"。
 只支持本仓库课程文档用到的 Markdown 子集：标题、段落、无序/有序列表、表格、
-代码块、加粗与行内代码。
+代码块、加粗与行内代码，以及独占一行的插图 `![图题](相对路径)`。
+插图引用 model/out/ 下由 model/render.py 渲染好的 PNG。
 """
 
 from __future__ import annotations
@@ -38,7 +39,10 @@ TABLE_SIZE = Pt(10.5)  # 五号
 DOCUMENTS = {
     "01_开题报告.md": ("开题报告", "form"),
     "02_项目计划.md": ("项目计划", "report"),
+    "03_需求获取报告.md": ("需求获取报告", "report"),
 }
+FIGURE_MAX_CM = 15.0  # 版心宽度
+FIGURE_MAX_HEIGHT_CM = 21.0
 
 
 # ---------------------------------------------------------------- Markdown 解析
@@ -46,7 +50,7 @@ DOCUMENTS = {
 
 @dataclass
 class Block:
-    kind: str  # heading / para / bullet / number / table / code
+    kind: str  # heading / para / bullet / number / table / code / figure
     text: str = ""
     level: int = 0
     rows: list[list[str]] = field(default_factory=list)
@@ -72,7 +76,9 @@ def parse_markdown(source: str) -> list[Block]:
             blocks.append(Block("code", "\n".join(body)))
             i += 1
             continue
-        if m := re.match(r"^(#{1,4})\s+(.*)$", line):
+        if m := re.match(r"^!\[(.*)\]\((.+)\)$", line.strip()):
+            blocks.append(Block("figure", m.group(1), rows=[[m.group(2)]]))
+        elif m := re.match(r"^(#{1,4})\s+(.*)$", line):
             blocks.append(Block("heading", m.group(2).strip(), level=len(m.group(1))))
         elif line.startswith("|"):
             rows = []
@@ -95,7 +101,7 @@ def parse_markdown(source: str) -> list[Block]:
             while (
                 i < len(lines)
                 and lines[i].strip()
-                and not re.match(r"^(#|\||```|\s*[-*]\s|\s*\d+\.\s|\[\d+\])", lines[i])
+                and not re.match(r"^(#|\||```|!\[|\s*[-*]\s|\s*\d+\.\s|\[\d+\])", lines[i])
             ):
                 text.append(lines[i].strip())
                 i += 1
@@ -263,12 +269,31 @@ def write_blocks(
             write_table(container, block.rows, total_cm=table_cm)
             if block is not blocks[-1]:
                 container.add_paragraph()
+        elif block.kind == "figure":
+            write_figure(container, block.text, COURSE_DIR / block.rows[0][0])
         elif block.kind == "code":
             for line in block.text.splitlines():
                 paragraph = container.add_paragraph()
                 format_paragraph(paragraph, indent=False, size=Pt(9))
                 set_run_font(paragraph.add_run(line), CODE_FONT, Pt(9))
                 paragraph.runs[0]._element.rPr.rFonts.set(qn("w:eastAsia"), "新宋体")
+
+
+def write_figure(container, caption: str, path: Path) -> None:
+    """居中插入图片，宽不超过版心、高不超过一页，图题置于图下方。"""
+    from PIL import Image
+
+    with Image.open(path) as image:
+        width_px, height_px = image.size
+    width_cm = min(FIGURE_MAX_CM, FIGURE_MAX_HEIGHT_CM * width_px / height_px)
+    paragraph = container.add_paragraph()
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    paragraph.paragraph_format.keep_with_next = True
+    paragraph.add_run().add_picture(str(path), width=Cm(width_cm))
+    title = container.add_paragraph()
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    title.paragraph_format.space_after = Pt(6)
+    set_run_font(title.add_run(caption), BODY_FONT, Pt(10.5))
 
 
 def new_document() -> Document:

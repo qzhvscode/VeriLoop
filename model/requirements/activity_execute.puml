@@ -1,0 +1,45 @@
+@startuml activity_execute
+!include ../style.iuml
+title 执行测试（UC08）
+
+|测试工程师|
+start
+:选择用例集与执行方式;
+|系统|
+:检查被测系统连通性与测试支持接口;
+if (被测系统可达?) then (否)
+  :全部用例记为 ERROR;
+else (是)
+  repeat
+    :取下一条用例;
+    if (用例有预期结果且需求无待澄清问题?) then (否)
+      :记为 INCONCLUSIVE;
+    else (是)
+      |被测系统|
+      :复位数据，设置时钟与前置状态;
+      |系统|
+      if (前置状态已建立?) then (否)
+        :记为 BLOCKED;
+      else (是)
+        |被测系统|
+        :接收输入并返回结果;
+        |系统|
+        if (执行正常完成?) then (否)
+          :记为 ERROR;
+        else (是)
+          if (实际与预期一致?) then (是)
+            :记为 PASS;
+          else (否)
+            :记为 FAIL;
+          endif
+        endif
+      endif
+    endif
+    :保存执行记录与证据;
+  repeat while (还有未执行的用例?) is (是) not (否)
+  :为 FAIL 生成缺陷记录草稿;
+endif
+:显示执行汇总;
+|测试工程师|
+stop
+@enduml
