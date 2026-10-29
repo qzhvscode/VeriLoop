@@ -371,6 +371,7 @@ def test_baseline_diff_added_removed_and_changed_ids():
         "added": ["REQ-QRY-03"],
         "removed": ["REQ-QRY-02"],
         "modified": ["REQ-QRY-01"],
+        "review_changed": [],
     }
 
 
@@ -382,3 +383,82 @@ def test_same_structurally_invalid_item_reports_independent_errors(model):
     errors = validate_model(model, for_baseline=True)
     assert {"schema", "V2", "V5", "V10"} <= {x["rule"] for x in errors}
     assert any(x["path"].endswith("var.passenger_count.refines") for x in errors)
+
+
+def test_illegal_events_match_specific_baseline_errors(model):
+    machines = {x["id"]: x for x in model["state_machines"]}
+    outcomes = {x["id"]: x for x in model["outcomes"]}
+    for state in ("已支付", "已取消"):
+        item = next(x for x in machines["sm.order"]["illegal_events"] if x["state"] == state)
+        assert item["event"] == "用户取消" and item["refines"] == ["REQ-PAY-06"]
+        assert (
+            outcomes[item["outcome"]]["error_code"],
+            outcomes[item["outcome"]]["http_status"],
+        ) == ("ORDER_NOT_CANCELLABLE", 409)
+    item = machines["sm.ticket"]["illegal_events"][0]
+    assert (item["state"], item["event"], item["refines"]) == ("已退票", "退票受理", ["REQ-RFD-01"])
+    assert (outcomes[item["outcome"]]["error_code"], outcomes[item["outcome"]]["http_status"]) == (
+        "REFUND_NOT_ALLOWED",
+        422,
+    )
+
+
+def test_valid_outcomes_cover_query_order_and_refund_requirements(model):
+    domains = {d["id"]: d for d in model["domains"]}
+    outcomes = {o["id"]: o for o in model["outcomes"]}
+    assert "REQ-QRY-03" in domains["dom.same_station"]["refines"]
+    assert domains["dom.same_station"]["on_valid"] == "out.query_success"
+    assert {a["target"] for a in outcomes["out.query_success"]["assertions"]} == {
+        "query.nonmatching_count",
+        "query.missing_matching_count",
+        "query.available_seat_count_diff",
+    }
+    assert "REQ-ORD-11" in domains["dom.passenger_count"]["refines"]
+    assert domains["dom.passenger_count"]["on_valid"] == "out.order_created"
+    order = {a["target"]: a["expr"] for a in outcomes["out.order_created"]["assertions"]}
+    assert evaluate_expression(
+        order["order.amount"], {"var.fare": Decimal("124.80"), "var.passenger_count": 2}
+    ) == Decimal("249.60")
+    assert order["order.payment_window_minutes"] == "15"
+    assert order["order.locked_seat_count_diff"] == "0"
+    assert [p["outcome"] for p in domains["dom.refund_lead"]["partitions"]] == [
+        "out.refund_free",
+        "out.refund_rate5",
+        "out.refund_rate10",
+        "out.refund_rate20",
+    ]
+
+
+def test_v02_checks_invalid_event_outcome_and_observation_references(model):
+    sm = next(x for x in model["state_machines"] if x["id"] == "sm.order")
+    sm["illegal_events"][0]["state"] = "待支付"
+    sm["illegal_events"][0]["outcome"] = "out.missing"
+    domain = next(x for x in model["domains"] if x["id"] == "dom.passenger_count")
+    domain["on_valid"] = None
+    outcome = next(x for x in model["outcomes"] if x.get("assertions"))
+    outcome["assertions"][0]["target"] = "missing.value"
+    errors = validate_model(model)
+    assert any(e["rule"] == "V7" and "illegal_events" in e["path"] for e in errors)
+    assert any(e["rule"] == "V8" and "illegal_events" in e["path"] for e in errors)
+    assert any(e["rule"] == "V8" and "dom.passenger_count" in e["path"] for e in errors)
+    assert any(e["rule"] == "V9" and e["path"].endswith(".target") for e in errors)
+
+
+def test_baseline_diff_separates_review_from_content_and_ignores_origin():
+    old = {
+        "variables": [
+            {"id": "var.x", "type": "int", "review": {"status": "draft"}, "origin": {"kind": "llm"}}
+        ]
+    }
+    new = deepcopy(old)
+    new["variables"][0]["origin"] = {"kind": "manual"}
+    new["variables"][0]["review"]["status"] = "approved"
+    assert baseline_diff(old, new) == {
+        "added": [],
+        "removed": [],
+        "modified": [],
+        "review_changed": ["var.x"],
+    }
+    new["variables"][0]["type"] = "decimal"
+    assert baseline_diff(old, new)["modified"] == ["var.x"]
+    assert baseline_diff(old, new)["review_changed"] == []

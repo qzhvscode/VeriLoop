@@ -71,6 +71,27 @@ def test_import_validate_review_baseline_and_diff(tmp_path):
         assert r.status_code == 201, r.text
         first = r.json()
         assert first["id"] == "TL-B1" and len(first["content_hash"]) == 64
+        other_model_id = submit(client, model).json()["id"]
+        cross_model = client.post(
+            f"/api/models/{other_model_id}/baselines",
+            json={
+                "id": "OTHER-B1",
+                "parent": "TL-B1",
+                "change_request": "CR-001",
+                "approved_by": "负责人",
+            },
+        )
+        assert cross_model.status_code == 409
+        missing_parent = client.post(
+            f"/api/models/{other_model_id}/baselines",
+            json={
+                "id": "OTHER-B1",
+                "parent": "TL-B9",
+                "change_request": "CR-001",
+                "approved_by": "负责人",
+            },
+        )
+        assert missing_parent.status_code == 404
         assert (
             client.post(
                 f"/api/models/{model_id}/baselines", json={"id": "TL-B1", "approved_by": "负责人"}
@@ -83,6 +104,13 @@ def test_import_validate_review_baseline_and_diff(tmp_path):
                 == 409
             )
         assert client.delete("/api/baselines/TL-B1").status_code == 409
+        for data in (
+            {"id": "TL-B2", "approved_by": "负责人"},
+            {"id": "TL-B2", "approved_by": "负责人", "parent": "TL-B1"},
+            {"id": "TL-B2", "approved_by": "负责人", "change_request": "CR-001"},
+            {"id": "TL-B2", "approved_by": "负责人", "parent": "TL-B1", "change_request": " "},
+        ):
+            assert client.post(f"/api/models/{model_id}/baselines", json=data).status_code == 409
         original = deepcopy(client.get("/api/baselines/TL-B1").json())
         item = model["variables"][0]
         assert (
@@ -96,7 +124,12 @@ def test_import_validate_review_baseline_and_diff(tmp_path):
         assert (
             client.post(
                 f"/api/models/{model_id}/baselines",
-                json={"id": "TL-B2", "parent": "TL-B1", "approved_by": "负责人"},
+                json={
+                    "id": "TL-B2",
+                    "parent": "TL-B1",
+                    "change_request": "CR-001",
+                    "approved_by": "负责人",
+                },
             ).status_code
             == 409
         )
@@ -109,12 +142,18 @@ def test_import_validate_review_baseline_and_diff(tmp_path):
         )
         r = client.post(
             f"/api/models/{model_id}/baselines",
-            json={"id": "TL-B2", "parent": "TL-B1", "approved_by": "负责人"},
+            json={
+                "id": "TL-B2",
+                "parent": "TL-B1",
+                "change_request": "CR-001",
+                "approved_by": "负责人",
+            },
         )
         assert r.status_code == 201 and r.json()["content_hash"] != first["content_hash"]
         difference = client.get("/api/baselines/TL-B1/diff/TL-B2").json()
         assert (
-            item["id"] in difference["modified"]
+            item["id"] in difference["review_changed"]
+            and difference["modified"] == []
             and difference["added"] == []
             and difference["removed"] == []
         )

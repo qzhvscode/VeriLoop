@@ -191,8 +191,19 @@ def create_app(db_url: str | None = None) -> FastAPI:
             model = get_model(session, id, lock=True)
             if session.get(BaselineRow, data.id) is not None:
                 raise HTTPException(409, detail="基线编号已存在")
-            if data.parent and session.get(BaselineRow, data.parent) is None:
-                raise HTTPException(404, detail="父基线不存在")
+            previous = session.scalar(
+                select(BaselineRow.id).where(BaselineRow.model_id == id).limit(1)
+            )
+            if previous and (
+                not data.parent or not data.change_request or not data.change_request.strip()
+            ):
+                raise HTTPException(409, detail="非首个基线须指定父基线和变更请求")
+            if data.parent:
+                parent = session.get(BaselineRow, data.parent)
+                if parent is None:
+                    raise HTTPException(404, detail="父基线不存在")
+                if parent.model_id != id:
+                    raise HTTPException(409, detail="父基线不属于当前模型")
             errors = validate_model(model.document, for_baseline=True)
             if errors:
                 return JSONResponse(status_code=409, content={"errors": errors})

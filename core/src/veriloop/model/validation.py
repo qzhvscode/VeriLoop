@@ -11,6 +11,7 @@ from veriloop.model.schema import (
     DecisionTable,
     FieldDomain,
     Interval,
+    Observation,
     Outcome,
     Requirement,
     StateMachine,
@@ -27,6 +28,7 @@ def _valid_submodels(data: dict) -> tuple[dict, set[str]]:
         "decision_tables": DecisionTable,
         "state_machines": StateMachine,
         "outcomes": Outcome,
+        "observations": Observation,
     }
     partial = {group: [] for group in classes}
     raw_variable_ids: set[str] = set()
@@ -250,6 +252,7 @@ def validate_model(data: dict, *, for_baseline: bool = False) -> list[dict[str, 
     requirements = {x.id for x in model.requirements}
     variables = {x.id: x for x in model.variables}
     outcomes = {x.id for x in model.outcomes}
+    observations = {x.id for x in model.observations}
     seen = set()
     groups = [
         ("requirements", model.requirements, r"REQ-[A-Z]+-\d+"),
@@ -258,6 +261,7 @@ def validate_model(data: dict, *, for_baseline: bool = False) -> list[dict[str, 
         ("decision_tables", model.decision_tables, r"dt\.[a-z][a-z0-9_]*"),
         ("state_machines", model.state_machines, r"sm\.[a-z][a-z0-9_]*"),
         ("outcomes", model.outcomes, r"out\.[a-z][a-z0-9_]*"),
+        ("observations", model.observations, r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*"),
     ]
     for group, items, pattern in groups:
         for item in items:
@@ -265,7 +269,7 @@ def validate_model(data: dict, *, for_baseline: bool = False) -> list[dict[str, 
             if item.id in seen or not re.fullmatch(pattern, item.id):
                 add("V1", path + ".id", "标识符重复或格式错误")
             seen.add(item.id)
-            if group not in ("requirements", "outcomes"):
+            if group not in ("requirements", "outcomes", "observations"):
                 if not item.refines or any(ref not in requirements for ref in item.refines):
                     add("V2", path + ".refines", "需求引用为空或不存在")
                 if for_baseline and item.review.status != "approved":
@@ -326,6 +330,8 @@ def validate_model(data: dict, *, for_baseline: bool = False) -> list[dict[str, 
             add("schema", path + ".variable", "变量不存在")
         if dom.on_invalid not in outcomes:
             add("V8", path + ".on_invalid", "预期结果不存在")
+        if dom.on_valid and dom.on_valid not in outcomes:
+            add("V8", path + ".on_valid", "预期结果不存在")
         partitions = set()
         valid = []
         valid_members: dict[str, str] = {}
@@ -336,6 +342,8 @@ def validate_model(data: dict, *, for_baseline: bool = False) -> list[dict[str, 
             partitions.add(part.name)
             if part.outcome and part.outcome not in outcomes:
                 add("V8", pp + ".outcome", "预期结果不存在")
+            if part.valid and not (part.outcome or dom.on_valid):
+                add("V8", pp + ".outcome", "有效划分缺少预期结果")
             if part.valid:
                 for member in part.members:
                     if member in valid_members:
@@ -415,6 +423,24 @@ def validate_model(data: dict, *, for_baseline: bool = False) -> list[dict[str, 
             add("V7", path + ".states", "必须恰有一个初始状态")
         if sm.illegal_event_outcome not in outcomes:
             add("V8", path + ".illegal_event_outcome", "预期结果不存在")
+        illegal_pairs = set()
+        for index, illegal in enumerate(sm.illegal_events):
+            ip = f"{path}.illegal_events.{index}"
+            pair = (illegal.state, illegal.event)
+            if (
+                illegal.state not in names
+                or illegal.event not in sm.events
+                or pair in illegal_pairs
+                or any(
+                    t.source == illegal.state and t.event == illegal.event for t in sm.transitions
+                )
+            ):
+                add("V7", ip, "非法事件重复、状态或事件不存在，或该组合已有迁移")
+            illegal_pairs.add(pair)
+            if illegal.outcome not in outcomes:
+                add("V8", ip + ".outcome", "预期结果不存在")
+            if not illegal.refines or any(ref not in requirements for ref in illegal.refines):
+                add("V2", ip + ".refines", "需求引用为空或不存在")
         ids = set()
         for t in sm.transitions:
             tp = "state_machines." + t.id
@@ -430,6 +456,8 @@ def validate_model(data: dict, *, for_baseline: bool = False) -> list[dict[str, 
         if out.kind == "reject" and (not out.error_code or out.http_status is None):
             add("V8", path, "拒绝结果缺少错误码或状态码")
         for n, assertion in enumerate(out.assertions):
+            if assertion.target not in observations:
+                add("V9", f"{path}.assertions.{n}.target", "观察量未声明")
             try:
                 validate_expression(assertion.expr, set(variables))
             except ExpressionError as exc:
