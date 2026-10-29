@@ -1,7 +1,7 @@
 // Design System & Motion Preview Page
 // Strictly DEV-only route (/__design). Excluded from production builds.
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Terminal,
   Cpu,
@@ -9,11 +9,14 @@ import {
   Play,
   RotateCcw,
   Sliders,
+  Gauge,
+  Brain,
 } from "lucide-react";
 import { motion } from "motion/react";
 import {
   StatusBadge,
   ThinkingText,
+  ThinkingBlock,
   ProcessBlock,
   SummaryBar,
   NumberTicker,
@@ -35,10 +38,21 @@ import { useTheme } from "@/design-tokens/theme-context";
 export const DesignPreviewPage: React.FC = () => {
   const { theme, setTheme, resolvedTheme } = useTheme();
 
-  // 动效演示状态
+  // 动效演示与慢放控制
   const [animateKey, setAnimateKey] = useState(0);
   const [forceReducedMotion, setForceReducedMotion] = useState(false);
+  const [speedMultiplier, setSpeedMultiplier] = useState<1 | 0.5 | 0.25>(1);
   const [verdictAnimateKey, setVerdictAnimateKey] = useState(0);
+
+  // Claude 思考动效模拟器状态
+  const [isSimulatingThinking, setIsSimulatingThinking] = useState(true);
+  const [thinkingSeconds, setThinkingSeconds] = useState(3);
+  const [thinkingStep, setThinkingStep] = useState(3);
+
+  // 实时执行流程模拟器
+  const [simulatedExecutionState, setSimulatedExecutionState] = useState<
+    "idle" | "running" | "completed"
+  >("idle");
 
   // 汇总条交互状态
   const [counts, setCounts] = useState<Record<VerdictCode, number>>({
@@ -49,6 +63,41 @@ export const DesignPreviewPage: React.FC = () => {
     INCONCLUSIVE: 0,
     SKIPPED: 2,
   });
+
+  // 模拟 Claude 思考计时器
+  useEffect(() => {
+    if (!isSimulatingThinking) return;
+
+    const timer = setInterval(() => {
+      setThinkingSeconds((prev) => {
+        const next = prev + 1;
+        if (next === 2) setThinkingStep(2);
+        if (next === 4) setThinkingStep(3);
+        if (next === 5) setThinkingStep(4);
+        if (next >= 6) {
+          setIsSimulatingThinking(false);
+          return 6;
+        }
+        return next;
+      });
+    }, 1000 / speedMultiplier);
+
+    return () => clearInterval(timer);
+  }, [isSimulatingThinking, speedMultiplier]);
+
+  const restartThinkingSimulation = () => {
+    setThinkingSeconds(1);
+    setThinkingStep(1);
+    setIsSimulatingThinking(true);
+  };
+
+  const runExecutionSimulation = () => {
+    setSimulatedExecutionState("running");
+    setTimeout(() => {
+      setSimulatedExecutionState("completed");
+      addResult("FAIL");
+    }, 1200 / speedMultiplier);
+  };
 
   const addResult = (code: VerdictCode) => {
     setCounts((prev) => ({
@@ -68,20 +117,49 @@ export const DesignPreviewPage: React.FC = () => {
     });
   };
 
+  // 慢放时间缩放
+  const baseDuration = (0.2 / speedMultiplier).toFixed(2);
+  const slowDuration = (0.32 / speedMultiplier).toFixed(2);
+
   return (
-    <div className="min-h-screen bg-canvas text-body font-sans pb-20">
-      {/* 顶部专属醒目标签（明确标注开发预览、示例数据） */}
+    <div className="min-h-screen bg-canvas text-body font-sans pb-24">
+      {/* 顶部专属控制条（开发预览、动效速度控制、减少动效、主题） */}
       <header className="sticky top-0 z-50 bg-amber-500/10 dark:bg-amber-500/15 border-b border-amber-500/30 backdrop-blur-md px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-amber-600 text-white">
             DEV ONLY
           </span>
           <span className="text-xs sm:text-sm font-medium text-amber-950 dark:text-amber-200">
-            开发预览 · 示例数据 (DESIGN.md v1.1 字体、状态表示与动效展示)
+            开发预览 · 示例数据 (DESIGN.md v1.1 古典衬线与 Claude 风格动效系统)
           </span>
         </div>
-        <div className="flex items-center gap-3 text-xs">
-          {/* 模拟减少动态效果开关 */}
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {/* 动效慢放控制 */}
+          <div className="flex items-center gap-1 bg-surface-card border border-hairline rounded-md px-1.5 py-0.5">
+            <Gauge className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+            <span className="text-muted text-[11px]">倍速:</span>
+            {([
+              { val: 1 as const, label: "1.0x" },
+              { val: 0.5 as const, label: "0.5x 慢放" },
+              { val: 0.25 as const, label: "0.25x 超慢" },
+            ]).map((spd) => (
+              <button
+                key={spd.val}
+                type="button"
+                onClick={() => setSpeedMultiplier(spd.val)}
+                className={`px-1.5 py-0.5 rounded text-[11px] font-mono transition-colors ${
+                  speedMultiplier === spd.val
+                    ? "bg-primary text-white font-semibold"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                {spd.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 强制减少动效切换 */}
           <button
             type="button"
             onClick={() => setForceReducedMotion((prev) => !prev)}
@@ -94,9 +172,10 @@ export const DesignPreviewPage: React.FC = () => {
             aria-label="强制切换减少动态效果模式"
           >
             <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>减少动态效果: {forceReducedMotion ? "已开启" : "已关闭"}</span>
+            <span>减少动态效果: {forceReducedMotion ? "开启 (静态)" : "关闭 (流畅)"}</span>
           </button>
 
+          {/* 主题切换 */}
           <button
             type="button"
             onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
@@ -109,6 +188,116 @@ export const DesignPreviewPage: React.FC = () => {
       </header>
 
       <main className="max-w-content mx-auto px-6 pt-8 space-y-12">
+        {/* ================= 0. Claude 风格大模型思考动效特写（用户重点关注） ================= */}
+        <section
+          aria-labelledby="claude-thinking-heading"
+          className="p-6 rounded-xl bg-surface border border-hairline shadow-sm space-y-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <Brain className="w-5 h-5 text-primary" aria-hidden="true" />
+                <h2
+                  id="claude-thinking-heading"
+                  className="font-serif font-semibold text-lg text-ink"
+                >
+                  Claude 风格大模型思考动效 · Thinking Process
+                </h2>
+              </div>
+              <p className="text-xs text-muted mt-1">
+                高对比度光斑（Specular Text Shimmer）自左向右以 2s 周期扫过文字，配合呼吸微光指示灯与秒数递增；支持展开实时推理链。
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={restartThinkingSimulation}
+              className="px-3.5 py-1.5 rounded-md bg-primary hover:bg-primary-hover text-white text-xs font-medium flex items-center gap-1.5 shadow-sm transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>重新模拟 6 秒 Claude 完整思考过程</span>
+            </button>
+          </div>
+
+          {/* 实时交互的 Claude 思考块 */}
+          <div className="space-y-3">
+            <div className="text-xs font-mono text-muted flex items-center justify-between">
+              <span>实时交互组件实例（ThinkingBlock · 模拟状态：{isSimulatingThinking ? "思考中 (Thinking)" : "思考完成 (Completed)"}）：</span>
+              <span className="font-semibold text-ink">
+                已持续耗时: {thinkingSeconds}s
+              </span>
+            </div>
+
+            <ThinkingBlock
+              status={isSimulatingThinking ? "thinking" : "completed"}
+              durationSeconds={thinkingSeconds}
+              summary={
+                isSimulatingThinking
+                  ? `正在从需求文本中抽取业务约束 (${thinkingSeconds}s)...`
+                  : `已深度思考 6 秒 · 识别出 3 条约束模型与 8 个等价类`
+              }
+              reducedMotion={forceReducedMotion}
+              defaultExpanded={true}
+            >
+              <div className="space-y-1.5 font-mono text-xs text-muted">
+                <div>[00:01] 接收需求文档: REQ-RFD-03 (开车前退票手续费梯次核算规则)...</div>
+                {thinkingStep >= 2 && (
+                  <div className="text-ink dark:text-gray-200">
+                    [00:02] 解析前置约束: 开车前 48h 费率 5%，24h~48h 费率 10%，不足 24h 费率 20%。
+                  </div>
+                )}
+                {thinkingStep >= 3 && (
+                  <div className="text-ink dark:text-gray-200">
+                    [00:04] 边界值推导: 锁定 DeltaTime = 48h00m / 47h59m / 24h00m / 23h59m 四处断言边界。
+                  </div>
+                )}
+                {thinkingStep >= 4 && (
+                  <div className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                    [00:05] 生成约束模型 JSON 与测试推导链闭环 (REQ-RFD-03 -&gt; CN-014 -&gt; TC-RFD-008)。
+                  </div>
+                )}
+              </div>
+            </ThinkingBlock>
+          </div>
+
+          {/* 两种微光模式对比（中性极简 vs 陶土色品牌强调） */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+            <div className="p-4 rounded-lg bg-canvas border border-hairline space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-ink font-serif">
+                  1. 经典极简微光（Monochrome Neutral）
+                </span>
+                <span className="text-[10px] font-mono text-muted">2s 循环</span>
+              </div>
+              <p className="text-xs text-muted">
+                模仿 Claude 原生浅灰到深色高亮（深色下为浅灰到高亮白光）流动：
+              </p>
+              <div className="pt-1">
+                <ThinkingText variant="default" reducedMotion={forceReducedMotion}>
+                  正在生成四种经典黑盒测试用例矩阵...
+                </ThinkingText>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-lg bg-canvas border border-hairline space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-ink font-serif">
+                  2. 陶土色品牌微光（Terracotta Accent）
+                </span>
+                <span className="text-[10px] font-mono text-muted">VeriLoop 专属</span>
+              </div>
+              <p className="text-xs text-muted">
+                在文字中划过温暖的陶土暖色光带，突显 VeriLoop 编辑风基调：
+              </p>
+              <div className="pt-1">
+                <ThinkingText variant="accent" reducedMotion={forceReducedMotion}>
+                  正在向 TrainLab 靶场下发实时测试指令与断言...
+                </ThinkingText>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* ================= 1. 字体排印特写展示（方案 D 古典衬线与等宽） ================= */}
         <section aria-labelledby="typography-heading" className="space-y-4">
           <div className="border-b border-hairline pb-3">
@@ -173,7 +362,7 @@ export const DesignPreviewPage: React.FC = () => {
           </div>
         </section>
 
-        {/* ================= 2. 四个状态基础组件展示 ================= */}
+        {/* ================= 2. 状态表示组件展示 ================= */}
         <section aria-labelledby="status-components-heading" className="space-y-4">
           <div className="border-b border-hairline pb-3">
             <h2
@@ -195,7 +384,7 @@ export const DesignPreviewPage: React.FC = () => {
                   StatusBadge（胶囊徽章）
                 </h3>
                 <p className="text-xs text-muted mb-4">
-                  覆盖待执行、执行中（脉动圆点）、已完成以及六类 Oracle 判定结论。
+                  覆盖待执行、执行中（慢速脉动圆点）、已完成以及六类 Oracle 判定结论。
                 </p>
 
                 <div className="space-y-3">
@@ -221,44 +410,6 @@ export const DesignPreviewPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
-
-            {/* ThinkingText */}
-            <div className="p-5 rounded-lg bg-surface border border-hairline flex flex-col justify-between gap-4">
-              <div>
-                <h3 className="font-serif font-medium text-base text-ink mb-2">
-                  ThinkingText（大模型文字微光）
-                </h3>
-                <p className="text-xs text-muted mb-4">
-                  文字微光光带从左至右缓慢扫过（2s 周期）。减少动态效果时停止动画，显示平实静态文本。
-                </p>
-
-                <div className="p-4 rounded bg-canvas border border-hairline space-y-3">
-                  <div>
-                    <span className="text-[11px] font-mono text-muted block mb-1">
-                      大模型需求抽取中：
-                    </span>
-                    <ThinkingText reducedMotion={forceReducedMotion}>
-                      正在从需求文本中抽取约束模型 (REQ-ORD-01)...
-                    </ThinkingText>
-                  </div>
-                  <div className="pt-2 border-t border-hairline/60">
-                    <span className="text-[11px] font-mono text-muted block mb-1">
-                      测试用例推导中：
-                    </span>
-                    <ThinkingText reducedMotion={forceReducedMotion}>
-                      正在依据边界值分析算法推导发车时间差边界用例...
-                    </ThinkingText>
-                  </div>
-                </div>
-              </div>
-
-              <div className="text-[11px] text-muted">
-                当前微光动画状态:{" "}
-                <span className="font-mono font-semibold">
-                  {forceReducedMotion ? "静态无动效 (Reduced)" : "2s 无限循环 (Active)"}
-                </span>
               </div>
             </div>
 
@@ -307,42 +458,43 @@ export const DesignPreviewPage: React.FC = () => {
             </div>
 
             {/* SummaryBar & NumberTicker */}
-            <div className="p-5 rounded-lg bg-surface border border-hairline space-y-4">
-              <div className="flex items-center justify-between">
+            <div className="p-5 rounded-lg bg-surface border border-hairline space-y-4 lg:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="font-serif font-medium text-base text-ink mb-1">
-                    SummaryBar & NumberTicker
+                    SummaryBar & NumberTicker（动态汇总条与数字滚动）
                   </h3>
                   <p className="text-xs text-muted">
-                    执行结果分段汇总条与首次加载计数动效。
+                    执行结果分段汇总条，宽度平滑过渡（{slowDuration}s ease-standard），支持动态增减与计数。
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => addResult("PASS")}
-                    className="p-1.5 rounded border border-hairline hover:bg-surface-strong text-xs flex items-center gap-1"
+                    className="p-1.5 px-2.5 rounded border border-hairline hover:bg-surface-strong text-xs flex items-center gap-1"
                     title="添加一条 PASS"
                   >
-                    <Plus className="w-3 h-3 text-emerald-600" aria-hidden="true" />
-                    <span>PASS</span>
+                    <Plus className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                    <span>+1 PASS</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => addResult("FAIL")}
-                    className="p-1.5 rounded border border-hairline hover:bg-surface-strong text-xs flex items-center gap-1"
+                    className="p-1.5 px-2.5 rounded border border-hairline hover:bg-surface-strong text-xs flex items-center gap-1"
                     title="添加一条 FAIL"
                   >
-                    <Plus className="w-3 h-3 text-rose-600" aria-hidden="true" />
-                    <span>FAIL</span>
+                    <Plus className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
+                    <span>+1 FAIL</span>
                   </button>
                   <button
                     type="button"
                     onClick={resetCounts}
-                    className="p-1.5 rounded border border-hairline hover:bg-surface-strong text-xs"
+                    className="p-1.5 px-2.5 rounded border border-hairline hover:bg-surface-strong text-xs flex items-center gap-1"
                     title="重置计数"
                   >
-                    <RotateCcw className="w-3 h-3 text-muted" aria-hidden="true" />
+                    <RotateCcw className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                    <span>重置</span>
                   </button>
                 </div>
               </div>
@@ -389,7 +541,7 @@ export const DesignPreviewPage: React.FC = () => {
                 03. 动效场景演示 · Motion Scenarios (DESIGN.md 第 11 节)
               </h2>
               <p className="text-xs text-muted mt-1">
-                缓动 cubic-bezier(0.2, 0, 0, 1)，150/200/320ms 令牌；减速曲线、不回弹、不闪光。
+                缓动 cubic-bezier(0.2, 0, 0, 1)，150/200/320ms 令牌；当前慢放倍率：{speedMultiplier}x。
               </p>
             </div>
             <button
@@ -398,10 +550,10 @@ export const DesignPreviewPage: React.FC = () => {
                 setAnimateKey((k) => k + 1);
                 setVerdictAnimateKey((k) => k + 1);
               }}
-              className="px-3 py-1.5 rounded-md bg-primary hover:bg-primary-hover text-white text-xs font-medium flex items-center gap-1.5 shadow-sm transition-colors"
+              className="px-3.5 py-1.5 rounded-md bg-primary hover:bg-primary-hover text-white text-xs font-medium flex items-center gap-1.5 shadow-sm transition-colors"
             >
               <Play className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>重放全部演示动效</span>
+              <span>重放卡片入场动效</span>
             </button>
           </div>
 
@@ -410,9 +562,9 @@ export const DesignPreviewPage: React.FC = () => {
             <div className="p-5 rounded-lg bg-surface border border-hairline space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-serif font-medium text-sm text-ink">
-                  1. 卡片与列表进入
+                  1. 卡片与列表交错进入
                 </span>
-                <span className="text-[10px] font-mono text-muted">320ms + 40ms stagger</span>
+                <span className="text-[10px] font-mono text-muted">{slowDuration}s + 40ms</span>
               </div>
               <p className="text-xs text-muted">
                 淡入并从上方 6px 平缓滑入，前 4 项以 40ms 间隔依次展现。
@@ -434,6 +586,10 @@ export const DesignPreviewPage: React.FC = () => {
                   <motion.div
                     key={item.id}
                     variants={fadeInUpVariants}
+                    transition={{
+                      duration: Number(slowDuration),
+                      ease: [0.2, 0, 0, 1],
+                    }}
                     className="p-2.5 rounded bg-canvas border border-hairline flex items-center justify-between text-xs"
                   >
                     <span className="font-mono text-muted">{item.id}</span>
@@ -444,13 +600,13 @@ export const DesignPreviewPage: React.FC = () => {
               </motion.div>
             </div>
 
-            {/* 场景 2: 判定结论出现与 FAIL 竖条展开 */}
+            {/* 场景 2: 判定结论出现与 FAIL 竖条展开（带实时交互） */}
             <div className="p-5 rounded-lg bg-surface border border-hairline space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-serif font-medium text-sm text-ink">
                   2. 判定结论出现与 FAIL 竖条
                 </span>
-                <span className="text-[10px] font-mono text-muted">200ms scale/scaleY</span>
+                <span className="text-[10px] font-mono text-muted">{baseDuration}s scale/scaleY</span>
               </div>
               <p className="text-xs text-muted">
                 徽章 96% 缩放到 100% 淡入；业务缺陷 FAIL 行左侧 4px 实色竖条自上向下展开。
@@ -466,12 +622,16 @@ export const DesignPreviewPage: React.FC = () => {
                     variants={failBarVariants}
                     initial={forceReducedMotion ? false : "hidden"}
                     animate="visible"
+                    transition={{
+                      duration: Number(baseDuration),
+                      ease: [0.2, 0, 0, 1],
+                    }}
                     className="absolute left-0 top-0 bottom-0 w-1 bg-[#a1202d] dark:bg-[#ff9b9b]"
                   />
                   <div className="pl-2 flex items-center justify-between text-xs">
                     <div>
                       <span className="font-mono text-[11px] text-muted block">
-                        用例断言结论：
+                        断言失败案例：
                       </span>
                       <span className="font-medium text-ink">TC-RFD-003 判定结果</span>
                     </div>
@@ -480,27 +640,51 @@ export const DesignPreviewPage: React.FC = () => {
                       variants={verdictBadgeEnterVariants}
                       initial={forceReducedMotion ? false : "hidden"}
                       animate="visible"
+                      transition={{
+                        duration: Number(baseDuration),
+                        ease: [0.2, 0, 0, 1],
+                      }}
                     >
                       <VerdictBadge code="FAIL" size="md" emphasis={true} />
                     </motion.div>
                   </div>
                 </div>
 
+                {/* 实时执行交互按钮 */}
                 <div className="p-3 rounded bg-canvas border border-hairline flex items-center justify-between text-xs">
                   <div>
                     <span className="font-mono text-[11px] text-muted block">
-                      通过用例示例：
+                      实时执行模拟：
                     </span>
-                    <span className="font-medium text-ink">TC-ORD-001 判定结果</span>
+                    <span className="font-medium text-ink">
+                      {simulatedExecutionState === "idle" && "就绪待触发"}
+                      {simulatedExecutionState === "running" && "执行中 · 正在断言"}
+                      {simulatedExecutionState === "completed" && "执行完毕 · 捕获缺陷"}
+                    </span>
                   </div>
-                  <motion.div
-                    key={`pass-${verdictAnimateKey}`}
-                    variants={verdictBadgeEnterVariants}
-                    initial={forceReducedMotion ? false : "hidden"}
-                    animate="visible"
-                  >
-                    <VerdictBadge code="PASS" size="md" />
-                  </motion.div>
+                  <div>
+                    {simulatedExecutionState === "idle" && (
+                      <button
+                        type="button"
+                        onClick={runExecutionSimulation}
+                        className="px-2.5 py-1 rounded bg-surface hover:bg-surface-strong border border-hairline text-xs font-medium"
+                      >
+                        触发执行
+                      </button>
+                    )}
+                    {simulatedExecutionState === "running" && (
+                      <StatusBadge status="running" label="执行中..." pulse={!forceReducedMotion} />
+                    )}
+                    {simulatedExecutionState === "completed" && (
+                      <motion.div
+                        variants={verdictBadgeEnterVariants}
+                        initial="hidden"
+                        animate="visible"
+                      >
+                        <VerdictBadge code="FAIL" size="sm" emphasis={true} />
+                      </motion.div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -523,7 +707,7 @@ export const DesignPreviewPage: React.FC = () => {
                   transition={{ duration: 0.15, ease: [0.2, 0, 0, 1] }}
                   className="w-full py-2 px-4 rounded-md bg-primary hover:bg-primary-hover text-white text-xs font-medium shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                 >
-                  主操作按钮 (Primary Button)
+                  主操作按钮 (点击体验 98% 微按压)
                 </motion.button>
 
                 <motion.button

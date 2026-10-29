@@ -90,6 +90,100 @@
   }
 }
 
+/* =========================================================================
+   Claude 风格文字微光与思考动效 (Specular Text Shimmer & Breathing Dot)
+   参照 Anthropic Claude 思考状态：光斑自左向右以 2s 周期扫过文字
+   ========================================================================= */
+@keyframes claude-shimmer-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.claude-shimmer-neutral {
+  background: linear-gradient(
+    90deg,
+    #787670 0%,
+    #787670 30%,
+    #141413 50%,
+    #787670 70%,
+    #787670 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  display: inline-block;
+  animation: claude-shimmer-sweep 2s linear infinite;
+}
+
+.dark .claude-shimmer-neutral {
+  background: linear-gradient(
+    90deg,
+    #827e77 0%,
+    #827e77 30%,
+    #ffffff 50%,
+    #827e77 70%,
+    #827e77 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.claude-shimmer-accent {
+  background: linear-gradient(
+    90deg,
+    #787670 0%,
+    #787670 30%,
+    #ad5a3c 50%,
+    #787670 70%,
+    #787670 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  display: inline-block;
+  animation: claude-shimmer-sweep 2s linear infinite;
+}
+
+.dark .claude-shimmer-accent {
+  background: linear-gradient(
+    90deg,
+    #827e77 0%,
+    #827e77 30%,
+    #ffad94 50%,
+    #827e77 70%,
+    #827e77 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* 呼吸微光点动效（Claude 思考指示灯） */
+@keyframes claude-breathing-dot {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.claude-thinking-dot {
+  display: inline-block;
+  animation: claude-breathing-dot 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
 /* 动效必须遵守 prefers-reduced-motion：关闭位移与循环动画，保留瞬时状态切换 */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -100,4 +194,16 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  .claude-shimmer-neutral,
+  .claude-shimmer-accent {
+    animation: none !important;
+    background: none !important;
+    color: currentColor !important;
+  }
+  .claude-thinking-dot {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
+
