@@ -66,6 +66,7 @@ class FieldDomain(Item):
     variable: str
     partitions: list[Partition]
     on_invalid: str
+    on_valid: str | None = None
 
 
 class Condition(StrictModel):
@@ -109,12 +110,26 @@ class Transition(StrictModel):
     outcome: str
 
 
+class IllegalEvent(StrictModel):
+    state: str
+    event: str
+    outcome: str
+    refines: list[str]
+
+
 class StateMachine(Item):
     entity: str
     states: list[State]
     events: list[str]
     transitions: list[Transition]
     illegal_event_outcome: str
+    illegal_events: list[IllegalEvent] = Field(default_factory=list)
+
+
+class Observation(StrictModel):
+    id: str
+    type: Literal["int", "decimal", "date", "duration", "enum", "string", "bool"]
+    definition: str
 
 
 class Assertion(StrictModel):
@@ -138,6 +153,7 @@ class ConstraintModel(StrictModel):
     decision_tables: list[DecisionTable]
     state_machines: list[StateMachine]
     outcomes: list[Outcome]
+    observations: list[Observation]
 
 
 class Baseline(StrictModel):

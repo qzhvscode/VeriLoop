@@ -79,6 +79,33 @@ def validate_expression(expression: str, variables: set[str]) -> None:
     _parse_expression(expression, variables)
 
 
+def validate_assertion_type(expression: str, variables: dict[str, str], target_type: str) -> None:
+    """静态校验断言值类型，避免用假数据求值或把字符串算作数值。"""
+    tree = _parse_expression(expression, set(variables))
+    if target_type in ("string", "enum"):
+        if not isinstance(tree.body, ast.Constant) or not isinstance(tree.body.value, str):
+            raise ExpressionError("字符串或枚举观察量须使用字符串字面量")
+        return
+    if target_type not in ("int", "decimal", "duration"):
+        return
+
+    def numeric(node: ast.AST) -> bool:
+        if isinstance(node, ast.Constant):
+            return type(node.value) in (int, float)
+        if isinstance(node, ast.Attribute):
+            return variables.get(f"var.{node.attr}") in ("int", "decimal", "duration")
+        if isinstance(node, ast.UnaryOp):
+            return numeric(node.operand)
+        if isinstance(node, ast.BinOp):
+            return numeric(node.left) and numeric(node.right)
+        if isinstance(node, ast.Call):
+            return all(numeric(arg) for arg in node.args[:2])
+        return False
+
+    if not numeric(tree.body):
+        raise ExpressionError("数值观察量须使用数值表达式")
+
+
 def evaluate_expression(expression: str, variables: dict[str, Any]) -> Any:
     """按 SPEC-001 白名单计算表达式；拒绝任意属性、函数和代码执行。"""
     tree = _parse_expression(expression, set(variables))

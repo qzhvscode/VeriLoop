@@ -44,8 +44,8 @@ requirements:
 - id: REQ-RFD-02
   text: 手续费率：h ≥ 192（8 天）为 0；48 ≤ h < 192 为 5%；24 ≤ h < 48 为 10%；h < 24 为 20%
 - id: REQ-RFD-03
-  text: 手续费金额 = 票价 × 费率，按 0.5 元为单位舍入：尾数 < 0.25 元舍去，0.25 元 ≤ 尾数 < 0.75 元计为 0.5 元，尾数
-    ≥ 0.75 元进为 1 元；费率大于 0 时，手续费不低于 2 元且不高于票价
+  text: 手续费金额 = 票价 × 费率，按 0.5 元为单位舍入：尾数 < 0.25 元舍去，0.25 元 ≤ 尾数 < 0.75 元计为 0.5 元，尾数 ≥ 0.75 元进为 1 元；费率大于 0 时，手续费不低于
+    2 元且不高于票价
 - id: REQ-RFD-04
   text: 受理退票：客票变为"已退票"，席位恢复"可售"；生成退票申请，退款金额 = 票价 − 手续费，申请状态为"退款处理中"
 - id: REQ-RFD-05
@@ -156,7 +156,7 @@ variables:
   - 违反
   definition: 乘车人是否无该车次有效票或待支付订单
   control: fixture
-- id: var.seats_sufficient
+- id: var.seat_margin
   refines:
   - REQ-ORD-10
   origin:
@@ -164,14 +164,13 @@ variables:
   review:
     status: draft
   excerpt: 所选席别的余票数必须 ≥ 乘车人数；不足时拒绝，且不锁定任何席位
-  type: enum
-  unit: ''
-  values:
-  - 符合
-  - 违反
-  definition: 所选席别可售席位是否不少于乘车人数
+  type: int
+  unit: 席
+  step: 1
+  bounds: null
+  definition: 所选席别余票数减乘车人数
   control: fixture
-- id: var.payment_amount_matches
+- id: var.payment_amount_diff
   refines:
   - REQ-PAY-01
   origin:
@@ -179,12 +178,11 @@ variables:
   review:
     status: draft
   excerpt: 回执金额必须等于订单金额；不等时拒绝该回执，订单保持"待支付"
-  type: enum
-  unit: ''
-  values:
-  - 符合
-  - 违反
-  definition: 支付回执金额是否等于订单金额
+  type: decimal
+  unit: 元
+  step: '0.01'
+  bounds: null
+  definition: 支付回执金额减订单金额
   control: input
 - id: var.refund_eligible
   refines:
@@ -284,9 +282,8 @@ variables:
     kind: manual
   review:
     status: draft
-  excerpt: 手续费率：h ≥ 192（8 天）为 0；48 ≤ h < 192 为 5%；24 ≤ h < 48 为 10%；h < 24 为 20%；手续费金额
-    = 票价 × 费率，按 0.5 元为单位舍入：尾数 < 0.25 元舍去，0.25 元 ≤ 尾数 < 0.75 元计为 0.5 元，尾数 ≥ 0.75 元进为
-    1 元；费率大于 0 时，手续费不低于 2 元且不高于票价
+  excerpt: 手续费率：h ≥ 192（8 天）为 0；48 ≤ h < 192 为 5%；24 ≤ h < 48 为 10%；h < 24 为 20%；手续费金额 = 票价 × 费率，按 0.5 元为单位舍入：尾数
+    < 0.25 元舍去，0.25 元 ≤ 尾数 < 0.75 元计为 0.5 元，尾数 ≥ 0.75 元进为 1 元；费率大于 0 时，手续费不低于 2 元且不高于票价
   type: decimal
   unit: 元
   step: '0.01'
@@ -297,6 +294,7 @@ domains:
 - id: dom.same_station
   refines:
   - REQ-QRY-01
+  - REQ-QRY-03
   origin:
     kind: manual
   review:
@@ -313,9 +311,11 @@ domains:
     members:
     - 违反
   on_invalid: out.reject_req_qry_01
+  on_valid: out.query_success
 - id: dom.order_same_station
   refines:
   - REQ-ORD-03
+  - REQ-ORD-11
   origin:
     kind: manual
   review:
@@ -332,9 +332,11 @@ domains:
     members:
     - 违反
   on_invalid: out.reject_req_ord_03
+  on_valid: out.order_created
 - id: dom.seat_class
   refines:
   - REQ-ORD-05
+  - REQ-ORD-11
   origin:
     kind: manual
   review:
@@ -353,9 +355,11 @@ domains:
     members:
     - 硬座
   on_invalid: out.reject_req_ord_05
+  on_valid: out.order_created
 - id: dom.passenger_unique
   refines:
   - REQ-ORD-06
+  - REQ-ORD-11
   origin:
     kind: manual
   review:
@@ -372,9 +376,11 @@ domains:
     members:
     - 违反
   on_invalid: out.reject_req_ord_06
+  on_valid: out.order_created
 - id: dom.passenger_verified
   refines:
   - REQ-ORD-07
+  - REQ-ORD-11
   origin:
     kind: manual
   review:
@@ -391,9 +397,11 @@ domains:
     members:
     - 违反
   on_invalid: out.reject_req_ord_07
+  on_valid: out.order_created
 - id: dom.identity_valid
   refines:
   - REQ-ORD-08
+  - REQ-ORD-11
   origin:
     kind: manual
   review:
@@ -422,9 +430,11 @@ domains:
     members:
     - 校验码错误
   on_invalid: out.reject_req_ord_08
+  on_valid: out.order_created
 - id: dom.no_duplicate_ticket
   refines:
   - REQ-ORD-09
+  - REQ-ORD-11
   origin:
     kind: manual
   review:
@@ -441,26 +451,28 @@ domains:
     members:
     - 违反
   on_invalid: out.reject_req_ord_09
-- id: dom.seats_sufficient
+  on_valid: out.order_created
+- id: dom.seat_margin
   refines:
   - REQ-ORD-10
+  - REQ-ORD-11
   origin:
     kind: manual
   review:
     status: draft
   excerpt: 所选席别的余票数必须 ≥ 乘车人数；不足时拒绝，且不锁定任何席位
-  variable: var.seats_sufficient
+  variable: var.seat_margin
   partitions:
   - name: valid
     valid: true
-    members:
-    - 符合
-  - name: invalid
-    valid: false
-    members:
-    - 违反
+    interval:
+      lower: 0
+      lower_closed: true
+      upper: null
+      upper_closed: false
   on_invalid: out.reject_req_ord_10
-- id: dom.payment_amount_matches
+  on_valid: out.order_created
+- id: dom.payment_amount_diff
   refines:
   - REQ-PAY-01
   origin:
@@ -468,17 +480,17 @@ domains:
   review:
     status: draft
   excerpt: 回执金额必须等于订单金额；不等时拒绝该回执，订单保持"待支付"
-  variable: var.payment_amount_matches
+  variable: var.payment_amount_diff
   partitions:
   - name: valid
     valid: true
-    members:
-    - 符合
-  - name: invalid
-    valid: false
-    members:
-    - 违反
+    interval:
+      lower: 0
+      lower_closed: true
+      upper: 0
+      upper_closed: true
   on_invalid: out.reject_req_pay_01
+  on_valid: out.sm_order_t1
 - id: dom.refund_eligible
   refines:
   - REQ-RFD-01
@@ -498,9 +510,11 @@ domains:
     members:
     - 违反
   on_invalid: out.reject_req_rfd_01
+  on_valid: out.refund_accepted
 - id: dom.presale_day
   refines:
   - REQ-QRY-02
+  - REQ-QRY-03
   origin:
     kind: manual
   review:
@@ -516,9 +530,11 @@ domains:
       upper: 14
       upper_closed: true
   on_invalid: out.reject_req_qry_02
+  on_valid: out.query_success
 - id: dom.order_presale_day
   refines:
   - REQ-ORD-02
+  - REQ-ORD-11
   origin:
     kind: manual
   review:
@@ -534,9 +550,11 @@ domains:
       upper: 14
       upper_closed: true
   on_invalid: out.reject_req_ord_02
+  on_valid: out.order_created
 - id: dom.passenger_count
   refines:
   - REQ-ORD-01
+  - REQ-ORD-11
   origin:
     kind: manual
   review:
@@ -552,9 +570,11 @@ domains:
       upper: 5
       upper_closed: true
   on_invalid: out.reject_req_ord_01
+  on_valid: out.order_created
 - id: dom.sales_lead
   refines:
   - REQ-ORD-04
+  - REQ-ORD-11
   origin:
     kind: manual
   review:
@@ -570,6 +590,7 @@ domains:
       upper: null
       upper_closed: false
   on_invalid: out.reject_req_ord_04
+  on_valid: out.order_created
 - id: dom.refund_lead
   refines:
   - REQ-RFD-01
@@ -588,6 +609,7 @@ domains:
       lower_closed: true
       upper: null
       upper_closed: false
+    outcome: out.refund_free
   - name: 48to192h
     valid: true
     interval:
@@ -595,6 +617,7 @@ domains:
       lower_closed: true
       upper: 11520
       upper_closed: false
+    outcome: out.refund_rate5
   - name: 24to48h
     valid: true
     interval:
@@ -602,6 +625,7 @@ domains:
       lower_closed: true
       upper: 2880
       upper_closed: false
+    outcome: out.refund_rate10
   - name: lt24h
     valid: true
     interval:
@@ -609,6 +633,7 @@ domains:
       lower_closed: false
       upper: 1440
       upper_closed: false
+    outcome: out.refund_rate20
   on_invalid: out.reject_req_rfd_01
 decision_tables:
 - id: dt.refund_fee
@@ -620,9 +645,8 @@ decision_tables:
     kind: manual
   review:
     status: draft
-  excerpt: 可退条件：客票状态为"有效"，且申请时间 < 开车时间；否则拒绝；手续费率：h ≥ 192（8 天）为 0；48 ≤ h < 192 为 5%；24
-    ≤ h < 48 为 10%；h < 24 为 20%；手续费金额 = 票价 × 费率，按 0.5 元为单位舍入：尾数 < 0.25 元舍去，0.25 元
-    ≤ 尾数 < 0.75 元计为 0.5 元，尾数 ≥ 0.75 元进为 1 元；费率大于 0 时，手续费不低于 2 元且不高于票价
+  excerpt: 可退条件：客票状态为"有效"，且申请时间 < 开车时间；否则拒绝；手续费率：h ≥ 192（8 天）为 0；48 ≤ h < 192 为 5%；24 ≤ h < 48 为 10%；h < 24 为 20%；手续费金额
+    = 票价 × 费率，按 0.5 元为单位舍入：尾数 < 0.25 元舍去，0.25 元 ≤ 尾数 < 0.75 元计为 0.5 元，尾数 ≥ 0.75 元进为 1 元；费率大于 0 时，手续费不低于 2 元且不高于票价
   conditions:
   - id: C1
     text: 客票是否有效
@@ -768,9 +792,9 @@ state_machines:
     kind: manual
   review:
     status: draft
-  excerpt: 下单成功：订单状态为"待支付"，金额 = 票价 × 乘车人数；为每名乘车人锁定一个席位；支付截止时间 = 下单时间 + 15 分钟；支付成功：回执到达时间
-    ≤ 支付截止时间，且订单为"待支付"时，订单变为"已支付"；为每名乘车人生成一张"有效"客票；对应席位变为"已售"；支付超时：当前时间 > 支付截止时间且订单仍为"待支付"时，订单自动变为"已取消"，锁定的席位全部恢复"可售"；用户取消：订单为"待支付"时用户可主动取消，订单变为"已取消"，席位恢复"可售"；订单不是"待支付"时返回资源错误
-    `ORDER_NOT_CANCELLABLE`；受理退票：客票变为"已退票"，席位恢复"可售"；生成退票申请，退款金额 = 票价 − 手续费，申请状态为"退款处理中"
+  excerpt: 下单成功：订单状态为"待支付"，金额 = 票价 × 乘车人数；为每名乘车人锁定一个席位；支付截止时间 = 下单时间 + 15 分钟；支付成功：回执到达时间 ≤ 支付截止时间，且订单为"待支付"时，订单变为"已支付"；为每名乘车人生成一张"有效"客票；对应席位变为"已售"；支付超时：当前时间
+    > 支付截止时间且订单仍为"待支付"时，订单自动变为"已取消"，锁定的席位全部恢复"可售"；用户取消：订单为"待支付"时用户可主动取消，订单变为"已取消"，席位恢复"可售"；订单不是"待支付"时返回资源错误 `ORDER_NOT_CANCELLABLE`；受理退票：客票变为"已退票"，席位恢复"可售"；生成退票申请，退款金额
+    = 票价 − 手续费，申请状态为"退款处理中"
   entity: 席位
   states:
   - name: 可售
@@ -881,6 +905,17 @@ state_machines:
     target: 已支付
     outcome: out.sm_order_t5
   illegal_event_outcome: out.invalid_transition
+  illegal_events:
+  - state: 已支付
+    event: 用户取消
+    outcome: out.reject_req_pay_06
+    refines:
+    - REQ-PAY-06
+  - state: 已取消
+    event: 用户取消
+    outcome: out.reject_req_pay_06
+    refines:
+    - REQ-PAY-06
 - id: sm.ticket
   refines:
   - REQ-RFD-04
@@ -911,6 +946,12 @@ state_machines:
     target: 已退票
     outcome: out.sm_ticket_t1
   illegal_event_outcome: out.invalid_transition
+  illegal_events:
+  - state: 已退票
+    event: 退票受理
+    outcome: out.reject_req_rfd_01
+    refines:
+    - REQ-RFD-01
 - id: sm.refund_request
   refines:
   - REQ-RFD-01
@@ -920,8 +961,7 @@ state_machines:
     kind: manual
   review:
     status: draft
-  excerpt: 可退条件：客票状态为"有效"，且申请时间 < 开车时间；否则拒绝；退款结果由模拟支付平台在受理退票（或重试）后立即返回，**未预设时默认为成功**；测试模式下可通过第
-    7 节接口预设下一笔的结果。成功时申请变为"退款成功"；失败时变为"退款失败"，**客票保持"已退票"，不得恢复为"有效"**，席位不收回；退款失败的申请可以重试，重试后回到"退款处理中"
+  excerpt: 可退条件：客票状态为"有效"，且申请时间 < 开车时间；否则拒绝；退款结果由模拟支付平台在受理退票（或重试）后立即返回，**未预设时默认为成功**；测试模式下可通过第 7 节接口预设下一笔的结果。成功时申请变为"退款成功"；失败时变为"退款失败"，**客票保持"已退票"，不得恢复为"有效"**，席位不收回；退款失败的申请可以重试，重试后回到"退款处理中"
   entity: 退票申请
   states:
   - name: 新建
@@ -972,6 +1012,10 @@ state_machines:
     outcome: out.accept
   illegal_event_outcome: out.invalid_transition
 outcomes:
+- id: out.reject_req_pay_06
+  kind: reject
+  error_code: ORDER_NOT_CANCELLABLE
+  http_status: 409
 - id: out.reject_req_qry_01
   kind: reject
   error_code: SAME_STATION
@@ -1034,36 +1078,90 @@ outcomes:
   - target: refund.fee
     op: eq
     expr: '0'
+  - target: refund.amount
+    op: eq
+    expr: var.fare
+  - target: ticket.status
+    op: eq
+    expr: '''已退票'''
+  - target: seat.status
+    op: eq
+    expr: '''可售'''
 - id: out.refund_rate5
   kind: accept
   assertions:
   - target: refund.fee
     op: eq
     expr: min(var.fare, max(2, round_to(var.fare * 0.05, 0.5, half_up)))
+  - target: refund.amount
+    op: eq
+    expr: var.fare - min(var.fare, max(2, round_to(var.fare * 0.05, 0.5, half_up)))
+  - target: ticket.status
+    op: eq
+    expr: '''已退票'''
+  - target: seat.status
+    op: eq
+    expr: '''可售'''
 - id: out.refund_rate10
   kind: accept
   assertions:
   - target: refund.fee
     op: eq
     expr: min(var.fare, max(2, round_to(var.fare * 0.10, 0.5, half_up)))
+  - target: refund.amount
+    op: eq
+    expr: var.fare - min(var.fare, max(2, round_to(var.fare * 0.10, 0.5, half_up)))
+  - target: ticket.status
+    op: eq
+    expr: '''已退票'''
+  - target: seat.status
+    op: eq
+    expr: '''可售'''
 - id: out.refund_rate20
   kind: accept
   assertions:
   - target: refund.fee
     op: eq
     expr: min(var.fare, max(2, round_to(var.fare * 0.20, 0.5, half_up)))
+  - target: refund.amount
+    op: eq
+    expr: var.fare - min(var.fare, max(2, round_to(var.fare * 0.20, 0.5, half_up)))
+  - target: ticket.status
+    op: eq
+    expr: '''已退票'''
+  - target: seat.status
+    op: eq
+    expr: '''可售'''
 - id: out.refund_minimum
   kind: accept
   assertions:
   - target: refund.fee
     op: eq
     expr: '2'
+  - target: refund.amount
+    op: eq
+    expr: var.fare - 2
+  - target: ticket.status
+    op: eq
+    expr: '''已退票'''
+  - target: seat.status
+    op: eq
+    expr: '''可售'''
 - id: out.refund_fare
   kind: accept
   assertions:
   - target: refund.fee
     op: eq
     expr: var.fare
+  - target: refund.amount
+    op: eq
+    expr: '0'
+  - target: ticket.status
+    op: eq
+    expr: '''已退票'''
+  - target: seat.status
+    op: eq
+    expr: '''可售'''
 - id: out.accept
   kind: accept
   assertions: []
@@ -1101,30 +1199,60 @@ outcomes:
   - target: order.status
     op: eq
     expr: '''已支付'''
+  - target: ticket.new_issued_count
+    op: eq
+    expr: var.passenger_count
+  - target: ticket.new_nonvalid_count
+    op: eq
+    expr: '0'
+  - target: order.sold_seat_count_diff
+    op: eq
+    expr: '0'
 - id: out.sm_order_t2
   kind: accept
   assertions:
   - target: order.status
     op: eq
     expr: '''已取消'''
+  - target: order.locked_seat_count
+    op: eq
+    expr: '0'
 - id: out.sm_order_t3
   kind: accept
   assertions:
   - target: order.status
     op: eq
     expr: '''已取消'''
+  - target: order.locked_seat_count
+    op: eq
+    expr: '0'
 - id: out.sm_order_t4
   kind: accept
   assertions:
   - target: order.status
     op: eq
     expr: '''已取消'''
+  - target: payment.new_full_refund_count
+    op: eq
+    expr: '1'
+  - target: payment.full_refund_amount_diff
+    op: eq
+    expr: '0'
+  - target: ticket.new_issued_count
+    op: eq
+    expr: '0'
 - id: out.sm_order_t5
   kind: accept
   assertions:
   - target: order.status
     op: eq
     expr: '''已支付'''
+  - target: ticket.new_issued_count
+    op: eq
+    expr: '0'
+  - target: payment.response_difference_count
+    op: eq
+    expr: '0'
 - id: out.sm_ticket_t1
   kind: accept
   assertions:
@@ -1143,3 +1271,103 @@ outcomes:
   - target: refund.status
     op: eq
     expr: '''退款失败'''
+- id: out.query_success
+  kind: accept
+  assertions:
+  - target: query.nonmatching_count
+    op: eq
+    expr: '0'
+  - target: query.missing_matching_count
+    op: eq
+    expr: '0'
+  - target: query.available_seat_count_diff
+    op: eq
+    expr: '0'
+- id: out.order_created
+  kind: accept
+  assertions:
+  - target: order.status
+    op: eq
+    expr: '''待支付'''
+  - target: order.amount
+    op: eq
+    expr: var.fare * var.passenger_count
+  - target: order.payment_window_minutes
+    op: eq
+    expr: '15'
+  - target: order.locked_seat_count_diff
+    op: eq
+    expr: '0'
+- id: out.refund_accepted
+  kind: accept
+  assertions:
+  - target: refund.amount_plus_fee
+    op: eq
+    expr: var.fare
+  - target: ticket.status
+    op: eq
+    expr: '''已退票'''
+  - target: seat.status
+    op: eq
+    expr: '''可售'''
+observations:
+- id: query.nonmatching_count
+  type: int
+  definition: 返回结果中不满足查询条件的车次数
+- id: query.missing_matching_count
+  type: int
+  definition: 满足查询条件但未返回的车次数
+- id: query.available_seat_count_diff
+  type: int
+  definition: 各返回车次席别中返回余票数与可售席位数之差；适配器需逐项检查
+- id: order.status
+  type: string
+  definition: 订单状态
+- id: order.amount
+  type: decimal
+  definition: 订单金额，单位元
+- id: order.payment_window_minutes
+  type: duration
+  definition: 支付截止时间减下单时间，单位分钟
+- id: order.locked_seat_count_diff
+  type: int
+  definition: 本次订单锁定席位数减乘车人数
+- id: order.sold_seat_count_diff
+  type: int
+  definition: 本订单已售席位数减乘车人数
+- id: order.locked_seat_count
+  type: int
+  definition: 本订单仍锁定的席位数
+- id: refund.fee
+  type: decimal
+  definition: 退票手续费，单位元
+- id: refund.amount
+  type: decimal
+  definition: 退款金额，单位元
+- id: refund.amount_plus_fee
+  type: decimal
+  definition: 退款金额加退票手续费，单位元
+- id: ticket.status
+  type: string
+  definition: 客票状态
+- id: seat.status
+  type: string
+  definition: 席位状态
+- id: refund.status
+  type: string
+  definition: 退款申请状态
+- id: payment.new_full_refund_count
+  type: int
+  definition: 本次迟到支付新生成的原路退款记录数
+- id: payment.full_refund_amount_diff
+  type: decimal
+  definition: 该退款记录金额减迟到支付回执金额，单位元
+- id: ticket.new_issued_count
+  type: int
+  definition: 本次支付回执新增客票数
+- id: ticket.new_nonvalid_count
+  type: int
+  definition: 本次支付回执新增客票中状态不是有效的数量
+- id: payment.response_difference_count
+  type: int
+  definition: 本次回执结果与首次处理结果的字段差异数，执行适配层比较完整结构化结果

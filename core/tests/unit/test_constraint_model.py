@@ -51,6 +51,102 @@ def test_trainlab_model_is_draft_and_covers_numbered_rules(model):
     assert next(x for x in sm["states"] if x["name"] == "退款处理中")["observable"] is False
 
 
+def test_trainlab_comparison_domains_preserve_numeric_boundaries(model):
+    variables = {item["id"]: item for item in model["variables"]}
+    domains = {item["id"]: item for item in model["domains"]}
+    seat = variables["var.seat_margin"]
+    payment = variables["var.payment_amount_diff"]
+    assert seat["type"] == "int" and Decimal(str(seat["step"])) == Decimal("1")
+    assert payment["type"] == "decimal" and Decimal(str(payment["step"])) == Decimal("0.01")
+    seat_range = domains["dom.seat_margin"]["partitions"][0]["interval"]
+    pay_range = domains["dom.payment_amount_diff"]["partitions"][0]["interval"]
+    assert seat_range == {"lower": 0, "lower_closed": True, "upper": None, "upper_closed": False}
+    assert pay_range == {"lower": 0, "lower_closed": True, "upper": 0, "upper_closed": True}
+
+
+@pytest.mark.parametrize(
+    ("outcome_id", "fare", "fee"),
+    [
+        ("out.refund_free", "124.80", "0"),
+        ("out.refund_rate5", "124.80", "6"),
+        ("out.refund_rate10", "124.80", "12.5"),
+        ("out.refund_rate20", "124.80", "25"),
+        ("out.refund_minimum", "30", "2"),
+        ("out.refund_fare", "1.50", "1.50"),
+    ],
+)
+def test_refund_outcomes_cover_amount_and_observable_effects(model, outcome_id, fare, fee):
+    outcome = next(item for item in model["outcomes"] if item["id"] == outcome_id)
+    assertions = {item["target"]: item["expr"] for item in outcome["assertions"]}
+    assert set(assertions) == {"refund.fee", "refund.amount", "ticket.status", "seat.status"}
+    variables = {"var.fare": Decimal(fare)}
+    assert evaluate_expression(assertions["refund.fee"], variables) == Decimal(fee)
+    assert evaluate_expression(assertions["refund.amount"], variables) == Decimal(fare) - Decimal(
+        fee
+    )
+    assert evaluate_expression(assertions["ticket.status"], variables) == "已退票"
+    assert evaluate_expression(assertions["seat.status"], variables) == "可售"
+
+
+def test_payment_transition_outcomes_cover_refund_and_duplicate_tickets(model):
+    outcomes = {item["id"]: item for item in model["outcomes"]}
+    late = {item["target"]: item["expr"] for item in outcomes["out.sm_order_t4"]["assertions"]}
+    duplicate = {item["target"]: item["expr"] for item in outcomes["out.sm_order_t5"]["assertions"]}
+    assert late["payment.new_full_refund_count"] == "1"
+    assert late["payment.full_refund_amount_diff"] == "0"
+    assert late["ticket.new_issued_count"] == "0"
+    assert duplicate["ticket.new_issued_count"] == "0"
+    assert duplicate["payment.response_difference_count"] == "0"
+
+
+def test_payment_success_and_order_cancellation_outcomes(model):
+    outcomes = {item["id"]: item for item in model["outcomes"]}
+    observations = {item["id"]: item for item in model["observations"]}
+    success = {a["target"]: a["expr"] for a in outcomes["out.sm_order_t1"]["assertions"]}
+    assert success["ticket.new_issued_count"] == "var.passenger_count"
+    assert evaluate_expression(success["ticket.new_issued_count"], {"var.passenger_count": 2}) == 2
+    assert success["ticket.new_nonvalid_count"] == "0"
+    assert success["order.sold_seat_count_diff"] == "0"
+    assert observations["order.sold_seat_count_diff"]["type"] == "int"
+    assert observations["ticket.new_nonvalid_count"]["type"] == "int"
+    assert observations["order.locked_seat_count"]["type"] == "int"
+    assert observations["payment.response_difference_count"]["type"] == "int"
+    for outcome_id in ("out.sm_order_t2", "out.sm_order_t3"):
+        assertions = {a["target"]: a["expr"] for a in outcomes[outcome_id]["assertions"]}
+        assert assertions["order.locked_seat_count"] == "0"
+
+
+@pytest.mark.parametrize(
+    ("target", "expr", "valid"),
+    [
+        ("refund.fee", "'abc'", False),
+        ("refund.fee", "var.seat_class", False),
+        ("refund.fee", "1 + '2'", False),
+        ("refund.fee", "max(var.fare, 2)", True),
+        ("order.status", "1", False),
+        ("order.status", "var.seat_class", False),
+        ("order.status", "'已支付'", True),
+        ("order.payment_window_minutes", "15", True),
+        ("order.payment_window_minutes", "'15'", False),
+    ],
+)
+def test_v9_checks_assertion_type(model, target, expr, valid):
+    outcome = next(x for x in model["outcomes"] if x["id"] == "out.sm_order_t1")
+    outcome["assertions"].append({"target": target, "op": "eq", "expr": expr})
+    path = f"outcomes.out.sm_order_t1.assertions.{len(outcome['assertions']) - 1}.expr"
+    errors = validate_model(model)
+    assert any(e["rule"] == "V9" and e["path"] == path for e in errors) is (not valid)
+
+
+def test_v9_enum_observation_requires_string_literal(model):
+    model["observations"].append({"id": "seat.kind", "type": "enum", "definition": "席别"})
+    outcome = next(x for x in model["outcomes"] if x["id"] == "out.sm_order_t1")
+    outcome["assertions"].append({"target": "seat.kind", "op": "eq", "expr": "'二等座'"})
+    assert not any(e["rule"] == "V9" for e in validate_model(model))
+    outcome["assertions"][-1]["expr"] = "2"
+    assert any(e["rule"] == "V9" and e["path"].endswith(".expr") for e in validate_model(model))
+
+
 @pytest.mark.parametrize(
     ("change", "rule", "path"),
     [
@@ -172,6 +268,18 @@ def test_v3_v4_discrete_open_boundary(model):
     assert not [x for x in validate_model(model) if x["rule"] == "V4"]
     domain["partitions"][1]["interval"]["upper_closed"] = True
     assert any(x["rule"] == "V4" for x in validate_model(model))
+
+
+def test_v3_rejects_valid_interval_without_a_grid_point(model):
+    domain = next(x for x in model["domains"] if x["id"] == "dom.passenger_count")
+    domain["partitions"][0]["interval"] = {
+        "lower": 1,
+        "lower_closed": False,
+        "upper": 2,
+        "upper_closed": False,
+    }
+    errors = validate_model(model)
+    assert any(error["rule"] == "V3" and "dom.passenger_count" in error["path"] for error in errors)
 
 
 def test_yaml_rejects_duplicate_keys_and_unsafe_tags():
@@ -312,6 +420,7 @@ def test_baseline_diff_added_removed_and_changed_ids():
         "added": ["REQ-QRY-03"],
         "removed": ["REQ-QRY-02"],
         "modified": ["REQ-QRY-01"],
+        "review_changed": [],
     }
 
 
@@ -323,3 +432,82 @@ def test_same_structurally_invalid_item_reports_independent_errors(model):
     errors = validate_model(model, for_baseline=True)
     assert {"schema", "V2", "V5", "V10"} <= {x["rule"] for x in errors}
     assert any(x["path"].endswith("var.passenger_count.refines") for x in errors)
+
+
+def test_illegal_events_match_specific_baseline_errors(model):
+    machines = {x["id"]: x for x in model["state_machines"]}
+    outcomes = {x["id"]: x for x in model["outcomes"]}
+    for state in ("已支付", "已取消"):
+        item = next(x for x in machines["sm.order"]["illegal_events"] if x["state"] == state)
+        assert item["event"] == "用户取消" and item["refines"] == ["REQ-PAY-06"]
+        assert (
+            outcomes[item["outcome"]]["error_code"],
+            outcomes[item["outcome"]]["http_status"],
+        ) == ("ORDER_NOT_CANCELLABLE", 409)
+    item = machines["sm.ticket"]["illegal_events"][0]
+    assert (item["state"], item["event"], item["refines"]) == ("已退票", "退票受理", ["REQ-RFD-01"])
+    assert (outcomes[item["outcome"]]["error_code"], outcomes[item["outcome"]]["http_status"]) == (
+        "REFUND_NOT_ALLOWED",
+        422,
+    )
+
+
+def test_valid_outcomes_cover_query_order_and_refund_requirements(model):
+    domains = {d["id"]: d for d in model["domains"]}
+    outcomes = {o["id"]: o for o in model["outcomes"]}
+    assert "REQ-QRY-03" in domains["dom.same_station"]["refines"]
+    assert domains["dom.same_station"]["on_valid"] == "out.query_success"
+    assert {a["target"] for a in outcomes["out.query_success"]["assertions"]} == {
+        "query.nonmatching_count",
+        "query.missing_matching_count",
+        "query.available_seat_count_diff",
+    }
+    assert "REQ-ORD-11" in domains["dom.passenger_count"]["refines"]
+    assert domains["dom.passenger_count"]["on_valid"] == "out.order_created"
+    order = {a["target"]: a["expr"] for a in outcomes["out.order_created"]["assertions"]}
+    assert evaluate_expression(
+        order["order.amount"], {"var.fare": Decimal("124.80"), "var.passenger_count": 2}
+    ) == Decimal("249.60")
+    assert order["order.payment_window_minutes"] == "15"
+    assert order["order.locked_seat_count_diff"] == "0"
+    assert [p["outcome"] for p in domains["dom.refund_lead"]["partitions"]] == [
+        "out.refund_free",
+        "out.refund_rate5",
+        "out.refund_rate10",
+        "out.refund_rate20",
+    ]
+
+
+def test_v02_checks_invalid_event_outcome_and_observation_references(model):
+    sm = next(x for x in model["state_machines"] if x["id"] == "sm.order")
+    sm["illegal_events"][0]["state"] = "待支付"
+    sm["illegal_events"][0]["outcome"] = "out.missing"
+    domain = next(x for x in model["domains"] if x["id"] == "dom.passenger_count")
+    domain["on_valid"] = None
+    outcome = next(x for x in model["outcomes"] if x.get("assertions"))
+    outcome["assertions"][0]["target"] = "missing.value"
+    errors = validate_model(model)
+    assert any(e["rule"] == "V7" and "illegal_events" in e["path"] for e in errors)
+    assert any(e["rule"] == "V8" and "illegal_events" in e["path"] for e in errors)
+    assert any(e["rule"] == "V8" and "dom.passenger_count" in e["path"] for e in errors)
+    assert any(e["rule"] == "V9" and e["path"].endswith(".target") for e in errors)
+
+
+def test_baseline_diff_separates_review_from_content_and_ignores_origin():
+    old = {
+        "variables": [
+            {"id": "var.x", "type": "int", "review": {"status": "draft"}, "origin": {"kind": "llm"}}
+        ]
+    }
+    new = deepcopy(old)
+    new["variables"][0]["origin"] = {"kind": "manual"}
+    new["variables"][0]["review"]["status"] = "approved"
+    assert baseline_diff(old, new) == {
+        "added": [],
+        "removed": [],
+        "modified": [],
+        "review_changed": ["var.x"],
+    }
+    new["variables"][0]["type"] = "decimal"
+    assert baseline_diff(old, new)["modified"] == ["var.x"]
+    assert baseline_diff(old, new)["review_changed"] == []

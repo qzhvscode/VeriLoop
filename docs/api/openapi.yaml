@@ -157,6 +157,7 @@ paths:
     - $ref: '#/components/parameters/ModelId'
     post:
       summary: 验证并创建不可变基线
+      description: 同一模型的非首个基线须提供同一模型的父基线和非空变更请求编号。
       requestBody:
         required: true
         content:
@@ -187,7 +188,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/BaselineResponse'
         '409':
-          description: 校验或评审未通过
+          description: 校验或评审未通过，基线关联不符合要求或编号已存在
+        '404':
+          description: 父基线不存在
   /api/baselines/{id}:
     parameters:
     - name: id
@@ -240,7 +243,7 @@ paths:
       schema:
         type: string
     get:
-      summary: 比较两个基线的新增、删除与修改条目
+      summary: 比较两个基线的内容差异和单独的评审变化
       responses:
         '200':
           description: 条目差异
@@ -403,6 +406,12 @@ components:
         on_invalid:
           title: On Invalid
           type: string
+        on_valid:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: On Valid
       required:
       - id
       - refines
@@ -671,6 +680,11 @@ components:
         illegal_event_outcome:
           title: Illegal Event Outcome
           type: string
+        illegal_events:
+          items:
+            $ref: '#/components/schemas/IllegalEvent'
+          title: Illegal Events
+          type: array
       required:
       - id
       - refines
@@ -819,6 +833,11 @@ components:
             $ref: '#/components/schemas/Outcome'
           title: Outcomes
           type: array
+        observations:
+          items:
+            $ref: '#/components/schemas/Observation'
+          title: Observations
+          type: array
       required:
       - requirements
       - variables
@@ -826,6 +845,7 @@ components:
       - decision_tables
       - state_machines
       - outcomes
+      - observations
       title: ConstraintModel
       type: object
     ModelResponse:
@@ -898,6 +918,7 @@ components:
       - added
       - removed
       - modified
+      - review_changed
       properties:
         added:
           type: array
@@ -911,3 +932,57 @@ components:
           type: array
           items:
             type: string
+        review_changed:
+          type: array
+          items:
+            type: string
+    IllegalEvent:
+      additionalProperties: false
+      properties:
+        state:
+          title: State
+          type: string
+        event:
+          title: Event
+          type: string
+        outcome:
+          title: Outcome
+          type: string
+        refines:
+          items:
+            type: string
+          title: Refines
+          type: array
+      required:
+      - state
+      - event
+      - outcome
+      - refines
+      title: IllegalEvent
+      type: object
+    Observation:
+      additionalProperties: false
+      properties:
+        id:
+          title: Id
+          type: string
+        type:
+          enum:
+          - int
+          - decimal
+          - date
+          - duration
+          - enum
+          - string
+          - bool
+          title: Type
+          type: string
+        definition:
+          title: Definition
+          type: string
+      required:
+      - id
+      - type
+      - definition
+      title: Observation
+      type: object

@@ -65,11 +65,23 @@ def baseline_diff(a: dict, b: dict) -> dict[str, list[str]]:
         "decision_tables",
         "state_machines",
         "outcomes",
+        "observations",
     )
     left = {item["id"]: item for group in groups for item in a.get(group, [])}
     right = {item["id"]: item for group in groups for item in b.get(group, [])}
+
+    def content(item):
+        return {key: value for key, value in item.items() if key not in ("origin", "review")}
+
+    common = left.keys() & right.keys()
     return {
         "added": sorted(right.keys() - left.keys()),
         "removed": sorted(left.keys() - right.keys()),
-        "modified": sorted(k for k in left.keys() & right.keys() if left[k] != right[k]),
+        "modified": sorted(k for k in common if content(left[k]) != content(right[k])),
+        "review_changed": sorted(
+            k
+            for k in common
+            if content(left[k]) == content(right[k])
+            and left[k].get("review") != right[k].get("review")
+        ),
     }
