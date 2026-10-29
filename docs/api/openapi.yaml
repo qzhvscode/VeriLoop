@@ -1,0 +1,19 @@
+openapi: 3.1.0
+info:
+  title: VeriLoop API
+  version: 0.1.0
+  description: 接口契约。变更先改本文件并通过审查，再实现（AGENTS.md 第 1 节）。
+paths:
+  /health:
+    get:
+      summary: 存活检查
+      responses:
+        "200":
+          description: 服务正常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  version: { type: string, example: 0.1.0 }

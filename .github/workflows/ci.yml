@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: python（core / api / trainlab）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: 安装依赖
+        run: uv sync --all-packages --locked
+
+      - name: 代码风格（ruff）
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: 分层依赖检查（import-linter，见 ADR-003）
+        run: uv run lint-imports
+
+      - name: 测试与覆盖率
+        run: uv run pytest --cov=veriloop --cov=veriloop_api --cov=trainlab --cov-report=term-missing
+
+  web:
+    name: web（前端，存在 package.json 时运行）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      # hashFiles 只能在步骤级 if 中使用；前端尚未创建时以下步骤全部跳过
+      - id: detect
+        working-directory: .
+        run: echo "exists=${{ hashFiles('web/package.json') != '' }}" >> "$GITHUB_OUTPUT"
+      - if: steps.detect.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - if: steps.detect.outputs.exists == 'true'
+        run: npm ci
+      - if: steps.detect.outputs.exists == 'true'
+        run: npm run lint --if-present
+      - if: steps.detect.outputs.exists == 'true'
+        run: npm run typecheck --if-present
+      - if: steps.detect.outputs.exists == 'true'
+        run: npm test --if-present
+      - if: steps.detect.outputs.exists == 'true'
+        run: npm run build
