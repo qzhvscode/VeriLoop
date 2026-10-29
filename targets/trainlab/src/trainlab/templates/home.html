@@ -1,0 +1,7 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>TrainLab 余票查询</title><script src="/static/htmx.min.js"></script></head><body>
+<h1>TrainLab 余票查询</h1><form hx-post="/pages/search" hx-target="#results" hx-swap="innerHTML">
+<label for="origin">出发站</label><input id="origin" name="origin" value="南京南" required>
+<label for="destination">到达站</label><input id="destination" name="destination" value="上海虹桥" required>
+<label for="day">乘车日期</label><input id="day" name="day" type="date" value="{{ today }}" required>
+<button type="submit">查询余票</button></form><div id="results" aria-live="polite"></div>
+<script>document.body.addEventListener('htmx:beforeSwap', function(e){if(e.detail.xhr.status===422){e.detail.shouldSwap=true;e.detail.isError=false}})</script></body></html>
