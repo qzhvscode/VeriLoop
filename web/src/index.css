@@ -1,0 +1,74 @@
+@import "@fontsource/noto-serif-sc/chinese-simplified-600.css";
+@import "@fontsource-variable/inter";
+@import "@fontsource/jetbrains-mono";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* web/DESIGN.md 浅色主题暖色令牌（奶油底、陶土色、衬线标题） */
+    --canvas: #faf9f5;
+    --surface: #f5f0e8;
+    --surface-card: #efe9de;
+    --surface-strong: #e8e0d2;
+    --hairline: #e6dfd8;
+    --ink: #141413;
+    --body: #3d3d3a;
+    --muted: #6c6a64;
+    --muted-foreground: #6c6a64;
+    --primary: #ad5a3c;
+    --primary-hover: #93492f;
+    --primary-foreground: #ffffff;
+    --accent: #cc785c;
+    --focus-ring: #cc785c;
+    --code-surface: #181715;
+    --on-code: #faf9f5;
+    --destructive: #a1202d;
+    --destructive-foreground: #ffffff;
+  }
+
+  .dark {
+    /* web/DESIGN.md 深色主题暖黑令牌 */
+    --canvas: #1a1917;
+    --surface: #1f1e1b;
+    --surface-card: #252320;
+    --surface-strong: #2f2c28;
+    --hairline: #3a3733;
+    --ink: #faf9f5;
+    --body: #d9d5cc;
+    --muted: #a09d96;
+    --muted-foreground: #a09d96;
+    --primary: #e08a6c;
+    --primary-hover: #ea9d82;
+    --primary-foreground: #1a1917;
+    --accent: #e08a6c;
+    --focus-ring: #e08a6c;
+    --code-surface: #121110;
+    --on-code: #faf9f5;
+    --destructive: #ff9b9b;
+    --destructive-foreground: #1a1917;
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--hairline);
+  }
+  body {
+    background-color: var(--canvas);
+    color: var(--body);
+    font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+  h1, h2, h3 {
+    color: var(--ink);
+  }
+  /* 统一数字与金额等宽对齐 */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
