@@ -1,6 +1,6 @@
 # SPEC-001｜约束模型与测试用例数据契约
 
-> 版本：v0.1（2026-10-29）｜状态：**待负责人批准**｜起草：主控 AI
+> 版本：v0.2（2026-10-29）｜状态：**待负责人批准**｜起草：主控 AI｜v0.2 修订内容见第 11 节
 > 适用范围：`core/src/veriloop/model/`（领域模型）、M1 测试设计引擎的输入与输出、需求评审与需求基线的数据结构。
 > 上位文档：RFC-001 第 3、5 节；ADR-003（分层）、ADR-005（Oracle 契约）、ADR-006（大模型适配层）。若与本文冲突，以 ADR 为准，并提 Issue。
 
@@ -25,7 +25,8 @@ ConstraintModel（一个被测系统的一份模型，带版本）
 ├── domains           字段域：变量的取值范围与等价划分     → 等价类、边界值
 ├── decision_tables   判定表：条件组合 → 动作              → 判定表
 ├── state_machines    状态机：状态、事件、守卫、迁移       → 状态转换
-└── outcomes          预期结果：接受（带断言）或拒绝（带错误码）
+├── outcomes          预期结果：接受（带断言）或拒绝（带错误码）
+└── observations      观察量：断言所检查的、可从被测系统观察到的量（v0.2）
 ```
 
 所有约束条目（变量、字段域、判定表、状态机）都有三项公共信息：
@@ -70,6 +71,15 @@ ID 一经进入基线不得改名；需要改名时按变更处理（旧 ID 废�
 | `definition` | str | 自然语言定义，如"乘车日期 − 今天，按日历日" |
 | `control` | `input` / `clock` / `fixture` / `observed` | 测试时如何控制该量：请求字段、拨动可控时钟、选用预置数据、只观察不控制。具体绑定到哪个接口字段，由第 13 周的执行适配层定义，本规格只记录类别 |
 
+**建模约定：比较关系用差值变量表示（v0.2）**。需求比较两个量时（如"余票数 ≥ 乘车人数""回执金额 = 订单金额"），不要写成"符合 / 违反"的二值枚举，而要定义一个数值变量表示二者之差，再给出它的有效区间：
+
+| 需求 | 变量 | 类型与步长 | 有效区间 |
+|---|---|---|---|
+| REQ-ORD-10 余票数 ≥ 乘车人数 | `var.seat_margin` = 余票数 − 乘车人数 | int，1 | [0, +∞) |
+| REQ-PAY-01 回执金额 = 订单金额 | `var.payment_amount_diff` = 回执金额 − 订单金额 | decimal，0.01 | [0, 0] |
+
+二值枚举只能推导出"满足 / 不满足"两条用例；差值变量能让边界值分析推导出"恰好相等""差一个步长"这类最容易出错的边界。只有需求本身就是是非判断时（如"出发站与到达站不同""乘车人是否已实名核验"），才使用二值枚举。
+
 ### 4.2 区间 `Interval`
 
 | 字段 | 类型 | 说明 |
@@ -86,6 +96,7 @@ ID 一经进入基线不得改名；需要改名时按变更处理（旧 ID 废�
 | `variable` | str | 变量 ID |
 | `partitions` | list[Partition] | 等价划分，见下表 |
 | `on_invalid` | str | 取值落在任何有效划分之外时的预期结果（`out.*`） |
+| `on_valid` | str \| null | 取值落在有效划分、且该划分没有自己的 `outcome` 时的预期结果（v0.2）。例如订票请求中各字段的有效类，预期都是"下单成功"（REQ-ORD-11） |
 
 `Partition`：
 
@@ -102,6 +113,7 @@ ID 一经进入基线不得改名；需要改名时按变更处理（旧 ID 废�
 - 数值类字段域只需列出**有效划分**和需要特别说明的无效划分；其余无效区间是有效区间在 `bounds` 内的补集，由 M1 计算。
 - 字符串类（如证件号）无法计算补集，**无效划分必须逐个列出**。
 - 同一字段域内的有效划分**不得重叠**（检查项 V4）；允许有空隙，空隙即无效类。
+- **每个有效划分都必须有预期结果**：自己的 `outcome`，或字段域的 `on_valid`（检查项 V8，v0.2）。有效类没有预期，推导出的用例就没有 Oracle。有效类的预期由判定表给出时（如四档退票费率由 `dt.refund_fee` 决定），划分的 `outcome` 直接引用判定表中对应动作的预期结果。
 
 ### 4.4 判定表 `DecisionTable`
 
@@ -122,7 +134,18 @@ ID 一经进入基线不得改名；需要改名时按变更处理（旧 ID 废�
 | `states` | list[State] | `name`、`initial`、`final`、`observable`（能否从外部观察到该状态，见下） |
 | `events` | list[str] | 事件名 |
 | `transitions` | list[Transition] | `id`、`source`、`event`、`guard`（文字 + 需求编号）、`target`、`outcome` |
-| `illegal_event_outcome` | str | 对某状态施加未定义的事件时的预期结果（如 `out.invalid_transition`）；按基线"非法事件不得改变状态" |
+| `illegal_event_outcome` | str | 默认的非法事件结果：对某状态施加未定义迁移的事件时的预期（如 `out.invalid_transition`）；按基线"非法事件不得改变状态" |
+| `illegal_events` | list[IllegalEvent] | 按"状态 + 事件"覆盖默认结果（v0.2）：`state`、`event`、`outcome`、`refines`（规定该结果的需求编号） |
+
+**需求对非法事件规定了专门结果时，必须用 `illegal_events` 写明，不能落到默认结果上**。以 TrainLab 为例：
+
+| 状态机 | 状态 | 事件 | 预期 | 依据 |
+|---|---|---|---|---|
+| `sm.order` | 已支付、已取消 | 用户取消 | `ORDER_NOT_CANCELLABLE`（409） | REQ-PAY-06 |
+| `sm.ticket` | 已退票 | 退票受理 | `REFUND_NOT_ALLOWED`（422） | REQ-RFD-01 |
+| `sm.refund_request` | 退款成功 | 重试 | `INVALID_TRANSITION`（409，即默认结果） | 基线第 0 节 |
+
+有些事件在外部无法直接施加（如席位的"支付成功"由订单支付间接引起）。这类组合 M1 仍可推导，执行时无法建立前置条件的判为 `BLOCKED`，不需要从模型中删除。
 
 `observable: false` 用于记录**可测试性限制**。例如基线 v1.3 规定退款结果立即返回（REQ-RFD-05），"退款处理中"在外部永远观察不到。M1 可以经过这类状态，但不能把它作为断言目标。这条信息本身就是需求评审的产出，应在评审意见中说明。
 
@@ -136,6 +159,32 @@ ID 一经进入基线不得改名；需要改名时按变更处理（旧 ID 废�
 | `assertions` | list[Assertion] | `accept` 时对结果的断言：`target`（被观察的量，如 `refund.fee`）、`op`（`eq` / `ne` / `in`）、`expr`（表达式，见第 4.7 节） |
 
 **预期只能写在这里。** M1、M2 都不得在别处构造预期值（红线 1）。约束缺失或有歧义导致写不出 `Outcome` 时，相关用例的判定结论是 `INCONCLUSIVE`（ADR-005）。
+
+**断言要覆盖需求的全部可观察后果**（v0.2）。例如受理退票（REQ-RFD-04）的后果有手续费、退款金额、客票状态、席位状态四项；只断言手续费，其余三项出错也发现不了。
+
+### 4.6.1 观察量 `Observation`（v0.2）
+
+断言的 `target` 必须是模型顶层 `observations` 中声明过的观察量。观察量是执行时能从被测系统读到的值，具体从哪个接口字段或页面元素读取，由第 13 周的执行适配层实现。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | str | `<对象>.<属性>`，如 `order.amount`、`refund.fee` |
+| `type` | 同变量类型 | 值的类型，决定比较方式（金额按 Decimal 比较） |
+| `definition` | str | 含义；派生量写明计算方法 |
+
+表达式只支持数值运算，不支持日期时间运算。需要断言时间关系时，声明一个**派生观察量**，由适配层计算后再断言。例如 REQ-ORD-11"支付截止时间 = 下单时间 + 15 分钟"：
+
+```yaml
+observations:
+  - {id: order.payment_window_minutes, type: duration, definition: 支付截止时间 − 下单时间，单位分钟}
+outcomes:
+  - id: out.order_created
+    kind: accept
+    assertions:
+      - {target: order.status, op: eq, expr: "'待支付'"}
+      - {target: order.amount, op: eq, expr: "var.fare * var.passenger_count"}
+      - {target: order.payment_window_minutes, op: eq, expr: "15"}
+```
 
 ### 4.7 断言表达式
 
@@ -156,13 +205,13 @@ ID 一经进入基线不得改名；需要改名时按变更处理（旧 ID 废�
 |---|---|
 | V1 | 所有 ID 唯一，格式符合第 3 节 |
 | V2 | 每个约束条目的 `refines` 非空，且引用的需求编号存在 |
-| V3 | 区间合法：`lower ≤ upper`；开闭标记已填写；区间在变量 `bounds` 之内 |
+| V3 | 区间合法：`lower ≤ upper`；开闭标记已填写；区间在变量 `bounds` 之内；有效划分按 `step` 离散化后至少含一个取值 |
 | V4 | 同一字段域的有效划分互不重叠（按 `step` 离散化后判断） |
 | V5 | `decimal`、`duration`、`date`、`int` 变量填写了 `step`；`enum` 变量填写了 `values` |
 | V6 | 判定表中规则引用的条件、取值、动作都已声明；`infeasible` 引用的条件与取值都已声明 |
-| V7 | 状态机恰有一个初始状态；迁移引用的状态与事件都已声明 |
-| V8 | 所有 `outcome` 引用存在；`reject` 带 `error_code` 与 `http_status` |
-| V9 | 表达式只使用白名单语法，引用的变量都已声明 |
+| V7 | 状态机恰有一个初始状态；迁移引用的状态与事件都已声明；`illegal_events` 引用的状态与事件都已声明，且该"状态 + 事件"不是已定义的迁移 |
+| V8 | 所有 `outcome` 引用存在；`reject` 带 `error_code` 与 `http_status`；每个有效划分都能得到预期结果（自己的 `outcome` 或字段域的 `on_valid`） |
+| V9 | 表达式只使用白名单语法，引用的变量都已声明；断言的 `target` 都在 `observations` 中声明 |
 | V10 | **建立基线时**：所有条目的评审状态为 `approved`；`origin.kind = llm` 的条目若未经评审，拒绝建立基线（红线 4） |
 
 不属于模型校验、而属于 M1 分析的检查：判定表的完整性与冲突、状态可达性、无效类补集。这些由负责人在 M1 中实现，结果作为"评审发现"反馈给需求评审。
@@ -175,7 +224,19 @@ ID 一经进入基线不得改名；需要改名时按变更处理（旧 ID 废�
 | `ChangeRequest` | `id`（`CR-<序号>`）、`problem`、`change`、`affected`（需求编号）、`from_baseline`、`to_baseline` | 格式沿用 `docs/trainlab/业务规则基线.md` 第 10 节的变更说明 |
 | `ReviewRecord` | `item_id`、`decision`、`reviewer`、`at`、`comment` | 每次评审动作一条，只追加不修改 |
 
-两个基线之间的差异（新增、删除、修改的条目 ID）是 M3 变更影响分析的输入。
+**建立基线的规则（v0.2）**：
+
+- 同一模型的第一个基线可以不填 `parent` 和 `change_request`；此后建立的基线**必须**填写二者，且 `parent` 必须是同一模型已有的基线（需求获取报告 UC05）。
+- 内容未变、只追加了评审记录时，也可以建立新基线（例如换人复核），但差异中不计为内容修改，见下。
+
+**基线差异（v0.2）**：两个基线之间的差异是 M3 变更影响分析的输入，分两类报告：
+
+| 类别 | 含义 | 比较方式 |
+|---|---|---|
+| `added`、`removed`、`modified` | 内容变化 | 比较条目时**忽略** `review` 与 `origin`；只有内容变化才计入 `modified` |
+| `review_changed` | 只有评审信息变化 | 内容相同、`review` 不同的条目 |
+
+M3 只把内容变化作为影响分析的起点，评审信息变化只用于展示。否则一次复核就会让下游所有用例被误判为"受影响"。
 
 ## 7. M1 输出：测试用例契约
 
@@ -241,6 +302,7 @@ domains:
       - name: valid
         valid: true
         interval: {lower: 1, lower_closed: true, upper: 5, upper_closed: true}
+    on_valid: out.order_created          # v0.2：有效类的预期（REQ-ORD-11），定义见第 4.6.1 节
     on_invalid: out.reject_passenger_count
   - id: dom.refund_lead
     variable: var.refund_lead
@@ -261,10 +323,12 @@ outcomes:
     kind: accept
     assertions:
       - {target: refund.fee, op: eq, expr: "min(var.fare, max(2, round_to(var.fare * 0.05, 0.5, half_up)))"}
+      - {target: refund.amount, op: eq, expr: "var.fare - min(var.fare, max(2, round_to(var.fare * 0.05, 0.5, half_up)))"}
       - {target: ticket.status, op: eq, expr: "'已退票'"}
+      - {target: seat.status, op: eq, expr: "'可售'"}
 ```
 
-（片段省略了 `origin`、`review` 两项公共字段。）`out.refund_rate_5pct` 的一条表达式同时体现了 REQ-RFD-03 的舍入、最低 2 元和不高于票价三条规定；判定表中的条件 C4、C5 决定用例要走到其中哪一个分支，预期值仍由同一表达式给出。
+（片段省略了 `origin`、`review` 两项公共字段，以及 `observations` 中对 `refund.fee` 等观察量的声明。）`out.refund_rate_5pct` 的一条表达式同时体现了 REQ-RFD-03 的舍入、最低 2 元和不高于票价三条规定；判定表中的条件 C4、C5 决定用例要走到其中哪一个分支，预期值仍由同一表达式给出。
 
 ## 10. 编写本规格时发现的需求问题
 
@@ -277,4 +341,5 @@ outcomes:
 
 | 版本 | 日期 | 变更 | 批准 |
 |---|---|---|---|
-| v0.1 | 2026-10-29 | 初稿 | 待负责人批准 |
+| v0.1 | 2026-10-29 | 初稿 | 负责人（2026-10-29，PR #19） |
+| v0.2 | 2026-10-29 | 审查 PR #22（T11.1）时发现规格表达力不足，导致 TrainLab 模型部分预期错误或缺失。修订：状态机增加 `illegal_events`；字段域增加 `on_valid`，有效划分必须有预期；新增观察量 `observations`；比较关系用差值变量表示；断言须覆盖全部可观察后果；V3、V7、V8、V9 相应扩充；非首个基线须关联父基线与变更请求；基线差异忽略评审信息 | 待负责人批准 |
