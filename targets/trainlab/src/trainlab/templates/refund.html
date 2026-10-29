@@ -1,0 +1,1 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>申请退票</title></head><body><h1>申请退票</h1><p>客票 {{ ticket.id }}，票价 {{ ticket.price }} 元，状态 {{ ticket.status }}</p><form method="post" action="/pages/tickets/{{ ticket.id }}/refund"><button type="submit">确认申请退票</button></form></body></html>
