@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from html import escape
 from pathlib import Path
 from typing import Annotated
@@ -17,7 +18,8 @@ from sqlalchemy.orm import Session
 
 from trainlab.database import database, ensure_seeded, seed
 from trainlab.domain import SHANGHAI, ControlledClock, SystemClock
-from trainlab.models import Passenger, TrainRun
+from trainlab.lifecycle import expire, payment_callback, refund_result, request_refund, retry_refund
+from trainlab.models import Order, Passenger, RefundRequest, Ticket, TrainRun
 from trainlab.rules import RuleError
 from trainlab.services import ResourceError, book, cancel, detail, search
 
@@ -47,9 +49,26 @@ class ClockChange(BaseModel):
         return self
 
 
+class Callback(BaseModel):
+    serial: str
+    order_id: int
+    amount: Decimal
+
+
+class FaultChange(BaseModel):
+    faults: dict[str, bool]
+
+
+class RefundResult(BaseModel):
+    success: bool
+    refund_id: int | None = None
+
+
 def create_app(db_path: str | None = None, test_mode: bool | None = None) -> FastAPI:
     engine = database(db_path or os.environ.get("TRAINLAB_DB_PATH", "trainlab.sqlite3"))
     clock = ControlledClock(SystemClock())
+    faults: set[str] = set()
+    next_refund_result: list[bool] = []
     enabled = (os.environ.get("TRAINLAB_TEST_MODE") == "1") if test_mode is None else test_mode
 
     @asynccontextmanager
@@ -67,6 +86,7 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
     async def hide_test_routes(request: Request, call_next):
         if not enabled and request.url.path.startswith("/__test__/"):
             return JSONResponse(status_code=404, content={"detail": "Not Found"})
+        expire(engine, clock)
         return await call_next(request)
 
     @app.exception_handler(RuleError)
@@ -97,6 +117,7 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
                 data.destination,
                 data.seat_class,
                 data.passenger_ids,
+                faults,
             )
             return detail(session, order_id)
 
@@ -116,6 +137,8 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
         if not enabled:
             raise HTTPException(status_code=404)
         seed(engine, clock.now())
+        faults.clear()
+        next_refund_result.clear()
         return {"status": "ok"}
 
     @app.post("/__test__/clock")
@@ -131,7 +154,165 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
             ).replace(second=0, microsecond=0)
         else:
             clock.value = clock.now() + timedelta(minutes=change.advance_minutes)
+        expire(engine, clock)
         return {"now": clock.now().isoformat()}
+
+    @app.post("/__test__/faults")
+    def set_faults(change: FaultChange):
+        if not enabled:
+            raise HTTPException(status_code=404)
+        if any(key not in {f"F-0{i}" for i in range(1, 7)} for key in change.faults):
+            raise HTTPException(status_code=422, detail="未知故障开关")
+        for key, value in change.faults.items():
+            if value:
+                faults.add(key)
+            else:
+                faults.discard(key)
+        return {"enabled": sorted(faults)}
+
+    @app.post("/__test__/payment-callback")
+    def callback(data: Callback):
+        if not enabled:
+            raise HTTPException(status_code=404)
+        with Session(engine) as session:
+            return payment_callback(session, clock, data.serial, data.order_id, data.amount, faults)
+
+    @app.post("/__test__/refund-result")
+    def set_refund_result(data: RefundResult):
+        if not enabled:
+            raise HTTPException(status_code=404)
+        if data.refund_id is None:
+            next_refund_result[:] = [data.success]
+            return {"next_success": data.success}
+        with Session(engine) as session:
+            return refund_result(session, data.refund_id, data.success, faults)
+
+    @app.post("/api/orders/{order_id}/pay")
+    def pay(order_id: int):
+        with Session(engine) as session:
+            order = session.get(Order, order_id)
+            if order is None:
+                raise ResourceError("ORDER_NOT_FOUND", "订单不存在")
+            amount = order.amount
+        with Session(engine) as session:
+            return payment_callback(session, clock, f"ui-{order_id}", order_id, amount, faults)
+
+    @app.get("/api/tickets")
+    def tickets(account_id: int = 1):
+        with Session(engine) as session:
+            items = session.scalars(
+                select(Ticket).join(Order).where(Order.account_id == account_id)
+            ).all()
+            return [
+                {
+                    "id": x.id,
+                    "order_id": x.order_id,
+                    "passenger_id": x.passenger_id,
+                    "status": x.status,
+                    "price": str(x.price),
+                }
+                for x in items
+            ]
+
+    @app.post("/api/tickets/{ticket_id}/refund")
+    def refund(ticket_id: int):
+        with Session(engine) as session:
+            result = request_refund(session, clock, ticket_id, faults)
+        if next_refund_result:
+            success = next_refund_result.pop(0)
+            with Session(engine) as session:
+                result.update(refund_result(session, result["id"], success, faults))
+        return result
+
+    @app.get("/api/refunds/{refund_id}")
+    def get_refund(refund_id: int):
+        with Session(engine) as session:
+            item = session.get(RefundRequest, refund_id)
+            if item is None:
+                raise ResourceError("REFUND_NOT_FOUND", "退票申请不存在")
+            return {
+                "id": item.id,
+                "ticket_id": item.ticket_id,
+                "status": item.status,
+                "fee": str(item.fee),
+                "amount": str(item.amount),
+            }
+
+    @app.post("/api/refunds/{refund_id}/retry")
+    def retry(refund_id: int):
+        with Session(engine) as session:
+            result = retry_refund(session, refund_id)
+        if next_refund_result:
+            success = next_refund_result.pop(0)
+            with Session(engine) as session:
+                result.update(refund_result(session, refund_id, success, faults))
+        return result
+
+    @app.get("/pay/{order_id}", response_class=HTMLResponse)
+    def payment_page(request: Request, order_id: int):
+        with Session(engine) as session:
+            order = detail(session, order_id)
+        return auto.TemplateResponse(request=request, name="pay.html", context={"order": order})
+
+    @app.post("/pages/pay/{order_id}", response_class=HTMLResponse)
+    def page_pay(order_id: int):
+        try:
+            result = pay(order_id)
+            return HTMLResponse(
+                f"支付结果：{escape(result['result'])} <a href='/tickets'>查看我的客票</a>"
+            )
+        except (RuleError, ResourceError) as exc:
+            return HTMLResponse(
+                f"{escape(exc.message)}（{escape(exc.code)}）",
+                status_code=getattr(exc, "status_code", 422),
+            )
+
+    @app.get("/tickets", response_class=HTMLResponse)
+    def ticket_page(request: Request):
+        return auto.TemplateResponse(
+            request=request, name="tickets.html", context={"tickets": tickets()}
+        )
+
+    @app.get("/tickets/{ticket_id}/refund", response_class=HTMLResponse)
+    def refund_page(request: Request, ticket_id: int):
+        with Session(engine) as session:
+            ticket = session.get(Ticket, ticket_id)
+            if ticket is None:
+                raise ResourceError("TICKET_NOT_FOUND", "客票不存在")
+            return auto.TemplateResponse(
+                request=request, name="refund.html", context={"ticket": ticket}
+            )
+
+    @app.post("/pages/tickets/{ticket_id}/refund", response_class=HTMLResponse)
+    def page_refund(ticket_id: int):
+        try:
+            result = refund(ticket_id)
+            return HTMLResponse(
+                f"退票申请 {result['id']}：{escape(str(result['status']))}，"
+                f"手续费 {escape(result['fee'])} 元。 "
+                f"<a href='/refunds/{result['id']}'>查看退票状态</a>"
+            )
+        except (RuleError, ResourceError) as exc:
+            return HTMLResponse(
+                f"{escape(exc.message)}（{escape(exc.code)}）",
+                status_code=getattr(exc, "status_code", 422),
+            )
+
+    @app.get("/refunds/{refund_id}", response_class=HTMLResponse)
+    def refund_status_page(request: Request, refund_id: int):
+        return auto.TemplateResponse(
+            request=request, name="refund_status.html", context={"refund": get_refund(refund_id)}
+        )
+
+    @app.post("/pages/refunds/{refund_id}/retry", response_class=HTMLResponse)
+    def page_retry(refund_id: int):
+        try:
+            result = retry(refund_id)
+            return HTMLResponse(f"申请状态：{escape(str(result['status']))}")
+        except ResourceError as exc:
+            return HTMLResponse(
+                f"{escape(exc.message)}（{escape(exc.code)}）", status_code=exc.status_code
+            )
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request):
@@ -193,6 +374,7 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
                     destination,
                     seat_class,
                     passenger_ids or [],
+                    faults,
                 )
                 order = detail(session, order_id)
             return auto.TemplateResponse(

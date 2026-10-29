@@ -80,10 +80,18 @@ class Ticket(Base):
 class Payment(Base):
     __tablename__ = "payments"
     id: Mapped[int] = mapped_column(primary_key=True)
+    serial: Mapped[str] = mapped_column(String, unique=True)
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"))
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     arrived_at: Mapped[datetime] = mapped_column(DateTime)
     result: Mapped[str] = mapped_column(String)
+
+
+class LateRefund(Base):
+    __tablename__ = "late_refunds"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    payment_id: Mapped[int] = mapped_column(ForeignKey("payments.id"), unique=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
 
 
 class RefundRequest(Base):

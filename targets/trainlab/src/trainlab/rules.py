@@ -39,14 +39,20 @@ def query_rules(origin: str, destination: str, day: date, now: datetime) -> None
 
 
 def booking_request_rules(
-    ids: list[int], day: date, origin: str, destination: str, now: datetime
+    ids: list[int],
+    day: date,
+    origin: str,
+    destination: str,
+    now: datetime,
+    faults: set[str] | None = None,
 ) -> None:
     """REQ-ORD-01、02、03: 在资源查询之前按请求字段检查。"""
-    if not 1 <= len(ids) <= 5:
+    faults = faults or set()
+    if not 1 <= len(ids) <= (6 if "F-01" in faults else 5):
         raise RuleError("PASSENGER_COUNT_INVALID", "乘车人数必须为 1 至 5 人")
-    if not 0 <= (day - now.date()).days <= 14:
+    if not 0 <= (day - now.date()).days <= (13 if "F-02" in faults else 14):
         raise RuleError("DATE_OUT_OF_PRESALE", "乘车日期不在预售期内")
-    if origin == destination:
+    if origin == destination and "F-03" not in faults:
         raise RuleError("SAME_STATION", "出发站与到达站不能相同")
 
 
