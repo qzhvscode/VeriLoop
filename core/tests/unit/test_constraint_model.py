@@ -51,6 +51,53 @@ def test_trainlab_model_is_draft_and_covers_numbered_rules(model):
     assert next(x for x in sm["states"] if x["name"] == "退款处理中")["observable"] is False
 
 
+def test_trainlab_comparison_domains_preserve_numeric_boundaries(model):
+    variables = {item["id"]: item for item in model["variables"]}
+    domains = {item["id"]: item for item in model["domains"]}
+    seat = variables["var.seat_margin"]
+    payment = variables["var.payment_amount_diff"]
+    assert seat["type"] == "int" and Decimal(str(seat["step"])) == Decimal("1")
+    assert payment["type"] == "decimal" and Decimal(str(payment["step"])) == Decimal("0.01")
+    seat_range = domains["dom.seat_margin"]["partitions"][0]["interval"]
+    pay_range = domains["dom.payment_amount_diff"]["partitions"][0]["interval"]
+    assert seat_range == {"lower": 0, "lower_closed": True, "upper": None, "upper_closed": False}
+    assert pay_range == {"lower": 0, "lower_closed": True, "upper": 0, "upper_closed": True}
+
+
+@pytest.mark.parametrize(
+    ("outcome_id", "fare", "fee"),
+    [
+        ("out.refund_free", "124.80", "0"),
+        ("out.refund_rate5", "124.80", "6"),
+        ("out.refund_rate10", "124.80", "12.5"),
+        ("out.refund_rate20", "124.80", "25"),
+        ("out.refund_minimum", "30", "2"),
+        ("out.refund_fare", "1.50", "1.50"),
+    ],
+)
+def test_refund_outcomes_cover_amount_and_observable_effects(model, outcome_id, fare, fee):
+    outcome = next(item for item in model["outcomes"] if item["id"] == outcome_id)
+    assertions = {item["target"]: item["expr"] for item in outcome["assertions"]}
+    assert set(assertions) == {"refund.fee", "refund.amount", "ticket.status", "seat.status"}
+    variables = {"var.fare": Decimal(fare)}
+    assert evaluate_expression(assertions["refund.fee"], variables) == Decimal(fee)
+    assert evaluate_expression(assertions["refund.amount"], variables) == Decimal(fare) - Decimal(
+        fee
+    )
+    assert evaluate_expression(assertions["ticket.status"], variables) == "已退票"
+    assert evaluate_expression(assertions["seat.status"], variables) == "可售"
+
+
+def test_payment_transition_outcomes_cover_refund_and_duplicate_tickets(model):
+    outcomes = {item["id"]: item for item in model["outcomes"]}
+    late = {item["target"]: item["expr"] for item in outcomes["out.sm_order_t4"]["assertions"]}
+    duplicate = {item["target"]: item["expr"] for item in outcomes["out.sm_order_t5"]["assertions"]}
+    assert late["payment.new_full_refund_count"] == "1"
+    assert late["payment.full_refund_amount_diff"] == "0"
+    assert late["ticket.new_issued_count"] == "0"
+    assert duplicate["ticket.new_issued_count"] == "0"
+
+
 @pytest.mark.parametrize(
     ("change", "rule", "path"),
     [
@@ -172,6 +219,18 @@ def test_v3_v4_discrete_open_boundary(model):
     assert not [x for x in validate_model(model) if x["rule"] == "V4"]
     domain["partitions"][1]["interval"]["upper_closed"] = True
     assert any(x["rule"] == "V4" for x in validate_model(model))
+
+
+def test_v3_rejects_valid_interval_without_a_grid_point(model):
+    domain = next(x for x in model["domains"] if x["id"] == "dom.passenger_count")
+    domain["partitions"][0]["interval"] = {
+        "lower": 1,
+        "lower_closed": False,
+        "upper": 2,
+        "upper_closed": False,
+    }
+    errors = validate_model(model)
+    assert any(error["rule"] == "V3" and "dom.passenger_count" in error["path"] for error in errors)
 
 
 def test_yaml_rejects_duplicate_keys_and_unsafe_tags():

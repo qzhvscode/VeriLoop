@@ -156,7 +156,7 @@ variables:
   - 违反
   definition: 乘车人是否无该车次有效票或待支付订单
   control: fixture
-- id: var.seats_sufficient
+- id: var.seat_margin
   refines:
   - REQ-ORD-10
   origin:
@@ -164,14 +164,13 @@ variables:
   review:
     status: draft
   excerpt: 所选席别的余票数必须 ≥ 乘车人数；不足时拒绝，且不锁定任何席位
-  type: enum
-  unit: ''
-  values:
-  - 符合
-  - 违反
-  definition: 所选席别可售席位是否不少于乘车人数
+  type: int
+  unit: 席
+  step: 1
+  bounds: null
+  definition: 所选席别余票数减乘车人数
   control: fixture
-- id: var.payment_amount_matches
+- id: var.payment_amount_diff
   refines:
   - REQ-PAY-01
   origin:
@@ -179,12 +178,11 @@ variables:
   review:
     status: draft
   excerpt: 回执金额必须等于订单金额；不等时拒绝该回执，订单保持"待支付"
-  type: enum
-  unit: ''
-  values:
-  - 符合
-  - 违反
-  definition: 支付回执金额是否等于订单金额
+  type: decimal
+  unit: 元
+  step: '0.01'
+  bounds: null
+  definition: 支付回执金额减订单金额
   control: input
 - id: var.refund_eligible
   refines:
@@ -441,7 +439,7 @@ domains:
     members:
     - 违反
   on_invalid: out.reject_req_ord_09
-- id: dom.seats_sufficient
+- id: dom.seat_margin
   refines:
   - REQ-ORD-10
   origin:
@@ -449,18 +447,13 @@ domains:
   review:
     status: draft
   excerpt: 所选席别的余票数必须 ≥ 乘车人数；不足时拒绝，且不锁定任何席位
-  variable: var.seats_sufficient
+  variable: var.seat_margin
   partitions:
   - name: valid
     valid: true
-    members:
-    - 符合
-  - name: invalid
-    valid: false
-    members:
-    - 违反
+    interval: {lower: 0, lower_closed: true, upper: null, upper_closed: false}
   on_invalid: out.reject_req_ord_10
-- id: dom.payment_amount_matches
+- id: dom.payment_amount_diff
   refines:
   - REQ-PAY-01
   origin:
@@ -468,16 +461,11 @@ domains:
   review:
     status: draft
   excerpt: 回执金额必须等于订单金额；不等时拒绝该回执，订单保持"待支付"
-  variable: var.payment_amount_matches
+  variable: var.payment_amount_diff
   partitions:
   - name: valid
     valid: true
-    members:
-    - 符合
-  - name: invalid
-    valid: false
-    members:
-    - 违反
+    interval: {lower: 0, lower_closed: true, upper: 0, upper_closed: true}
   on_invalid: out.reject_req_pay_01
 - id: dom.refund_eligible
   refines:
@@ -1034,36 +1022,54 @@ outcomes:
   - target: refund.fee
     op: eq
     expr: '0'
+  - {target: refund.amount, op: eq, expr: var.fare}
+  - {target: ticket.status, op: eq, expr: "'已退票'"}
+  - {target: seat.status, op: eq, expr: "'可售'"}
 - id: out.refund_rate5
   kind: accept
   assertions:
   - target: refund.fee
     op: eq
     expr: min(var.fare, max(2, round_to(var.fare * 0.05, 0.5, half_up)))
+  - {target: refund.amount, op: eq, expr: "var.fare - min(var.fare, max(2, round_to(var.fare * 0.05, 0.5, half_up)))"}
+  - {target: ticket.status, op: eq, expr: "'已退票'"}
+  - {target: seat.status, op: eq, expr: "'可售'"}
 - id: out.refund_rate10
   kind: accept
   assertions:
   - target: refund.fee
     op: eq
     expr: min(var.fare, max(2, round_to(var.fare * 0.10, 0.5, half_up)))
+  - {target: refund.amount, op: eq, expr: "var.fare - min(var.fare, max(2, round_to(var.fare * 0.10, 0.5, half_up)))"}
+  - {target: ticket.status, op: eq, expr: "'已退票'"}
+  - {target: seat.status, op: eq, expr: "'可售'"}
 - id: out.refund_rate20
   kind: accept
   assertions:
   - target: refund.fee
     op: eq
     expr: min(var.fare, max(2, round_to(var.fare * 0.20, 0.5, half_up)))
+  - {target: refund.amount, op: eq, expr: "var.fare - min(var.fare, max(2, round_to(var.fare * 0.20, 0.5, half_up)))"}
+  - {target: ticket.status, op: eq, expr: "'已退票'"}
+  - {target: seat.status, op: eq, expr: "'可售'"}
 - id: out.refund_minimum
   kind: accept
   assertions:
   - target: refund.fee
     op: eq
     expr: '2'
+  - {target: refund.amount, op: eq, expr: "var.fare - 2"}
+  - {target: ticket.status, op: eq, expr: "'已退票'"}
+  - {target: seat.status, op: eq, expr: "'可售'"}
 - id: out.refund_fare
   kind: accept
   assertions:
   - target: refund.fee
     op: eq
     expr: var.fare
+  - {target: refund.amount, op: eq, expr: "0"}
+  - {target: ticket.status, op: eq, expr: "'已退票'"}
+  - {target: seat.status, op: eq, expr: "'可售'"}
 - id: out.accept
   kind: accept
   assertions: []
@@ -1119,12 +1125,16 @@ outcomes:
   - target: order.status
     op: eq
     expr: '''已取消'''
+  - {target: payment.new_full_refund_count, op: eq, expr: "1"}
+  - {target: payment.full_refund_amount_diff, op: eq, expr: "0"}
+  - {target: ticket.new_issued_count, op: eq, expr: "0"}
 - id: out.sm_order_t5
   kind: accept
   assertions:
   - target: order.status
     op: eq
     expr: '''已支付'''
+  - {target: ticket.new_issued_count, op: eq, expr: "0"}
 - id: out.sm_ticket_t1
   kind: accept
   assertions:

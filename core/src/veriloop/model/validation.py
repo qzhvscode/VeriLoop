@@ -367,6 +367,7 @@ def validate_model(data: dict, *, for_baseline: bool = False) -> list[dict[str, 
                     if hi is not None and not i.upper_closed and anchor + hi * step == i.upper:
                         hi -= 1
                     if lo is not None and hi is not None and lo > hi:
+                        add("V3", pp + ".interval", "有效划分按步长离散化后为空")
                         continue
                     for prev_name, prev_lo, prev_hi in valid:
                         if (lo is None or prev_hi is None or lo <= prev_hi) and (
