@@ -28,4 +28,11 @@ describe("VerdictBadge 判定徽章组件测试", () => {
     );
     expect(htmlPass).not.toContain("缺陷");
   });
+
+  it("FAIL 在 emphasis 为 true 时应增加 4px 实色竖条", () => {
+    const htmlEmphasis = ReactDOMServer.renderToString(
+      <VerdictBadge code="FAIL" emphasis={true} />
+    );
+    expect(htmlEmphasis).toContain("border-l-[4px]");
+  });
 });

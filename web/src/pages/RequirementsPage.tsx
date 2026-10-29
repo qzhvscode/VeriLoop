@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
 
 /**
- * 需求评审页面
+ * 需求评审页面（对齐 web/DESIGN.md 规范）
  * 用途：展示约束模型表格，对比大模型抽取的草稿与人工确认的版本，并提供"通过 / 修改"操作。
  */
 export const RequirementsPage: React.FC = () => {
@@ -19,16 +19,16 @@ export const RequirementsPage: React.FC = () => {
             <button
               type="button"
               disabled
-              aria-label="导入需求文本（待接入）"
-              className="px-3 py-1.5 rounded-lg border border-border text-xs font-medium text-muted-foreground bg-muted/30 cursor-not-allowed"
+              aria-label="导入需求文本（待后续任务卡接入）"
+              className="h-9 px-3.5 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium opacity-60 cursor-not-allowed"
             >
               导入需求文本
             </button>
             <button
               type="button"
               disabled
-              aria-label="生成需求基线（待接入）"
-              className="px-3 py-1.5 rounded-lg bg-primary/40 text-primary-foreground text-xs font-medium cursor-not-allowed"
+              aria-label="生成需求基线（待后续任务卡接入）"
+              className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold opacity-60 cursor-not-allowed"
             >
               生成需求基线
             </button>
@@ -39,20 +39,20 @@ export const RequirementsPage: React.FC = () => {
       {/* 预留对比布局结构：左侧草稿 vs 右侧人工基线 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* 左侧：大模型抽取草稿区 */}
-        <div className="rounded-xl border border-border bg-card p-5 flex flex-col justify-between min-h-[420px]">
+        <div className="rounded-xl border border-hairline bg-surface-card p-5 sm:p-6 flex flex-col justify-between min-h-[420px]">
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-border mb-4">
+            <div className="flex items-center justify-between pb-3 border-b border-hairline mb-4">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-purple-500" aria-hidden="true" />
-                <h2 className="text-sm font-semibold text-foreground">
+                <Sparkles className="w-4 h-4 text-primary" aria-hidden="true" />
+                <h2 className="font-serif font-semibold text-sm text-ink">
                   大模型抽取草稿（待评审）
                 </h2>
               </div>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300">
-                Pydantic 校验通过
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-sm bg-surface text-muted border border-hairline">
+                Pydantic 结构校验
               </span>
             </div>
-            <p className="text-xs text-muted-foreground mb-4">
+            <p className="text-xs text-muted mb-4 leading-relaxed">
               展示大模型自动抽取的字段约束（类型、取值区间、精度）、业务规则与状态机定义。
             </p>
           </div>
@@ -66,20 +66,20 @@ export const RequirementsPage: React.FC = () => {
         </div>
 
         {/* 右侧：人工确认基线与操作区 */}
-        <div className="rounded-xl border border-border bg-card p-5 flex flex-col justify-between min-h-[420px]">
+        <div className="rounded-xl border border-hairline bg-surface-card p-5 sm:p-6 flex flex-col justify-between min-h-[420px]">
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-border mb-4">
+            <div className="flex items-center justify-between pb-3 border-b border-hairline mb-4">
               <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-emerald-500" aria-hidden="true" />
-                <h2 className="text-sm font-semibold text-foreground">
+                <UserCheck className="w-4 h-4 text-[#2e7346] dark:text-[#86d19f]" aria-hidden="true" />
+                <h2 className="font-serif font-semibold text-sm text-ink">
                   人工确认基线（受控版本）
                 </h2>
               </div>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-sm bg-[#e1eee3] text-[#2e7346] dark:bg-[#1f3326] dark:text-[#86d19f]">
                 基线锁定
               </span>
             </div>
-            <p className="text-xs text-muted-foreground mb-4">
+            <p className="text-xs text-muted mb-4 leading-relaxed">
               评审人员可针对每条约束执行「通过」或「修改」，锁定后作为后续黑盒算法的唯一输入源。
             </p>
           </div>

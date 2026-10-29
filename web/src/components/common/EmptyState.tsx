@@ -12,8 +12,7 @@ export interface EmptyStateProps {
 }
 
 /**
- * 通用空状态组件
- * 用于页面尚未接入真实数据或无数据时的占位展示，杜绝假数据冒充。
+ * 通用空状态组件（对齐 web/DESIGN.md 第 7 节：线条图标、说明、引导操作，不放假数据）
  */
 export const EmptyState: React.FC<EmptyStateProps> = ({
   icon: Icon = Inbox,
@@ -28,23 +27,23 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       role="status"
       aria-live="polite"
       className={cn(
-        "flex flex-col items-center justify-center text-center p-8 sm:p-12 rounded-xl border border-dashed border-border bg-card/50",
+        "flex flex-col items-center justify-center text-center p-8 sm:p-10 rounded-xl border border-dashed border-hairline bg-surface/40",
         className
       )}
     >
-      <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center text-muted-foreground mb-4">
-        <Icon className="w-6 h-6" aria-hidden="true" />
+      <div className="w-11 h-11 rounded-lg bg-surface-card border border-hairline flex items-center justify-center text-muted mb-3.5 shadow-2xs">
+        <Icon className="w-5 h-5 text-muted" strokeWidth={1.75} aria-hidden="true" />
       </div>
-      <h3 className="text-base font-semibold text-foreground mb-1.5">{title}</h3>
-      <p className="text-sm text-muted-foreground max-w-md leading-relaxed mb-3">
+      <h3 className="font-serif font-semibold text-sm text-ink mb-1.5">{title}</h3>
+      <p className="text-xs text-muted max-w-md leading-relaxed mb-3">
         {description}
       </p>
       {hint && (
-        <p className="text-xs text-muted-foreground/80 bg-muted/60 px-2.5 py-1 rounded-md mb-4 font-mono">
+        <p className="text-[11px] text-muted font-mono bg-surface-card px-2.5 py-1 rounded-sm border border-hairline mb-3.5">
           {hint}
         </p>
       )}
-      {action && <div className="mt-2">{action}</div>}
+      {action && <div className="mt-1">{action}</div>}
     </div>
   );
 };

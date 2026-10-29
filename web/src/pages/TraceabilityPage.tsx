@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
 
 /**
- * 追溯图谱页面
+ * 追溯图谱页面（对齐 web/DESIGN.md 规范）
  * 用途：使用 React Flow 绘制「需求—约束—用例—执行—缺陷」五层全链路图谱，支持正向覆盖跟踪与反向缺陷追溯。
  */
 export const TraceabilityPage: React.FC = () => {
@@ -19,19 +19,19 @@ export const TraceabilityPage: React.FC = () => {
             <button
               type="button"
               disabled
-              aria-label="正向追踪高亮（待接入）"
-              className="px-3 py-1.5 rounded-lg border border-border text-xs font-medium text-muted-foreground bg-muted/30 cursor-not-allowed flex items-center gap-1.5"
+              aria-label="正向追踪高亮（待后续任务卡接入）"
+              className="h-9 px-3.5 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium opacity-60 cursor-not-allowed flex items-center gap-1.5"
             >
-              <Search className="w-3.5 h-3.5" aria-hidden="true" />
+              <Search className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
               <span>正向追踪</span>
             </button>
             <button
               type="button"
               disabled
-              aria-label="反向溯源高亮（待接入）"
-              className="px-3 py-1.5 rounded-lg border border-border text-xs font-medium text-muted-foreground bg-muted/30 cursor-not-allowed flex items-center gap-1.5"
+              aria-label="反向溯源高亮（待后续任务卡接入）"
+              className="h-9 px-3.5 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium opacity-60 cursor-not-allowed flex items-center gap-1.5"
             >
-              <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <ArrowRightLeft className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
               <span>反向溯源</span>
             </button>
           </div>
@@ -39,8 +39,8 @@ export const TraceabilityPage: React.FC = () => {
       />
 
       {/* 图谱链路层级说明条 */}
-      <div className="flex items-center gap-2 overflow-x-auto p-3 rounded-lg border border-border bg-card text-xs">
-        <span className="font-semibold text-foreground shrink-0">
+      <div className="flex items-center gap-2 overflow-x-auto p-3.5 rounded-xl border border-hairline bg-surface-card text-xs">
+        <span className="font-serif font-semibold text-ink shrink-0">
           全链路节点层级:
         </span>
         {[
@@ -51,23 +51,23 @@ export const TraceabilityPage: React.FC = () => {
           "缺陷报告 (BUG)",
         ].map((node, index, arr) => (
           <React.Fragment key={node}>
-            <span className="px-2 py-0.5 rounded font-mono font-medium bg-muted text-foreground shrink-0">
+            <span className="px-2 py-0.5 rounded-sm font-mono font-medium bg-surface text-ink border border-hairline shrink-0">
               {node}
             </span>
             {index < arr.length - 1 && (
-              <span className="text-muted-foreground shrink-0">→</span>
+              <span className="text-muted shrink-0">→</span>
             )}
           </React.Fragment>
         ))}
       </div>
 
       {/* React Flow 画布预留容器 */}
-      <div className="rounded-xl border border-border bg-card p-6 min-h-[500px] flex flex-col justify-between relative overflow-hidden">
+      <div className="rounded-xl border border-hairline bg-surface-card p-5 sm:p-6 min-h-[500px] flex flex-col justify-between relative overflow-hidden">
         {/* 顶部模拟控制栏 */}
-        <div className="flex items-center justify-between pb-4 border-b border-border mb-6">
+        <div className="flex items-center justify-between pb-4 border-b border-hairline mb-5">
           <div className="flex items-center gap-2">
             <Network className="w-4 h-4 text-primary" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className="font-serif font-semibold text-sm text-ink">
               React Flow 图谱交互视口
             </h2>
           </div>
@@ -77,7 +77,7 @@ export const TraceabilityPage: React.FC = () => {
               type="button"
               disabled
               aria-label="放大画布"
-              className="p-1.5 rounded-md border border-border text-muted-foreground/60 cursor-not-allowed"
+              className="p-1.5 rounded-md border border-hairline text-muted opacity-50 cursor-not-allowed"
             >
               <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
@@ -85,7 +85,7 @@ export const TraceabilityPage: React.FC = () => {
               type="button"
               disabled
               aria-label="缩小画布"
-              className="p-1.5 rounded-md border border-border text-muted-foreground/60 cursor-not-allowed"
+              className="p-1.5 rounded-md border border-hairline text-muted opacity-50 cursor-not-allowed"
             >
               <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
             </button>

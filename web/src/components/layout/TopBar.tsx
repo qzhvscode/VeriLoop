@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useLocation } from "react-router-dom";
 import {
   Menu,
   Sun,
@@ -9,11 +10,14 @@ import {
   Info,
   X,
   BookOpen,
+  CircleCheck,
+  PlugZap,
 } from "lucide-react";
 import { useTheme } from "@/design-tokens/theme-context";
 import { useHealthQuery } from "@/api/health";
 import { API_BASE_URL } from "@/api/client";
 import { VerdictLegend } from "@/components/common/VerdictLegend";
+import { NAV_ITEMS } from "@/config/navigation";
 import { cn } from "@/lib/utils";
 
 interface TopBarProps {
@@ -21,107 +25,99 @@ interface TopBarProps {
 }
 
 /**
- * 顶部状态栏组件
- * 集成后端健康检查（GET /health）、在线/离线模式标识、判定图例速查与主题切换。
+ * 顶部状态栏组件（对齐 web/DESIGN.md 第 6 节）
+ * 高度 56px，左侧页面标题，右侧依次展示后端连接状态（异常时用 ERROR 配色与图标）、在线/离线标识、主题切换。
  */
 export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
   const { resolvedTheme, toggleTheme } = useTheme();
-  const { data: health, isSuccess, isFetching, refetch } =
-    useHealthQuery();
+  const location = useLocation();
+  const { data: health, isSuccess, isFetching, refetch } = useHealthQuery();
 
   const [isLegendOpen, setIsLegendOpen] = useState(false);
 
   const isConnected = isSuccess && health?.status === "ok";
 
+  // 当前页面标题
+  const currentNav = NAV_ITEMS.find((item) =>
+    item.path === "/"
+      ? location.pathname === "/"
+      : location.pathname.startsWith(item.path)
+  );
+  const pageTitle = currentNav?.name ?? "工作台";
+
   return (
     <>
-      <header className="h-16 border-b border-border bg-card/80 backdrop-blur-md sticky top-0 z-20 flex items-center justify-between px-4 sm:px-6">
-        {/* 左侧：移动端汉堡菜单 + 平台定位 */}
+      <header className="h-14 border-b border-hairline bg-surface/90 backdrop-blur-xs sticky top-0 z-20 flex items-center justify-between px-4 sm:px-6 shrink-0">
+        {/* 左侧：移动端菜单按钮 + 当前页面标题（DESIGN.md: 左侧为当前页面标题） */}
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onOpenSidebar}
             aria-label="打开侧边导航菜单"
-            className="md:hidden p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
+            className="md:hidden p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-card"
           >
             <Menu className="w-5 h-5" aria-hidden="true" />
           </button>
 
-          <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">软件工程课程设计</span>
-            <span>/</span>
-            <span>自动化测试与追溯工作台</span>
+          <div className="flex items-center gap-2">
+            <span className="font-serif font-semibold text-base text-ink">
+              {pageTitle}
+            </span>
+            <span className="hidden sm:inline text-xs text-muted font-sans">
+              · 自动化测试与全程追溯
+            </span>
           </div>
         </div>
 
-        {/* 右侧：后端状态 + 模式标识 + 判定图例入口 + 主题切换 */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
-          {/* 在线 / 离线模式徽章 */}
-          <div
-            role="status"
-            aria-label={`运行模式: ${isConnected ? "在线模式" : "离线模式"}`}
-            className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors select-none",
-              isConnected
-                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
-                : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
-            )}
-            title={
-              isConnected
-                ? "在线模式：后端 FastAPI 服务正常通信"
-                : "离线模式：断网或后端未启动，P0 功能（黑盒算法、规则评审）支持离线运行"
-            }
-          >
-            {isConnected ? (
-              <>
-                <Wifi className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>在线模式</span>
-              </>
-            ) : (
-              <>
-                <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>离线模式</span>
-              </>
-            )}
-          </div>
-
-          {/* 后端存活状态指示器 */}
+        {/* 右侧：后端连接状态 + 在线/离线标识 + 图例速查 + 主题切换 */}
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* 后端连接状态指示器（DESIGN.md: 连接异常时用 ERROR 的配色与图标显示"后端未连接"） */}
           <div
             role="status"
             aria-label={`后端连接状态: ${
               isConnected
-                ? `已连接，版本 ${health?.version ?? "0.1.0"}`
-                : "后端未连接"
+                ? `后端已连接，版本 ${health?.version ?? "0.1.0"}`
+                : "后端未连接（环境异常）"
             }`}
             className={cn(
-              "hidden lg:flex items-center gap-2 px-2.5 py-1 rounded-md border text-xs bg-muted/30",
+              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-sans font-medium border select-none transition-colors",
               isConnected
-                ? "border-emerald-200 dark:border-emerald-900 text-foreground"
-                : "border-red-200 dark:border-red-900/60 text-muted-foreground"
+                ? "bg-[#e1eee3] text-[#2e7346] border-[#b8d7be] dark:bg-[#1f3326] dark:text-[#86d19f] dark:border-[#2d4d38]"
+                : "bg-[#ebe4f6] text-[#62479a] border-[#cbbeea] dark:bg-[#2d2540] dark:text-[#c3aef0] dark:border-[#443960]"
             )}
+            title={
+              isConnected
+                ? `后端已连接: ${API_BASE_URL} (v${health?.version ?? "0.1.0"})`
+                : `后端不可达: ${API_BASE_URL}/health，请检查 FastAPI 服务`
+            }
           >
-            <span
-              className={cn(
-                "w-2 h-2 rounded-full shrink-0",
-                isConnected
-                  ? "bg-emerald-500 animate-pulse"
-                  : "bg-red-500"
-              )}
-              aria-hidden="true"
-            />
-            <span className="font-medium">
-              {isConnected
-                ? `后端已连接 (v${health?.version ?? "0.1.0"})`
-                : "后端未连接"}
-            </span>
+            {isConnected ? (
+              <>
+                <CircleCheck
+                  className="w-3.5 h-3.5 shrink-0 stroke-[2] animate-pulse motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                <span className="tabular-nums">
+                  已连接 (v{health?.version ?? "0.1.0"})
+                </span>
+              </>
+            ) : (
+              <>
+                <PlugZap
+                  className="w-3.5 h-3.5 shrink-0 stroke-[2]"
+                  aria-hidden="true"
+                />
+                <span>后端未连接</span>
+              </>
+            )}
 
             <button
               type="button"
               onClick={() => refetch()}
               disabled={isFetching}
               aria-label="重新检查后端连接状态"
-              title={`点击重新检查 ${API_BASE_URL}/health`}
-              className="p-1 hover:text-foreground rounded transition-transform active:rotate-180"
+              title="点击立即重试 GET /health"
+              className="p-0.5 hover:opacity-80 rounded active:scale-95 transition-transform"
             >
               <RefreshCw
                 className={cn("w-3 h-3", isFetching && "animate-spin")}
@@ -130,15 +126,44 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
             </button>
           </div>
 
-          {/* 图例速查弹窗触发按钮 */}
+          {/* 在线 / 离线模式徽章 */}
+          <div
+            role="status"
+            aria-label={`运行模式: ${isConnected ? "在线模式" : "离线模式"}`}
+            className={cn(
+              "hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-sans border select-none",
+              isConnected
+                ? "bg-surface-card text-body border-hairline"
+                : "bg-surface-strong text-muted border-hairline"
+            )}
+            title={
+              isConnected
+                ? "在线模式：API 服务就绪"
+                : "离线模式：断网运行，P0 黑盒推导不依赖网络"
+            }
+          >
+            {isConnected ? (
+              <>
+                <Wifi className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                <span>在线</span>
+              </>
+            ) : (
+              <>
+                <WifiOff className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                <span>离线</span>
+              </>
+            )}
+          </div>
+
+          {/* 判定图例速查入口按钮 */}
           <button
             type="button"
             onClick={() => setIsLegendOpen(true)}
-            aria-label="查看六类判定结论图例与 Oracle 契约说明"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            aria-label="打开六类判定图例速查面板"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-hairline text-xs font-medium text-body bg-canvas hover:bg-surface-card transition-colors"
           >
             <BookOpen className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-            <span className="hidden sm:inline">判定图例</span>
+            <span className="hidden md:inline">图例速查</span>
           </button>
 
           {/* 浅色/深色模式切换 */}
@@ -148,41 +173,41 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
             aria-label={
               resolvedTheme === "dark" ? "切换为浅色模式" : "切换为深色模式"
             }
-            className="p-2 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            className="p-1.5 rounded-md border border-hairline text-body bg-canvas hover:bg-surface-card transition-colors"
           >
             {resolvedTheme === "dark" ? (
-              <Sun className="w-4 h-4 text-amber-400" aria-hidden="true" />
+              <Sun className="w-4 h-4 text-primary" aria-hidden="true" />
             ) : (
-              <Moon className="w-4 h-4 text-slate-700" aria-hidden="true" />
+              <Moon className="w-4 h-4 text-ink" aria-hidden="true" />
             )}
           </button>
         </div>
       </header>
 
-      {/* 判定图例全貌对话框 / 抽屉 */}
+      {/* 判定图例弹窗（移除不实 AAA 认证说明，采用规范暖色编辑风格卡片） */}
       {isLegendOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="legend-dialog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs transition-opacity"
         >
-          <div className="relative w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl bg-card border border-border p-6 shadow-xl">
-            <div className="flex items-center justify-between pb-4 border-b border-border mb-4">
+          <div className="relative w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl bg-canvas border border-hairline p-6 shadow-xl">
+            <div className="flex items-center justify-between pb-4 border-b border-hairline mb-5">
               <div className="flex items-center gap-2">
                 <Info className="w-5 h-5 text-primary" aria-hidden="true" />
                 <h2
                   id="legend-dialog-title"
-                  className="text-lg font-bold text-foreground"
+                  className="font-serif font-semibold text-lg text-ink"
                 >
-                  Oracle 契约与六类判定规范（ADR-005）
+                  Oracle 契约六类判定规范（ADR-005 · DESIGN.md）
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setIsLegendOpen(false)}
                 aria-label="关闭判定图例说明对话框"
-                className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted"
+                className="p-1 rounded-md text-muted hover:text-ink hover:bg-surface-card"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -190,27 +215,23 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
 
             <VerdictLegend variant="card" />
 
-            <div className="mt-4 p-3 rounded-lg bg-muted/50 border border-border text-xs text-muted-foreground space-y-1">
-              <p className="font-semibold text-foreground">
-                评委审查关注点：
+            <div className="mt-5 p-3.5 rounded-lg bg-surface border border-hairline text-xs text-body space-y-1.5">
+              <p className="font-serif font-semibold text-ink">
+                测试正确性与可访问性规则（web/DESIGN.md 第 4 节）：
               </p>
               <p>
                 1. <strong>真实缺陷唯一性</strong>：业务缺陷统计严格只计入{" "}
-                <span className="font-mono font-bold text-red-600 dark:text-red-400">
+                <strong className="text-[#a1202d] dark:text-[#ff9b9b]">
                   FAIL
-                </span>
-                ，环境超时或报错计为{" "}
-                <span className="font-mono font-bold text-purple-600 dark:text-purple-400">
+                </strong>
+                ；环境故障或超时统一判定为{" "}
+                <strong className="text-[#62479a] dark:text-[#c3aef0]">
                   ERROR
-                </span>
-                ，杜绝将环境错误伪造成缺陷。
+                </strong>
+                ，绝不将环境错误冒充为业务缺陷。
               </p>
               <p>
-                2. <strong>无歧义闭环</strong>：对于需求有争议或无明确预期的用例，判定为{" "}
-                <span className="font-mono font-bold text-sky-600 dark:text-sky-400">
-                  INCONCLUSIVE
-                </span>
-                ，逆向反馈至需求评审模块，形成工程闭环。
+                2. <strong>三位一体呈现</strong>：结论永远以"图标 + 中文标签 + 英文代码"三者同时呈现，色差 ΔE ≥ 28，色盲模式下仍能稳定区分。
               </p>
             </div>
           </div>

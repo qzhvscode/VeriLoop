@@ -1,138 +1,74 @@
+@import "@fontsource/noto-serif-sc/chinese-simplified-600.css";
+@import "@fontsource-variable/inter";
+@import "@fontsource/jetbrains-mono";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 210 20% 98%;
-    --foreground: 222 47% 11%;
-
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-
-    --primary: 221 83% 53%;
-    --primary-foreground: 210 40% 98%;
-
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222 47% 11.2%;
-
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222 47% 11.2%;
-
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
-
-    --radius: 0.5rem;
-
-    /* Verdict Conclusions (Light) */
-    --verdict-pass: 152 76% 36%;
-    --verdict-pass-fg: 161 94% 20%;
-    --verdict-pass-bg: 150 100% 97%;
-    --verdict-pass-border: 152 76% 80%;
-
-    --verdict-fail: 0 84% 45%;
-    --verdict-fail-fg: 0 75% 35%;
-    --verdict-fail-bg: 0 100% 97%;
-    --verdict-fail-border: 0 84% 75%;
-
-    --verdict-error: 271 76% 45%;
-    --verdict-error-fg: 271 76% 36%;
-    --verdict-error-bg: 270 100% 98%;
-    --verdict-error-border: 270 70% 82%;
-
-    --verdict-blocked: 38 92% 42%;
-    --verdict-blocked-fg: 32 95% 30%;
-    --verdict-blocked-bg: 48 100% 96%;
-    --verdict-blocked-border: 45 93% 65%;
-
-    --verdict-inconclusive: 199 89% 40%;
-    --verdict-inconclusive-fg: 201 90% 27%;
-    --verdict-inconclusive-bg: 199 100% 97%;
-    --verdict-inconclusive-border: 199 89% 78%;
-
-    --verdict-skipped: 215 16% 47%;
-    --verdict-skipped-fg: 215 25% 27%;
-    --verdict-skipped-bg: 210 40% 96%;
-    --verdict-skipped-border: 214 32% 80%;
+    /* web/DESIGN.md 浅色主题暖色令牌（奶油底、陶土色、衬线标题） */
+    --canvas: #faf9f5;
+    --surface: #f5f0e8;
+    --surface-card: #efe9de;
+    --surface-strong: #e8e0d2;
+    --hairline: #e6dfd8;
+    --ink: #141413;
+    --body: #3d3d3a;
+    --muted: #6c6a64;
+    --muted-foreground: #6c6a64;
+    --primary: #ad5a3c;
+    --primary-hover: #93492f;
+    --primary-foreground: #ffffff;
+    --accent: #cc785c;
+    --focus-ring: #cc785c;
+    --code-surface: #181715;
+    --on-code: #faf9f5;
+    --destructive: #a1202d;
+    --destructive-foreground: #ffffff;
   }
 
   .dark {
-    --background: 222 47% 8%;
-    --foreground: 210 40% 98%;
-
-    --card: 222 47% 11%;
-    --card-foreground: 210 40% 98%;
-
-    --popover: 222 47% 11%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 217.2 32.6% 20%;
-    --input: 217.2 32.6% 20%;
-    --ring: 224.3 76.3% 48%;
-
-    /* Verdict Conclusions (Dark) */
-    --verdict-pass: 152 76% 55%;
-    --verdict-pass-fg: 150 80% 70%;
-    --verdict-pass-bg: 150 60% 12%;
-    --verdict-pass-border: 150 60% 25%;
-
-    --verdict-fail: 0 84% 65%;
-    --verdict-fail-fg: 0 90% 75%;
-    --verdict-fail-bg: 0 60% 14%;
-    --verdict-fail-border: 0 75% 35%;
-
-    --verdict-error: 271 76% 68%;
-    --verdict-error-fg: 270 80% 80%;
-    --verdict-error-bg: 270 50% 14%;
-    --verdict-error-border: 270 50% 32%;
-
-    --verdict-blocked: 38 92% 60%;
-    --verdict-blocked-fg: 40 90% 70%;
-    --verdict-blocked-bg: 38 60% 12%;
-    --verdict-blocked-border: 38 60% 28%;
-
-    --verdict-inconclusive: 199 89% 60%;
-    --verdict-inconclusive-fg: 199 85% 72%;
-    --verdict-inconclusive-bg: 199 60% 12%;
-    --verdict-inconclusive-border: 199 60% 28%;
-
-    --verdict-skipped: 215 16% 65%;
-    --verdict-skipped-fg: 215 20% 75%;
-    --verdict-skipped-bg: 215 25% 15%;
-    --verdict-skipped-border: 215 20% 30%;
+    /* web/DESIGN.md 深色主题暖黑令牌 */
+    --canvas: #1a1917;
+    --surface: #1f1e1b;
+    --surface-card: #252320;
+    --surface-strong: #2f2c28;
+    --hairline: #3a3733;
+    --ink: #faf9f5;
+    --body: #d9d5cc;
+    --muted: #a09d96;
+    --muted-foreground: #a09d96;
+    --primary: #e08a6c;
+    --primary-hover: #ea9d82;
+    --primary-foreground: #1a1917;
+    --accent: #e08a6c;
+    --focus-ring: #e08a6c;
+    --code-surface: #121110;
+    --on-code: #faf9f5;
+    --destructive: #ff9b9b;
+    --destructive-foreground: #1a1917;
   }
 }
 
 @layer base {
   * {
-    @apply border-border;
+    border-color: var(--hairline);
   }
   body {
-    @apply bg-background text-foreground font-sans;
+    background-color: var(--canvas);
+    color: var(--body);
+    font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+  h1, h2, h3 {
+    color: var(--ink);
+  }
+  /* 统一数字与金额等宽对齐 */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 }

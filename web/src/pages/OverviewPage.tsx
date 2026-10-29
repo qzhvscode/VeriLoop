@@ -2,8 +2,8 @@ import React from "react";
 import { Link } from "react-router-dom";
 import {
   LayoutDashboard,
-  CheckCircle2,
-  AlertCircle,
+  CheckCircle,
+  AlertOctagon,
   FileSpreadsheet,
   ArrowRight,
 } from "lucide-react";
@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { VerdictLegend } from "@/components/common/VerdictLegend";
 
 /**
- * 项目概览页面
+ * 项目概览页面（对齐 web/DESIGN.md 规范）
  * 用途：统一展示需求覆盖率、判定结论汇总以及最近一次执行概况，提供全流程快速导航。
  */
 export const OverviewPage: React.FC = () => {
@@ -24,58 +24,61 @@ export const OverviewPage: React.FC = () => {
         tag="Dashboard"
       />
 
-      {/* 核心指标卡槽预留区（无假数据，仅结构与空状态标识） */}
+      {/* 核心指标卡槽预留区（无假数据，结构与空状态标识，无阴影） */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
-          <div className="flex items-center justify-between text-muted-foreground text-xs mb-2">
-            <span className="font-medium">需求覆盖率</span>
-            <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
+        {/* 1. 缺陷检出统计卡片（DESIGN.md: 统计卡片中 FAIL 排在第一位） */}
+        <div className="p-5 rounded-xl border border-hairline bg-surface-card border-l-[4px] border-l-[#a1202d] dark:border-l-[#ff9b9b]">
+          <div className="flex items-center justify-between text-muted text-xs mb-2">
+            <span className="font-serif font-semibold text-ink">业务缺陷 (FAIL)</span>
+            <AlertOctagon className="w-4 h-4 text-[#a1202d] dark:text-[#ff9b9b]" aria-hidden="true" />
           </div>
-          <div className="text-2xl font-bold font-mono text-muted-foreground/60">
-            --%
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">
-            等待导入需求基线与用例映射
-          </p>
-        </div>
-
-        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
-          <div className="flex items-center justify-between text-muted-foreground text-xs mb-2">
-            <span className="font-medium">缺陷检出总数 (FAIL)</span>
-            <AlertCircle className="w-4 h-4 text-red-500" aria-hidden="true" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-muted-foreground/60">
+          <div className="text-2xl font-bold font-mono text-muted/60 tabular-nums">
             --
           </div>
-          <p className="text-xs text-muted-foreground mt-1">
+          <p className="text-[11px] text-muted mt-1">
             仅 FAIL 计为真实缺陷（ADR-005）
           </p>
         </div>
 
-        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
-          <div className="flex items-center justify-between text-muted-foreground text-xs mb-2">
-            <span className="font-medium">执行通过率 (PASS)</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" aria-hidden="true" />
+        {/* 2. 需求覆盖率 */}
+        <div className="p-5 rounded-xl border border-hairline bg-surface-card">
+          <div className="flex items-center justify-between text-muted text-xs mb-2">
+            <span className="font-serif font-semibold text-ink">需求覆盖率</span>
+            <FileSpreadsheet className="w-4 h-4 text-primary" aria-hidden="true" />
           </div>
-          <div className="text-2xl font-bold font-mono text-muted-foreground/60">
+          <div className="text-2xl font-bold font-mono text-muted/60 tabular-nums">
             --%
           </div>
-          <p className="text-xs text-muted-foreground mt-1">
+          <p className="text-[11px] text-muted mt-1">
+            等待导入需求基线与用例映射
+          </p>
+        </div>
+
+        {/* 3. 执行通过率 */}
+        <div className="p-5 rounded-xl border border-hairline bg-surface-card">
+          <div className="flex items-center justify-between text-muted text-xs mb-2">
+            <span className="font-serif font-semibold text-ink">执行通过率 (PASS)</span>
+            <CheckCircle className="w-4 h-4 text-[#2e7346] dark:text-[#86d19f]" aria-hidden="true" />
+          </div>
+          <div className="text-2xl font-bold font-mono text-muted/60 tabular-nums">
+            --%
+          </div>
+          <p className="text-[11px] text-muted mt-1">
             最近一次运行执行统计
           </p>
         </div>
       </div>
 
-      {/* 判定图例卡片（答辩重点：六类判定标准） */}
+      {/* 判定图例卡片（六类判定标准，完全对齐 DESIGN.md 第 4 节） */}
       <VerdictLegend variant="card" />
 
-      {/* 主工作区空状态占位 */}
-      <div className="rounded-xl border border-border bg-card p-6">
-        <div className="flex items-center justify-between pb-4 border-b border-border mb-6">
-          <h2 className="text-base font-semibold text-foreground">
+      {/* 主工作区最近执行空状态占位 */}
+      <div className="rounded-xl border border-hairline bg-surface-card p-5 sm:p-6">
+        <div className="flex items-center justify-between pb-4 border-b border-hairline mb-5">
+          <h2 className="font-serif font-semibold text-sm text-ink">
             最近一次自动化执行流水
           </h2>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-xs text-muted font-mono">
             按执行时间倒序
           </span>
         </div>
@@ -89,7 +92,7 @@ export const OverviewPage: React.FC = () => {
             <Link
               to="/execution"
               aria-label="前往执行与判定页面"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors shadow-xs"
+              className="inline-flex items-center gap-2 h-9 px-4 rounded-md bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
             >
               <span>前往执行与判定</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

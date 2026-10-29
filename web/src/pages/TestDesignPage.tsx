@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
 
 /**
- * 测试设计页面
+ * 测试设计页面（对齐 web/DESIGN.md 规范）
  * 用途：显示用例列表，每条用例展开后是推导链（需求编号 → 约束 → 方法 → 边界或等价类 → 输入 → 预期）。
  */
 export const TestDesignPage: React.FC = () => {
@@ -18,8 +18,8 @@ export const TestDesignPage: React.FC = () => {
           <button
             type="button"
             disabled
-            aria-label="执行算法推导（待接入）"
-            className="px-3 py-1.5 rounded-lg bg-primary/40 text-primary-foreground text-xs font-medium cursor-not-allowed flex items-center gap-1.5"
+            aria-label="执行黑盒推导（待后续任务卡接入）"
+            className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold opacity-60 cursor-not-allowed flex items-center gap-1.5"
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>执行黑盒推导</span>
@@ -28,18 +28,18 @@ export const TestDesignPage: React.FC = () => {
       />
 
       {/* 测试方法学筛选栏预留区 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-border bg-card">
-        <div className="flex items-center gap-2 text-xs">
-          <SlidersHorizontal className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
-          <span className="font-medium text-foreground">黑盒设计方法:</span>
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl border border-hairline bg-surface-card text-xs">
+        <div className="flex items-center gap-2">
+          <SlidersHorizontal className="w-4 h-4 text-muted" aria-hidden="true" />
+          <span className="font-serif font-semibold text-ink">黑盒设计方法:</span>
           {["全部", "等价类划分", "边界值分析", "判定表法", "状态转换测试"].map(
             (method, idx) => (
               <span
                 key={method}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium select-none ${
+                className={`px-2.5 py-1 rounded-md text-xs font-medium select-none transition-colors ${
                   idx === 0
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted text-muted-foreground"
+                    ? "bg-surface-strong text-ink border border-hairline font-semibold"
+                    : "bg-surface text-muted border border-hairline/60"
                 }`}
               >
                 {method}
@@ -48,21 +48,21 @@ export const TestDesignPage: React.FC = () => {
           )}
         </div>
 
-        <div className="text-xs text-muted-foreground font-mono">
-          推导依据: 需求编号 → 约束 → 方法 → 边界/类 → 输入 → 预期
+        <div className="text-xs text-muted font-mono">
+          推导链: 需求编号 → 约束 → 方法 → 边界/类 → 输入 → 预期
         </div>
       </div>
 
       {/* 用例列表与推导链展示区（预留空状态） */}
-      <div className="rounded-xl border border-border bg-card p-6">
-        <div className="flex items-center justify-between pb-4 border-b border-border mb-6">
+      <div className="rounded-xl border border-hairline bg-surface-card p-5 sm:p-6">
+        <div className="flex items-center justify-between pb-4 border-b border-hairline mb-5">
           <div className="flex items-center gap-2">
             <GitFork className="w-4 h-4 text-primary" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className="font-serif font-semibold text-sm text-ink">
               测试用例与推导依据链列表
             </h2>
           </div>
-          <span className="text-xs text-muted-foreground font-mono">
+          <span className="text-xs text-muted font-mono tabular-nums">
             0 条用例已生成
           </span>
         </div>
