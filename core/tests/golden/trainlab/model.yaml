@@ -991,7 +991,7 @@ state_machines:
     event: 提交
     guard: REQ-RFD-01
     target: 退款处理中
-    outcome: out.accept
+    outcome: out.refund_accepted
   - id: sm.refund_request/T2
     source: 退款处理中
     event: 退款成功
@@ -1009,7 +1009,7 @@ state_machines:
     event: 重试
     guard: REQ-RFD-06
     target: 退款处理中
-    outcome: out.accept
+    outcome: out.refund_retry_accepted
   illegal_event_outcome: out.invalid_transition
 outcomes:
 - id: out.reject_req_pay_06
@@ -1048,14 +1048,20 @@ outcomes:
   kind: reject
   error_code: SOLD_OUT
   http_status: 422
+  assertions:
+  - {target: order.new_locked_seat_count, op: eq, expr: '0'}
 - id: out.reject_req_pay_01
   kind: reject
   error_code: AMOUNT_MISMATCH
   http_status: 422
+  assertions:
+  - {target: order.status, op: eq, expr: "'待支付'"}
 - id: out.reject_req_rfd_01
   kind: reject
   error_code: REFUND_NOT_ALLOWED
   http_status: 422
+  assertions:
+  - {target: refund.new_request_count, op: eq, expr: '0'}
 - id: out.reject_req_qry_02
   kind: reject
   error_code: DATE_OUT_OF_PRESALE
@@ -1271,6 +1277,8 @@ outcomes:
   - target: refund.status
     op: eq
     expr: '''退款失败'''
+  - {target: ticket.status, op: eq, expr: "'已退票'"}
+  - {target: refund.original_seat_reclaimed_count, op: eq, expr: '0'}
 - id: out.query_success
   kind: accept
   assertions:
@@ -1310,6 +1318,11 @@ outcomes:
   - target: seat.status
     op: eq
     expr: '''可售'''
+- id: out.refund_retry_accepted
+  kind: accept
+  assertions:
+  - {target: ticket.status, op: eq, expr: "'已退票'"}
+  - {target: refund.original_seat_reclaimed_count, op: eq, expr: '0'}
 observations:
 - id: query.nonmatching_count
   type: int
@@ -1338,6 +1351,9 @@ observations:
 - id: order.locked_seat_count
   type: int
   definition: 本订单仍锁定的席位数
+- id: order.new_locked_seat_count
+  type: int
+  definition: 本次订票请求新增锁定的席位数
 - id: refund.fee
   type: decimal
   definition: 退票手续费，单位元
@@ -1356,6 +1372,12 @@ observations:
 - id: refund.status
   type: string
   definition: 退款申请状态
+- id: refund.new_request_count
+  type: int
+  definition: 本次退票请求新增的退票申请数
+- id: refund.original_seat_reclaimed_count
+  type: int
+  definition: 本次退款结果或重试导致原客票重新占用此前释放席位的数量，不限制该席位被其他订单购买
 - id: payment.new_full_refund_count
   type: int
   definition: 本次迟到支付新生成的原路退款记录数

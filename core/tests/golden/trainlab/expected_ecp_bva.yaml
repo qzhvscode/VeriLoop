@@ -1,0 +1,53 @@
+version: 1
+status: reviewed_static
+source:
+  business_rules: docs/trainlab/业务规则基线.md v1.4（REQ-ORD-01、REQ-ORD-11、REQ-RFD-01～04）
+  model: core/tests/golden/trainlab/model.yaml
+  derivation: 人工逐项从已冻结的规则推导，未运行 M1 算法
+  methodology: 项目工程化约定；教材第12章正文未核验，不宣称为教材原文
+  boundary_policy: 按各分界点取边界值及其前后一个步长；仅保留变量允许的输入，合并重复点
+  note: 取点和预期已完成静态复核；模型的评审记录及基线尚未持久化
+fixtures:
+  passenger_count:
+    assumptions: 其余请求字段有效，账户及车次存在，选用二等座且余票足够；人数有效时乘车人各不相同且均已实名并持合法证件
+    fare_yuan: '124.80'
+    value_domain: 非负整数
+    step: 1
+  refund_lead:
+    assumptions: 客票有效，其他退票条件满足；使用可控时钟设置开车时间减申请时间
+    fare_yuan: '124.80'
+    value_domain: 整数分钟，允许零及负数以测试已开车情形
+    step_minutes: 1
+fields:
+  dom.passenger_count:
+    equivalence_classes:
+    - {class: invalid_below, interval: '[0, 1)', example: 0, expected: out.reject_req_ord_01}
+    - {class: valid, interval: '[1, 5]', example: 3, expected: out.order_created}
+    - {class: invalid_above, interval: '(5, +inf)', example: 6, expected: out.reject_req_ord_01}
+    boundary_cases:
+    - {value: 0, covers: '1 - 1', expected: out.reject_req_ord_01}
+    - {value: 1, covers: '1', expected: out.order_created}
+    - {value: 2, covers: '1 + 1', expected: out.order_created}
+    - {value: 4, covers: '5 - 1', expected: out.order_created}
+    - {value: 5, covers: '5', expected: out.order_created}
+    - {value: 6, covers: '5 + 1', expected: out.reject_req_ord_01}
+  dom.refund_lead:
+    equivalence_classes:
+    - {class: invalid_departed, interval: '(-inf, 0]', example: -1, expected: out.reject_req_rfd_01}
+    - {class: lt24h, interval: '(0, 1440)', example: 60, expected: out.refund_rate20, fee_yuan: '25.00'}
+    - {class: 24to48h, interval: '[1440, 2880)', example: 1500, expected: out.refund_rate10, fee_yuan: '12.50'}
+    - {class: 48to192h, interval: '[2880, 11520)', example: 3000, expected: out.refund_rate5, fee_yuan: '6.00'}
+    - {class: ge192h, interval: '[11520, +inf)', example: 12000, expected: out.refund_free, fee_yuan: '0.00'}
+    boundary_cases:
+    - {value: -1, covers: '0 - 1 minute', expected: out.reject_req_rfd_01}
+    - {value: 0, covers: '0 minutes', expected: out.reject_req_rfd_01}
+    - {value: 1, covers: '0 + 1 minute', expected: out.refund_rate20, fee_yuan: '25.00'}
+    - {value: 1439, covers: '1440 - 1 minute', expected: out.refund_rate20, fee_yuan: '25.00'}
+    - {value: 1440, covers: '1440 minutes', expected: out.refund_rate10, fee_yuan: '12.50'}
+    - {value: 1441, covers: '1440 + 1 minute', expected: out.refund_rate10, fee_yuan: '12.50'}
+    - {value: 2879, covers: '2880 - 1 minute', expected: out.refund_rate10, fee_yuan: '12.50'}
+    - {value: 2880, covers: '2880 minutes', expected: out.refund_rate5, fee_yuan: '6.00'}
+    - {value: 2881, covers: '2880 + 1 minute', expected: out.refund_rate5, fee_yuan: '6.00'}
+    - {value: 11519, covers: '11520 - 1 minute', expected: out.refund_rate5, fee_yuan: '6.00'}
+    - {value: 11520, covers: '11520 minutes', expected: out.refund_free, fee_yuan: '0.00'}
+    - {value: 11521, covers: '11520 + 1 minute', expected: out.refund_free, fee_yuan: '0.00'}
