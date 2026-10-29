@@ -144,25 +144,13 @@ def test_REQ_PAY_02_03_05_deadline(client, minutes, expected):
 
 def test_REQ_RFD_01_04_05_06_refund_failed_retry(client):
     _, ticket = paid(client)
+    client.post("/__test__/refund-result", json={"success": False})
     refund = client.post(f"/api/tickets/{ticket}/refund").json()
-    assert refund["status"] == "退款处理中"
+    assert refund["status"] == "退款失败"
     assert client.get("/api/tickets").json()[0]["status"] == "已退票"
     again = client.post(f"/api/tickets/{ticket}/refund")
     assert again.status_code == 422 and again.json()["code"] == "REFUND_NOT_ALLOWED"
-    result = client.post(
-        "/__test__/refund-result", json={"refund_id": refund["id"], "success": False}
-    ).json()
-    assert (
-        result["status"] == "退款失败"
-        and client.get("/api/tickets").json()[0]["status"] == "已退票"
-    )
-    assert client.post(f"/api/refunds/{refund['id']}/retry").json()["status"] == "退款处理中"
-    assert (
-        client.post(
-            "/__test__/refund-result", json={"refund_id": refund["id"], "success": True}
-        ).json()["status"]
-        == "退款成功"
-    )
+    assert client.post(f"/api/refunds/{refund['id']}/retry").json()["status"] == "退款成功"
     assert client.post(f"/api/refunds/{refund['id']}/retry").status_code == 409
 
 
@@ -245,8 +233,8 @@ def test_fault_switch_off_on(client, fault, enabled):
         assert len(client.get("/api/tickets").json()) == (2 if enabled else 1)
     else:
         _, ticket = paid(client)
-        item = client.post(f"/api/tickets/{ticket}/refund").json()
-        client.post("/__test__/refund-result", json={"refund_id": item["id"], "success": False})
+        client.post("/__test__/refund-result", json={"success": False})
+        client.post(f"/api/tickets/{ticket}/refund")
         assert client.get("/api/tickets").json()[0]["status"] == ("有效" if enabled else "已退票")
 
 
@@ -319,28 +307,29 @@ def test_pages_simulated_payment_and_refund(client):
     assert page.status_code == 200 and "确认模拟支付" in page.text
     r = client.post(f"/pages/pay/{order['id']}")
     assert r.status_code == 200 and "已支付" in r.text
+    assert 'id="order-status" hx-swap-oob="true">已支付' in r.text
     tickets = client.get("/api/tickets").json()
     ticket_id = tickets[0]["id"]
     assert "申请退票" in client.get("/tickets").text
     assert "确认申请退票" in client.get(f"/tickets/{ticket_id}/refund").text
+    client.post("/__test__/refund-result", json={"success": False})
     r = client.post(f"/pages/tickets/{ticket_id}/refund")
-    assert r.status_code == 200 and "退款处理中" in r.text
-    assert "退款处理中" in client.get("/refunds/1").text
-    assert (
-        client.post("/__test__/refund-result", json={"refund_id": 1, "success": False}).status_code
-        == 200
-    )
+    assert r.status_code == 200 and "退款失败" in r.text
+    assert 'id="ticket-status" hx-swap-oob="true">已退票' in r.text
+    assert "退款失败" in client.get("/refunds/1").text
     assert "重试退款" in client.get("/refunds/1").text
-    assert "退款处理中" in client.post("/pages/refunds/1/retry").text
+    retry = client.post("/pages/refunds/1/retry")
+    assert 'id="refund-status" hx-swap-oob="true">退款成功' in retry.text
 
 
 def test_REFUND_restores_seat_and_refund_failure_does_not_relock(client):
     _, ticket = paid(client)
     query = {"origin": "南京南", "destination": "上海虹桥", "day": "2026-11-05"}
     assert client.get("/api/trains", params=query).json()[0]["available"]["二等座"] == 7
+    client.post("/__test__/refund-result", json={"success": False})
     refund = client.post(f"/api/tickets/{ticket}/refund").json()
+    assert refund["status"] == "退款失败"
     assert client.get("/api/trains", params=query).json()[0]["available"]["二等座"] == 8
-    client.post("/__test__/refund-result", json={"refund_id": refund["id"], "success": False})
     assert client.get("/api/trains", params=query).json()[0]["available"]["二等座"] == 8
     assert client.get("/api/tickets").json()[0]["status"] == "已退票"
 
@@ -381,3 +370,64 @@ def test_timeout_worker_uses_clock_without_real_wait(monkeypatch):
         assert checked.is_set()
 
     asyncio.run(exercise())
+
+
+def test_REQ_RFD_05_one_shot_failure_then_default_success_and_retry(client):
+    order = book(client, people=[1, 2]).json()
+    assert client.post("/api/orders/{}/pay".format(order["id"])).status_code == 200
+    tickets = client.get("/api/tickets").json()
+    client.post("/__test__/refund-result", json={"success": False})
+    first = client.post("/api/tickets/{}/refund".format(tickets[0]["id"])).json()
+    assert first["status"] == "退款失败"
+    assert client.get("/api/tickets").json()[0]["status"] == "已退票"
+    second = client.post("/api/tickets/{}/refund".format(tickets[1]["id"])).json()
+    assert second["status"] == "退款成功"
+    assert client.post("/api/refunds/{}/retry".format(first["id"])).json()["status"] == "退款成功"
+    r = client.post("/api/refunds/{}/retry".format(second["id"]))
+    assert r.status_code == 409 and r.json()["code"] == "INVALID_TRANSITION"
+
+
+def test_failed_request_does_not_consume_preselected_outcome(client):
+    _, ticket = paid(client)
+    client.post("/__test__/refund-result", json={"success": False})
+    assert client.post("/api/tickets/999/refund").status_code == 404
+    assert client.post(f"/api/tickets/{ticket}/refund").json()["status"] == "退款失败"
+
+
+def test_v13_resource_error_codes(client):
+    assert client.post("/api/tickets/999/refund").json()["code"] == "TICKET_NOT_FOUND"
+    assert client.get("/api/refunds/999").json()["code"] == "REFUND_NOT_FOUND"
+    assert client.post("/api/refunds/999/retry").json()["code"] == "REFUND_NOT_FOUND"
+
+
+def test_formal_mode_refund_page_defaults_to_success(tmp_path):
+    from trainlab.domain import SHANGHAI
+
+    app = create_app(str(tmp_path / "normal.db"), test_mode=False)
+    app.state.clock.value = datetime(2026, 11, 1, 0, 0, tzinfo=SHANGHAI)
+    with TestClient(app) as c:
+        order = book(c).json()
+        assert c.post(f"/api/orders/{order['id']}/pay").status_code == 200
+        ticket = c.get("/api/tickets").json()[0]["id"]
+        r = c.post(f"/pages/tickets/{ticket}/refund")
+        assert r.status_code == 200 and "退款成功" in r.text
+        assert c.get("/api/refunds/1").json()["status"] == "退款成功"
+
+
+def test_t101_page_names_preview_and_htmx_results(client):
+    order = book(client, people=[1, 2]).json()
+    payment = client.get(f"/pay/{order['id']}").text
+    assert "<h1>模拟支付</h1>" in payment and 'hx-target="#result"' in payment
+    client.post(f"/api/orders/{order['id']}/pay")
+    tickets = client.get("/api/tickets").json()
+    listing = client.get("/tickets").text
+    for item in tickets:
+        assert f"申请退票（客票 {item['id']}）" in listing
+    page = client.get(f"/tickets/{tickets[0]['id']}/refund").text
+    # Departure is 4 days and 8 hours away: 5%, 124.80 rounds down to 6.00.
+    assert "预计费率 5.00%" in page and "手续费 6.00 元" in page and "退款金额 118.80 元" in page
+    assert 'hx-target="#result"' in page and "<h1>申请退票" in page
+    client.post(f"/api/tickets/{tickets[0]['id']}/refund")
+    assert "已不可退" in client.get("/tickets").text
+    result_page = client.get("/refunds/1").text
+    assert "<h1>退票申请状态</h1>" in result_page and "退款成功" in result_page

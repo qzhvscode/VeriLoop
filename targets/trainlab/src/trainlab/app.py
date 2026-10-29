@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from html import escape
 from pathlib import Path
+from threading import Lock
 from typing import Annotated
 
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from trainlab.database import database, ensure_seeded, seed
 from trainlab.domain import SHANGHAI, ControlledClock, SystemClock
-from trainlab.lifecycle import expire, payment_callback, refund_result, request_refund, retry_refund
+from trainlab.lifecycle import expire, fee, payment_callback, request_refund, retry_refund
 from trainlab.models import Order, Passenger, RefundRequest, Ticket, TrainRun
 from trainlab.rules import RuleError
 from trainlab.services import ResourceError, book, cancel, detail, search
@@ -74,7 +75,6 @@ class FaultChange(BaseModel):
 
 class RefundResult(BaseModel):
     success: bool
-    refund_id: int | None = None
 
 
 def create_app(db_path: str | None = None, test_mode: bool | None = None) -> FastAPI:
@@ -82,6 +82,7 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
     clock = ControlledClock(SystemClock())
     faults: set[str] = set()
     next_refund_result: list[bool] = []
+    refund_lock = Lock()
     enabled = (os.environ.get("TRAINLAB_TEST_MODE") == "1") if test_mode is None else test_mode
 
     @asynccontextmanager
@@ -157,7 +158,8 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
             raise HTTPException(status_code=404)
         seed(engine, clock.now())
         faults.clear()
-        next_refund_result.clear()
+        with refund_lock:
+            next_refund_result.clear()
         return {"status": "ok"}
 
     @app.post("/__test__/clock")
@@ -200,11 +202,9 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
     def set_refund_result(data: RefundResult):
         if not enabled:
             raise HTTPException(status_code=404)
-        if data.refund_id is None:
+        with refund_lock:
             next_refund_result[:] = [data.success]
-            return {"next_success": data.success}
-        with Session(engine) as session:
-            return refund_result(session, data.refund_id, data.success, faults)
+        return {"next_success": data.success}
 
     @app.post("/api/orders/{order_id}/pay")
     def pay(order_id: int):
@@ -235,12 +235,11 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
 
     @app.post("/api/tickets/{ticket_id}/refund")
     def refund(ticket_id: int):
-        with Session(engine) as session:
-            result = request_refund(session, clock, ticket_id, faults)
-        if next_refund_result:
-            success = next_refund_result.pop(0)
+        with refund_lock:
+            success = next_refund_result[0] if next_refund_result else True
             with Session(engine) as session:
-                result.update(refund_result(session, result["id"], success, faults))
+                result = request_refund(session, clock, ticket_id, faults, success)
+            next_refund_result.clear()
         return result
 
     @app.get("/api/refunds/{refund_id}")
@@ -259,12 +258,11 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
 
     @app.post("/api/refunds/{refund_id}/retry")
     def retry(refund_id: int):
-        with Session(engine) as session:
-            result = retry_refund(session, refund_id)
-        if next_refund_result:
-            success = next_refund_result.pop(0)
+        with refund_lock:
+            success = next_refund_result[0] if next_refund_result else True
             with Session(engine) as session:
-                result.update(refund_result(session, refund_id, success, faults))
+                result = retry_refund(session, refund_id, faults, success)
+            next_refund_result.clear()
         return result
 
     @app.get("/pay/{order_id}", response_class=HTMLResponse)
@@ -277,8 +275,10 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
     def page_pay(order_id: int):
         try:
             result = pay(order_id)
+            order_status = "已支付" if result["result"] == "已支付" else "已取消"
             return HTMLResponse(
                 f"支付结果：{escape(result['result'])} <a href='/tickets'>查看我的客票</a>"
+                f'<span id="order-status" hx-swap-oob="true">{order_status}</span>'
             )
         except (RuleError, ResourceError) as exc:
             return HTMLResponse(
@@ -298,18 +298,33 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
             ticket = session.get(Ticket, ticket_id)
             if ticket is None:
                 raise ResourceError("TICKET_NOT_FOUND", "客票不存在")
+            order = session.get(Order, ticket.order_id)
+            run = session.get(TrainRun, order.run_id)
+            rate, fee_amount = fee(
+                ticket.price, run.departure, clock.now().replace(tzinfo=None), "F-04" in faults
+            )
             return auto.TemplateResponse(
-                request=request, name="refund.html", context={"ticket": ticket}
+                request=request,
+                name="refund.html",
+                context={
+                    "ticket": ticket,
+                    "rate": rate * 100,
+                    "fee": fee_amount,
+                    "amount": ticket.price - fee_amount,
+                },
             )
 
     @app.post("/pages/tickets/{ticket_id}/refund", response_class=HTMLResponse)
     def page_refund(ticket_id: int):
         try:
             result = refund(ticket_id)
+            with Session(engine) as session:
+                ticket_status = session.get(Ticket, ticket_id).status
             return HTMLResponse(
                 f"退票申请 {result['id']}：{escape(str(result['status']))}，"
                 f"手续费 {escape(result['fee'])} 元。 "
                 f"<a href='/refunds/{result['id']}'>查看退票状态</a>"
+                f'<span id="ticket-status" hx-swap-oob="true">{escape(ticket_status)}</span>'
             )
         except (RuleError, ResourceError) as exc:
             return HTMLResponse(
@@ -327,7 +342,10 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
     def page_retry(refund_id: int):
         try:
             result = retry(refund_id)
-            return HTMLResponse(f"申请状态：{escape(str(result['status']))}")
+            status = escape(str(result["status"]))
+            return HTMLResponse(
+                f'申请状态：{status}<span id="refund-status" hx-swap-oob="true">{status}</span>'
+            )
         except ResourceError as exc:
             return HTMLResponse(
                 f"{escape(exc.message)}（{escape(exc.code)}）", status_code=exc.status_code

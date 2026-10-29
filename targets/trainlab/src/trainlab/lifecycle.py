@@ -151,7 +151,9 @@ def payment_callback(
     return {"serial": serial, "order_id": order_id, "result": result}
 
 
-def request_refund(session: Session, clock, ticket_id: int, faults: set[str]) -> dict:
+def request_refund(
+    session: Session, clock, ticket_id: int, faults: set[str], success: bool = True
+) -> dict:
     """REQ-RFD-01～04：判断可退条件、费用并原子受理。"""
     session.execute(text("BEGIN IMMEDIATE"))
     ticket = session.get(Ticket, ticket_id)
@@ -176,6 +178,7 @@ def request_refund(session: Session, clock, ticket_id: int, faults: set[str]) ->
     )
     session.add(item)
     session.flush()
+    apply_refund_result(session, item, success, faults)
     result = {
         "id": item.id,
         "ticket_id": ticket.id,
@@ -188,33 +191,23 @@ def request_refund(session: Session, clock, ticket_id: int, faults: set[str]) ->
     return result
 
 
-def refund_result(session: Session, refund_id: int, success: bool, faults: set[str]) -> dict:
+def apply_refund_result(
+    session: Session, item: RefundRequest, success: bool, faults: set[str]
+) -> None:
     """REQ-RFD-05：退款结果不改变已退客票及已释放的席位。"""
-    session.execute(text("BEGIN IMMEDIATE"))
-    item = session.get(RefundRequest, refund_id)
-    if item is None:
-        raise ResourceError("REFUND_NOT_FOUND", "退票申请不存在")
     transition(item, "refund", "success" if success else "failure")
     if not success and "F-06" in faults:
         session.get(Ticket, item.ticket_id).status = TicketStatus.VALID
-    result = {
-        "id": item.id,
-        "ticket_id": item.ticket_id,
-        "status": item.status,
-        "fee": str(item.fee),
-        "amount": str(item.amount),
-    }
-    session.commit()
-    return result
 
 
-def retry_refund(session: Session, refund_id: int) -> dict:
+def retry_refund(session: Session, refund_id: int, faults: set[str], success: bool = True) -> dict:
     """REQ-RFD-06：仅失败的申请可重新进入处理状态。"""
     session.execute(text("BEGIN IMMEDIATE"))
     item = session.get(RefundRequest, refund_id)
     if item is None:
         raise ResourceError("REFUND_NOT_FOUND", "退票申请不存在")
     transition(item, "refund", "retry")
+    apply_refund_result(session, item, success, faults)
     result = {"id": item.id, "status": item.status}
     session.commit()
     return result
