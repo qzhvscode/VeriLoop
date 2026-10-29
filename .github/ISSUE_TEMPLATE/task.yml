@@ -14,7 +14,7 @@ body:
     id: owner
     attributes:
       label: 执行者
-      options: [GPT, Gemini, Claude, 负责人]
+      options: [后端 AI, 前端 AI, 主控 AI, 负责人]
     validations:
       required: true
   - type: input
