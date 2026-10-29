@@ -1,19 +1,913 @@
 openapi: 3.1.0
 info:
   title: VeriLoop API
-  version: 0.1.0
-  description: 接口契约。变更先改本文件并通过审查，再实现（AGENTS.md 第 1 节）。
+  version: 0.2.0
+  description: T11.1 需求模型、评审和不可变基线接口。
 paths:
   /health:
     get:
       summary: 存活检查
       responses:
-        "200":
+        '200':
           description: 服务正常
           content:
             application/json:
               schema:
                 type: object
+                required:
+                - status
+                - version
                 properties:
-                  status: { type: string, example: ok }
-                  version: { type: string, example: 0.1.0 }
+                  status:
+                    type: string
+                    example: ok
+                  version:
+                    type: string
+                    example: 0.1.0
+  /api/models:
+    post:
+      summary: 从 YAML 导入模型
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema:
+              type: string
+          text/yaml:
+            schema:
+              type: string
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: 导入成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelResponse'
+        '422':
+          description: 模型数据无效
+  /api/models/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    get:
+      summary: 查询模型与需求
+      responses:
+        '200':
+          description: 模型
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelResponse'
+        '404':
+          description: 模型不存在
+  /api/models/{id}/items:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    get:
+      summary: 查询约束条目，可按类别过滤
+      parameters:
+      - name: category
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - variables
+          - domains
+          - decision_tables
+          - state_machines
+      responses:
+        '200':
+          description: 条目列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - category
+                  - content
+                  properties:
+                    category:
+                      type: string
+                    content:
+                      type: object
+        '404':
+          description: 模型不存在
+  /api/models/{id}/validate:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    post:
+      summary: 校验模型并返回全部错误与路径
+      responses:
+        '200':
+          description: 校验结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationResult'
+        '404':
+          description: 模型不存在
+  /api/models/{id}/items/{item_id}/reviews:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    - name: item_id
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      summary: 追加评审记录
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - decision
+              - reviewer
+              - comment
+              properties:
+                decision:
+                  enum:
+                  - approved
+                  - rejected
+                  - needs_change
+                reviewer:
+                  type: string
+                comment:
+                  type: string
+      responses:
+        '201':
+          description: 评审已追加
+        '404':
+          description: 模型或条目不存在
+  /api/models/{id}/baselines:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    post:
+      summary: 验证并创建不可变基线
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - id
+              - approved_by
+              properties:
+                id:
+                  type: string
+                approved_by:
+                  type: string
+                parent:
+                  type:
+                  - string
+                  - 'null'
+                change_request:
+                  type:
+                  - string
+                  - 'null'
+      responses:
+        '201':
+          description: 基线已创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaselineResponse'
+        '409':
+          description: 校验或评审未通过
+  /api/baselines/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      summary: 查询基线快照
+      responses:
+        '200':
+          description: 基线快照
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaselineResponse'
+        '404':
+          description: 基线不存在
+    put:
+      summary: 基线不可修改
+      responses:
+        '409':
+          description: 基线不可修改
+        '404':
+          description: 基线不存在
+    patch:
+      summary: 基线不可修改
+      responses:
+        '409':
+          description: 基线不可修改
+        '404':
+          description: 基线不存在
+    delete:
+      summary: 基线不可修改
+      responses:
+        '409':
+          description: 基线不可修改
+        '404':
+          description: 基线不存在
+  /api/baselines/{a}/diff/{b}:
+    parameters:
+    - name: a
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: b
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      summary: 比较两个基线的新增、删除与修改条目
+      responses:
+        '200':
+          description: 条目差异
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiffResponse'
+        '404':
+          description: 基线不存在
+components:
+  parameters:
+    ModelId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    Action:
+      additionalProperties: false
+      properties:
+        id:
+          title: Id
+          type: string
+        text:
+          title: Text
+          type: string
+        outcome:
+          title: Outcome
+          type: string
+      required:
+      - id
+      - text
+      - outcome
+      title: Action
+      type: object
+    Assertion:
+      additionalProperties: false
+      properties:
+        target:
+          title: Target
+          type: string
+        op:
+          enum:
+          - eq
+          - ne
+          - in
+          title: Op
+          type: string
+        expr:
+          title: Expr
+          type: string
+      required:
+      - target
+      - op
+      - expr
+      title: Assertion
+      type: object
+    Condition:
+      additionalProperties: false
+      properties:
+        id:
+          title: Id
+          type: string
+        text:
+          title: Text
+          type: string
+        values:
+          items:
+            type: string
+          title: Values
+          type: array
+      required:
+      - id
+      - text
+      - values
+      title: Condition
+      type: object
+    DecisionTable:
+      additionalProperties: false
+      properties:
+        id:
+          title: Id
+          type: string
+        refines:
+          items:
+            type: string
+          title: Refines
+          type: array
+        origin:
+          $ref: '#/components/schemas/Origin'
+        review:
+          $ref: '#/components/schemas/Review'
+        excerpt:
+          title: Excerpt
+          type: string
+        conditions:
+          items:
+            $ref: '#/components/schemas/Condition'
+          title: Conditions
+          type: array
+        actions:
+          items:
+            $ref: '#/components/schemas/Action'
+          title: Actions
+          type: array
+        rules:
+          items:
+            $ref: '#/components/schemas/Rule'
+          title: Rules
+          type: array
+        infeasible:
+          items:
+            additionalProperties:
+              anyOf:
+              - type: string
+              - items:
+                  type: string
+                type: array
+            type: object
+          title: Infeasible
+          type: array
+      required:
+      - id
+      - refines
+      - origin
+      - review
+      - excerpt
+      - conditions
+      - actions
+      - rules
+      title: DecisionTable
+      type: object
+    FieldDomain:
+      additionalProperties: false
+      properties:
+        id:
+          title: Id
+          type: string
+        refines:
+          items:
+            type: string
+          title: Refines
+          type: array
+        origin:
+          $ref: '#/components/schemas/Origin'
+        review:
+          $ref: '#/components/schemas/Review'
+        excerpt:
+          title: Excerpt
+          type: string
+        variable:
+          title: Variable
+          type: string
+        partitions:
+          items:
+            $ref: '#/components/schemas/Partition'
+          title: Partitions
+          type: array
+        on_invalid:
+          title: On Invalid
+          type: string
+      required:
+      - id
+      - refines
+      - origin
+      - review
+      - excerpt
+      - variable
+      - partitions
+      - on_invalid
+      title: FieldDomain
+      type: object
+    Interval:
+      additionalProperties: false
+      properties:
+        lower:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Lower
+        lower_closed:
+          title: Lower Closed
+          type: boolean
+        upper:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Upper
+        upper_closed:
+          title: Upper Closed
+          type: boolean
+      required:
+      - lower
+      - lower_closed
+      - upper
+      - upper_closed
+      title: Interval
+      type: object
+    Origin:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+          - manual
+          - llm
+          title: Kind
+          type: string
+        model:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Model
+        prompt_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Prompt Version
+        generated_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Generated At
+      required:
+      - kind
+      title: Origin
+      type: object
+    Outcome:
+      additionalProperties: false
+      properties:
+        id:
+          title: Id
+          type: string
+        kind:
+          enum:
+          - accept
+          - reject
+          title: Kind
+          type: string
+        error_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Error Code
+        http_status:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          default: null
+          title: Http Status
+        assertions:
+          items:
+            $ref: '#/components/schemas/Assertion'
+          title: Assertions
+          type: array
+      required:
+      - id
+      - kind
+      title: Outcome
+      type: object
+    Partition:
+      additionalProperties: false
+      properties:
+        name:
+          title: Name
+          type: string
+        valid:
+          title: Valid
+          type: boolean
+        interval:
+          anyOf:
+          - $ref: '#/components/schemas/Interval'
+          - type: 'null'
+          default: null
+        members:
+          items:
+            type: string
+          title: Members
+          type: array
+        outcome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Outcome
+      required:
+      - name
+      - valid
+      title: Partition
+      type: object
+    Requirement:
+      additionalProperties: false
+      properties:
+        id:
+          title: Id
+          type: string
+        text:
+          title: Text
+          type: string
+      required:
+      - id
+      - text
+      title: Requirement
+      type: object
+    Review:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+          - draft
+          - approved
+          - rejected
+          - needs_change
+          title: Status
+          type: string
+        reviewer:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Reviewer
+        at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: At
+        comment:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Comment
+      required:
+      - status
+      title: Review
+      type: object
+    Rule:
+      additionalProperties: false
+      properties:
+        id:
+          title: Id
+          type: string
+        when:
+          additionalProperties:
+            anyOf:
+            - type: string
+            - items:
+                type: string
+              type: array
+          title: When
+          type: object
+        then:
+          items:
+            type: string
+          title: Then
+          type: array
+      required:
+      - id
+      - when
+      - then
+      title: Rule
+      type: object
+    State:
+      additionalProperties: false
+      properties:
+        name:
+          title: Name
+          type: string
+        initial:
+          default: false
+          title: Initial
+          type: boolean
+        final:
+          default: false
+          title: Final
+          type: boolean
+        observable:
+          default: true
+          title: Observable
+          type: boolean
+      required:
+      - name
+      title: State
+      type: object
+    StateMachine:
+      additionalProperties: false
+      properties:
+        id:
+          title: Id
+          type: string
+        refines:
+          items:
+            type: string
+          title: Refines
+          type: array
+        origin:
+          $ref: '#/components/schemas/Origin'
+        review:
+          $ref: '#/components/schemas/Review'
+        excerpt:
+          title: Excerpt
+          type: string
+        entity:
+          title: Entity
+          type: string
+        states:
+          items:
+            $ref: '#/components/schemas/State'
+          title: States
+          type: array
+        events:
+          items:
+            type: string
+          title: Events
+          type: array
+        transitions:
+          items:
+            $ref: '#/components/schemas/Transition'
+          title: Transitions
+          type: array
+        illegal_event_outcome:
+          title: Illegal Event Outcome
+          type: string
+      required:
+      - id
+      - refines
+      - origin
+      - review
+      - excerpt
+      - entity
+      - states
+      - events
+      - transitions
+      - illegal_event_outcome
+      title: StateMachine
+      type: object
+    Transition:
+      additionalProperties: false
+      properties:
+        id:
+          title: Id
+          type: string
+        source:
+          title: Source
+          type: string
+        event:
+          title: Event
+          type: string
+        guard:
+          title: Guard
+          type: string
+        target:
+          title: Target
+          type: string
+        outcome:
+          title: Outcome
+          type: string
+      required:
+      - id
+      - source
+      - event
+      - guard
+      - target
+      - outcome
+      title: Transition
+      type: object
+    Variable:
+      additionalProperties: false
+      properties:
+        id:
+          title: Id
+          type: string
+        refines:
+          items:
+            type: string
+          title: Refines
+          type: array
+        origin:
+          $ref: '#/components/schemas/Origin'
+        review:
+          $ref: '#/components/schemas/Review'
+        excerpt:
+          title: Excerpt
+          type: string
+        type:
+          enum:
+          - int
+          - decimal
+          - date
+          - duration
+          - enum
+          - string
+          - bool
+          title: Type
+          type: string
+        unit:
+          default: ''
+          title: Unit
+          type: string
+        step:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          default: null
+          title: Step
+        bounds:
+          anyOf:
+          - $ref: '#/components/schemas/Interval'
+          - type: 'null'
+          default: null
+        values:
+          items:
+            type: string
+          title: Values
+          type: array
+        definition:
+          title: Definition
+          type: string
+        control:
+          enum:
+          - input
+          - clock
+          - fixture
+          - observed
+          title: Control
+          type: string
+      required:
+      - id
+      - refines
+      - origin
+      - review
+      - excerpt
+      - type
+      - definition
+      - control
+      title: Variable
+      type: object
+    ConstraintModel:
+      additionalProperties: false
+      properties:
+        requirements:
+          items:
+            $ref: '#/components/schemas/Requirement'
+          title: Requirements
+          type: array
+        variables:
+          items:
+            $ref: '#/components/schemas/Variable'
+          title: Variables
+          type: array
+        domains:
+          items:
+            $ref: '#/components/schemas/FieldDomain'
+          title: Domains
+          type: array
+        decision_tables:
+          items:
+            $ref: '#/components/schemas/DecisionTable'
+          title: Decision Tables
+          type: array
+        state_machines:
+          items:
+            $ref: '#/components/schemas/StateMachine'
+          title: State Machines
+          type: array
+        outcomes:
+          items:
+            $ref: '#/components/schemas/Outcome'
+          title: Outcomes
+          type: array
+      required:
+      - requirements
+      - variables
+      - domains
+      - decision_tables
+      - state_machines
+      - outcomes
+      title: ConstraintModel
+      type: object
+    ModelResponse:
+      type: object
+      required:
+      - id
+      - model
+      properties:
+        id:
+          type: string
+        model:
+          $ref: '#/components/schemas/ConstraintModel'
+    ValidationResult:
+      type: object
+      required:
+      - valid
+      - errors
+      properties:
+        valid:
+          type: boolean
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
+    ValidationError:
+      type: object
+      required:
+      - rule
+      - path
+      - message
+      properties:
+        rule:
+          type: string
+        path:
+          type: string
+        message:
+          type: string
+    BaselineResponse:
+      type: object
+      required:
+      - id
+      - parent
+      - created_at
+      - approved_by
+      - change_request
+      - content_hash
+      - snapshot
+      properties:
+        id:
+          type: string
+        parent:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+        approved_by:
+          type: string
+        change_request:
+          type:
+          - string
+          - 'null'
+        content_hash:
+          type: string
+        snapshot:
+          $ref: '#/components/schemas/ConstraintModel'
+    DiffResponse:
+      type: object
+      required:
+      - added
+      - removed
+      - modified
+      properties:
+        added:
+          type: array
+          items:
+            type: string
+        removed:
+          type: array
+          items:
+            type: string
+        modified:
+          type: array
+          items:
+            type: string
