@@ -8,13 +8,14 @@
 - [x] 建立仓库、CI、协作规范（AGENTS.md）与首批 ADR
 - [x] 起草 TrainLab 业务规则基线 v0.1
 - [ ] 评审并冻结业务规则基线（T9.5）
-- [ ] 开题报告与项目计划（T9.4）
+- [x] 开题报告与项目计划（T9.4，待负责人审阅）
 
 ## 2. 完成情况
 
 | 任务 | PR / Commit | 状态 | 证据 |
 |---|---|---|---|
 | 仓库骨架、CI、RFC、ADR、基线、任务卡 | 初始提交 | 完成 | `uv run pytest` 3 passed；import-linter 2 kept |
+| 开题报告、项目计划及 Word 生成脚本 | `docs/proposal-and-plan` 分支 PR | 待审阅 | 开题报告 6 页、项目计划 9 页（Word 导出 PDF 检查版式） |
 
 ## 3. 演示步骤
 
