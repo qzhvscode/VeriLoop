@@ -4,6 +4,8 @@ __pycache__/
 *.egg-info/
 .venv/
 .pytest_cache/
+# Windows 下 pytest 默认临时目录可能无权限，改用仓库内 --basetemp 时的目录
+.pytest-*/
 .ruff_cache/
 .import_linter_cache/
 .coverage
