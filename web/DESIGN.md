@@ -1,5 +1,5 @@
 ---
-version: 1.0
+version: 1.1
 name: VeriLoop 设计规范
 description: VeriLoop 工作台与演示大屏的视觉与交互规范。暖色编辑风（奶油底、陶土色强调、衬线标题）为基调，针对测试工作台的信息密度、六类判定结论的可区分性、离线演示与可访问性做了调整。前端实现必须以本文件为准。
 
@@ -44,8 +44,8 @@ verdicts:                        # 六类判定结论（ADR-005）；fg 为文�
   SKIPPED:      { light: { fg: "#5f5d57", bg: "#ebe7e0" }, dark: { fg: "#b3afa6", bg: "#2a2926" }, icon: "circle-minus",    label: "未执行" }
 
 typography:
-  display:  { family: "'Noto Serif SC', 'Songti SC', 'SimSun', serif", weight: 600, size: 28px, lineHeight: 1.25, letterSpacing: "-0.01em" }  # 页面主标题
-  heading:  { family: "'Noto Serif SC', 'Songti SC', 'SimSun', serif", weight: 600, size: 20px, lineHeight: 1.3 }                         # 区块标题、卡片标题
+  display:  { family: "'EB Garamond VL', 'Noto Serif SC', 'Songti SC', serif", weight: 500, size: 30px, lineHeight: 1.25, letterSpacing: "0" }  # 页面主标题
+  heading:  { family: "'EB Garamond VL', 'Noto Serif SC', 'Songti SC', serif", weight: 500, size: 20px, lineHeight: 1.3 }                    # 区块标题、卡片标题
   title:    { family: "Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif", weight: 600, size: 15px, lineHeight: 1.4 }
   body:     { family: "Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif", weight: 400, size: 14px, lineHeight: 1.6 }
   small:    { family: "Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif", weight: 400, size: 13px, lineHeight: 1.5 }
@@ -111,7 +111,7 @@ layout:  { sidebar: 232px, sidebar-collapsed: 64px, topbar: 56px, content-max: 1
 
 ### 4.2 规则
 
-1. 判定结论永远以**图标 + 中文标签 + 英文代码**三者同时出现，例如"⊗ 失败 FAIL"。不允许只有色块或只有颜色点。
+1. 判定结论永远以**图标 + 中文标签 + 英文代码**三者同时出现，例如"[octagon-x 图标] 失败 FAIL"。不允许只有色块或只有颜色点。
 2. `FAIL` 额外加强：列表行左侧 4px 实色竖条、图谱节点加粗描边、统计卡片中排在第一位。其他结论不加竖条。
 3. 主色 `primary` 不用于任何判定结论；红色只属于 `FAIL`。
 4. 统一实现为一个 `VerdictBadge` 组件和一个 `VerdictLegend` 图例组件，其他地方不得自行拼颜色。
@@ -121,13 +121,33 @@ layout:  { sidebar: 232px, sidebar-collapsed: 64px, topbar: 56px, content-max: 1
 
 | 用途 | 字体 | 获取方式 | 说明 |
 |---|---|---|---|
-| 页面主标题、区块标题 | 思源宋体 Noto Serif SC（600） | npm 包 `@fontsource/noto-serif-sc` | 只用于标题。该包按 Unicode 区段拆分文件，浏览器只加载用到的部分 |
+| 页面主标题、区块标题（英文与数字） | EB Garamond（500） | `@fontsource/eb-garamond`（OFL） | 古典衬线。按 5.1 节自定义字体名 `EB Garamond VL`，放大 12% 与中文对齐 |
+| 页面主标题、区块标题（中文） | 思源宋体 Noto Serif SC（500） | `@fontsource/noto-serif-sc` | 只用于标题，字重 500（v1.0 为 600，偏重）。按 Unicode 区段拆分文件，浏览器只加载用到的部分 |
 | 英文、数字、界面文字 | Inter（400 / 500 / 600） | `@fontsource-variable/inter` | 数字使用等宽数字：`font-variant-numeric: tabular-nums` |
 | 中文正文 | 系统字体 PingFang SC / Microsoft YaHei | 无需打包 | 避免打包完整中文黑体（体积过大） |
 | 编号、金额、代码、日志 | JetBrains Mono | `@fontsource/jetbrains-mono` | 需求编号（REQ-ORD-01）、用例编号、错误码一律等宽 |
 
-- 三个字体包均为 OFL 开源许可。禁止从 Google Fonts 等在线地址加载。
-- 标题字重 600，不用负字距压缩中文。正文不用衬线体。
+- 字体包均为 OFL 开源许可。禁止从 Google Fonts 等在线地址加载。
+- 标题字重 500，不用负字距压缩中文。正文不用衬线体。
+
+### 5.1 EB Garamond 与中文的大小匹配
+
+EB Garamond 的字面偏小，同字号下英文明显比中文矮。做法：在 `index.css` 中自定义一个只覆盖拉丁字符的字体名，引用 `@fontsource/eb-garamond` 包内的字体文件并放大 12%；标题字体栈把它排在思源宋体之前，中文自动落到思源宋体。
+
+```css
+@font-face {
+  font-family: "EB Garamond VL";
+  src: url("@fontsource/eb-garamond/files/eb-garamond-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+  size-adjust: 112%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+```
+
+实现后必须确认：`npm run build` 的产物 `dist/assets/` 中出现 `eb-garamond-latin-500-normal` 的 woff2 文件。若 Vite 不能解析 CSS 中的包名路径，改为指向 `node_modules` 的相对路径，或在 TypeScript 中以 `?url` 方式导入该文件后用 `FontFace` 注册，同样设置 `sizeAdjust: "112%"`。
+
+数字、编号、金额在标题中出现时仍用等宽字体（JetBrains Mono），不用 EB Garamond 的旧式数字。
 
 ## 6. 布局
 
@@ -172,15 +192,76 @@ VeriLoop 自己的界面也要用 Playwright 按"角色 + 可访问名称"做端
 3. 所有交互元素可用键盘操作，焦点可见（2px `focus-ring` 外圈，偏移 2px）。
 4. 动画遵守 `prefers-reduced-motion`；状态变化（执行完成、出现 FAIL）同时通过 `aria-live="polite"` 区域播报文字。
 
-## 10. 禁止事项
+## 10. 状态表示（参照开源 agent 界面）
+
+参照 Vercel AI Elements（Apache-2.0）中 `tool`、`task`、`test-results`、`shimmer` 等组件的做法，所有"进行中 / 完成 / 失败"类状态统一用以下方式表达：
+
+1. **图标只用 lucide 线性图标**，尺寸 14–16px，颜色与文字同色或取判定结论色。**禁止使用 emoji 和 Unicode 符号（✓ ⊗ ⚡ ✨ 等）充当图标**——它们在不同系统上渲染不一致，也是"AI 生成感"的主要来源。
+2. **状态徽章**：圆角胶囊，内含"图标 + 文字"，底色为浅色调或中性灰（`surface-card`），不用实色大块。
+3. **进行中**：`circle-dot` 图标加慢速脉动（见第 11 节），文字写明正在做什么，例如"执行中 · TC-012"，不只写"加载中"。
+4. **大模型思考中**：使用"文字微光"（text shimmer）——一条浅色光带从左到右扫过文字，例如"正在从需求文本中抽取约束"。不使用旋转的品牌标志、打字机光标或省略号跳动。
+5. **可折叠的过程块**（如一次执行的步骤、一次大模型调用的输入输出）：标题行为"类型图标（中性灰）+ 名称 + 状态徽章 + 折叠箭头"，展开区用证据面板样式；参照 AI Elements 的 `tool` 组件。
+6. **汇总条**：一组执行结果的汇总用细长分段进度条（PASS、FAIL 等按比例分段）加数字，参照 `test-results` 组件。
+7. 文案平实：写"已完成 12 条，失败 1 条"，不写"太棒了！""✨ 智能分析完成"之类语气词。
+
+## 11. 动效
+
+### 11.1 原则
+
+- 动效只用来说明**状态变化与因果关系**（新结果到达、路径被追溯、内容展开），不做装饰。
+- 风格平稳：先快后慢的减速曲线，**不回弹、不过冲、不闪光**。
+- 遵守 `prefers-reduced-motion`：开启时关闭所有位移与循环动画，只保留瞬时状态切换。
+
+### 11.2 令牌
+
+| 令牌 | 值 | 用途 |
+|---|---|---|
+| `ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | 所有进入、展开、位移 |
+| `duration-fast` | 150ms | 悬停底色、按钮按下、焦点 |
+| `duration-base` | 200ms | 徽章出现、折叠展开、主题切换 |
+| `duration-slow` | 320ms | 页面与列表进入、路径描绘每段 |
+| `stagger` | 40ms | 列表逐项进入的间隔，最多作用于前 8 项 |
+| `shimmer` | 2s 一个周期，线性，无限循环 | 仅用于"大模型思考中" |
+
+### 11.3 采用的开源库（全部打包进前端，离线可用）
+
+| 库 | 许可 | 用途 |
+|---|---|---|
+| `motion`（原 framer-motion） | MIT | 动效引擎：进入、交错、布局过渡、文字微光 |
+| `tailwindcss-animate` | MIT | 折叠展开、弹出层的 `animate-in` / `animate-out` 类（shadcn/ui 标准做法） |
+| Vercel AI Elements（参照源码，按需复制组件） | Apache-2.0 | `shimmer`、`tool`、`task`、`test-results` 的结构与状态表示；复制的文件顶部保留许可声明 |
+| motion-primitives（参照源码，按需复制组件） | MIT | `TextShimmer`、`AnimatedGroup`、`TextEffect` 的实现方式 |
+| Magic UI（可选） | MIT | 仅 `NumberTicker`：度量卡片数字首次出现时计数到位 |
+
+不采用：animate-ui（MIT 附加 Commons Clause 限制条款，许可不标准）；任何需要在线 API key 才能安装的组件市场。复制他人组件时，在文件顶部注明来源仓库与许可。
+
+### 11.4 具体动效
+
+| 场景 | 效果 | 参数 |
+|---|---|---|
+| 页面切换、卡片与列表进入 | 淡入 + 上移 6px，逐项交错 | `duration-slow`、`stagger` |
+| 大模型抽取约束 | "文字微光"表示思考中；结果逐条淡入（每条 120ms 间隔），完成后微光消失 | `shimmer`；逐条 `duration-base` |
+| 执行队列 | 进行中项 `circle-dot` 慢速脉动；完成时图标与徽章交叉淡变为判定结论 | `duration-base` |
+| 判定结论出现 | 徽章从 96% 缩放至 100% 并淡入；`FAIL` 行左侧竖条由上向下展开 | `duration-base` |
+| 汇总进度条 | 分段宽度平滑过渡到新比例 | `duration-slow` |
+| 证据、过程块展开 | 高度展开 + 自顶部滑入 8px 并淡入；折叠箭头旋转 180° | `duration-base` |
+| 追溯路径 | 选中缺陷后，"缺陷 → 用例 → 约束 → 需求"各段连线依次描出，经过的节点描边变为 `accent` | 每段 `duration-slow`，段间 120ms |
+| 度量数字 | 首次进入页面时由 0 计数到实际值；数据刷新时不再重复计数 | 600ms |
+| 主题切换 | 背景与文字颜色过渡 | `duration-base` |
+| 悬停、按下 | 底色过渡；主按钮按下缩放到 98% | `duration-fast` |
+
+## 12. 禁止事项
 
 - 不出现第三方公司的名称、标志或商业字体。
 - 不从 CDN 加载任何资源。
 - 不写死假数据或假图表冒充完成。
 - 不用大面积陶土色色块、渐变背景、玻璃拟态、霓虹发光。
 - 不只用颜色表达判定结论。
+- 不使用 emoji 或 Unicode 符号充当图标；不写"✨ 智能""太棒了"之类的语气文案。
+- 不使用回弹、过冲、闪光、彩带、霓虹发光等动效；除"进行中"和"思考中"外不做无限循环动画。
+- 不在产品界面展示设计验证数据（如对比度数值）。
 
-## 11. 自检清单（提交 PR 前逐项确认）
+## 13. 自检清单（提交 PR 前逐项确认）
 
 - [ ] 颜色、字号、圆角、间距全部来自本文件的令牌，组件代码中没有散落的颜色值
 - [ ] 六类判定结论通过 `VerdictBadge` 统一渲染，图标、中文标签、英文代码齐全
@@ -188,3 +269,13 @@ VeriLoop 自己的界面也要用 Playwright 按"角色 + 可访问名称"做端
 - [ ] 断网后刷新页面，字体与图标正常显示
 - [ ] 1920×1080、1280×800、375 宽三种尺寸无横向滚动条
 - [ ] 每个页面的按钮与链接可访问名称唯一
+- [ ] 全部状态图标来自 lucide，界面中没有 emoji 与 Unicode 符号图标
+- [ ] 开启"减少动态效果"后，没有位移与循环动画
+- [ ] 标题中英文混排时，英文与中文视觉高度接近（EB Garamond 已按 5.1 节放大）
+
+## 修订记录
+
+| 版本 | 日期 | 变更 |
+|---|---|---|
+| 1.0 | 2026-10-29 | 初版 |
+| 1.1 | 2026-10-29 | 标题字体改为 EB Garamond（英文，放大 12%）+ 思源宋体 500（中文）；新增第 10 节状态表示（参照开源 agent 界面，禁用 emoji 图标）与第 11 节动效（motion 等开源库） |
