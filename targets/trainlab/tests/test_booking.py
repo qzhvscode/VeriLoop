@@ -18,7 +18,7 @@ def client(tmp_path):
     app = create_app(str(tmp_path / "test.db"), test_mode=True)
     with TestClient(app) as c:
         assert (
-            c.post("/__test__/clock", json={"set_time": "2026-11-01T12:00:00+08:00"}).status_code
+            c.post("/__test__/clock", json={"set_time": "2026-11-01T07:00:00+08:00"}).status_code
             == 200
         )
         assert c.post("/__test__/reset").status_code == 200
@@ -131,7 +131,7 @@ def test_REQ_ORD_03_same_station(client):
 
 @pytest.mark.parametrize(("minutes", "expected"), [(30, 422), (31, 201)])
 def test_REQ_ORD_04_sales_close_boundary(client, minutes, expected):
-    mutate(client, TrainRun, 1, departure=datetime(2026, 11, 1, 12, 0) + timedelta(minutes=minutes))
+    mutate(client, TrainRun, 1, departure=datetime(2026, 11, 1, 7, 0) + timedelta(minutes=minutes))
     r = client.post("/api/orders", json=payload())
     assert r.status_code == expected
     if expected == 422:
@@ -185,8 +185,8 @@ def test_REQ_ORD_11_deadline_amount_and_locks(client):
     r = client.post("/api/orders", json=payload([1, 2]))
     assert r.status_code == 201
     data = r.json()
-    assert data["created_at"] == "2026-11-01T12:00:00" and data["deadline"] == "2026-11-01T12:15:00"
-    assert data["amount"] == "200.00" and data["status"] == "待支付"
+    assert data["created_at"] == "2026-11-01T07:00:00" and data["deadline"] == "2026-11-01T07:15:00"
+    assert data["amount"] == "249.60" and data["status"] == "待支付"
     with Session(client.app.state.engine) as s:
         seats = s.scalars(select(Seat).where(Seat.order_id == data["id"])).all()
         assert len(seats) == 2 and all(seat.status == SeatStatus.LOCKED for seat in seats)
@@ -235,11 +235,11 @@ def test_REQ_ORD_03_REQ_ORD_05_REQ_ORD_06_REQ_ORD_07_REQ_ORD_08_REQ_ORD_09_REQ_O
 
 
 def test_test_clock_uses_shanghai_and_advances(client):
-    response = client.post("/__test__/clock", json={"set_time": "2026-11-01T04:00:00Z"})
-    assert response.json()["now"] == "2026-11-01T12:00:00+08:00"
-    response = client.post("/__test__/clock", json={"advance_minutes": 31})
-    assert response.json()["now"] == "2026-11-01T12:31:00+08:00"
-    assert client.post("/api/orders", json=payload()).json()["deadline"] == "2026-11-01T12:46:00"
+    response = client.post("/__test__/clock", json={"set_time": "2026-10-31T23:00:00Z"})
+    assert response.json()["now"] == "2026-11-01T07:00:00+08:00"
+    response = client.post("/__test__/clock", json={"advance_minutes": 29})
+    assert response.json()["now"] == "2026-11-01T07:29:00+08:00"
+    assert client.post("/api/orders", json=payload()).json()["deadline"] == "2026-11-01T07:44:00"
 
 
 def test_pages_use_same_rejection_message(client):
@@ -308,7 +308,7 @@ def test_booking_page_fields_and_error_codes(client):
     page = client.get("/booking/1").text
     assert all(
         x in page
-        for x in ["G7101", "2026-11-01", "南京南", "上海虹桥", "23:59", "示例乘车人1", "证件尾号"]
+        for x in ["G7101", "2026-11-01", "南京南", "上海虹桥", "08:00", "示例乘车人1", "证件尾号"]
     )
 
     class Labels(HTMLParser):
@@ -326,7 +326,7 @@ def test_booking_page_fields_and_error_codes(client):
 
     parser = Labels()
     parser.feed(page)
-    assert len(parser.checkboxes) == 7 and parser.checkboxes <= parser.labels
+    assert len(parser.checkboxes) == 8 and parser.checkboxes <= parser.labels
     fields = {
         "account_id": "1",
         "number": "G7101",

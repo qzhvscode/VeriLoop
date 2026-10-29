@@ -57,11 +57,12 @@ def book(
     destination: str,
     seat_class: str,
     ids: list[int],
+    faults: set[str] | None = None,
 ) -> int:
     """REQ-ORD-01 至 11: 原子校验、锁座并创建待支付订单。"""
     session.execute(text("BEGIN IMMEDIATE"))
     now = clock.now()
-    booking_request_rules(ids, travel_date, origin, destination, now)
+    booking_request_rules(ids, travel_date, origin, destination, now, faults)
     run = session.scalar(
         select(TrainRun).where(
             TrainRun.number == number,
@@ -94,8 +95,11 @@ def book(
     )
     session.add(order)
     session.flush()
+    from trainlab.lifecycle import transition
+
     for passenger_id, seat in zip(ids, seats, strict=True):
-        seat.status, seat.order_id = SeatStatus.LOCKED, order.id
+        transition(seat, "seat", "lock")
+        seat.order_id = order.id
         session.add(OrderPassenger(order_id=order.id, passenger_id=passenger_id, seat_id=seat.id))
     session.commit()
     return order.id
@@ -131,9 +135,12 @@ def cancel(session: Session, order_id: int) -> None:
         raise ResourceError("ORDER_NOT_FOUND", "订单不存在")
     if order.status != OrderStatus.PENDING:
         raise ResourceError("ORDER_NOT_CANCELLABLE", "仅待支付订单可以取消", 409)
+    from trainlab.lifecycle import transition
+
     for seat in session.scalars(
         select(Seat).where(Seat.order_id == order.id, Seat.status == SeatStatus.LOCKED)
     ):
-        seat.status, seat.order_id = SeatStatus.AVAILABLE, None
-    order.status = OrderStatus.CANCELLED
+        transition(seat, "seat", "cancel")
+        seat.order_id = None
+    transition(order, "order", "cancel")
     session.commit()

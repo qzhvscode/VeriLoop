@@ -1,0 +1,1 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>我的客票</title></head><body><h1>我的客票</h1>{% for ticket in tickets %}<p>客票 {{ ticket.id }}，乘车人 {{ ticket.passenger_id }}，{{ ticket.status }}，{{ ticket.price }} 元 <a href="/tickets/{{ ticket.id }}/refund">申请退票</a></p>{% else %}<p>暂无客票</p>{% endfor %}<a href="/">返回查询</a></body></html>
