@@ -253,7 +253,7 @@ export const DesignPreviewPage: React.FC = () => {
                 )}
                 {thinkingStep >= 4 && (
                   <div className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                    [00:05] 生成约束模型 JSON 与测试推导链闭环 (REQ-RFD-02 -&gt; dom.rfd.fee -&gt; TC-dom.rfd.fee-BVA-01)。
+                    [00:05] 生成约束模型 JSON 与测试推导链闭环 (REQ-RFD-02 -&gt; dom.refund_lead -&gt; TC-dom.refund_lead-BVA-01)。
                   </div>
                 )}
               </div>
@@ -328,9 +328,9 @@ export const DesignPreviewPage: React.FC = () => {
               </div>
               <h2 className="font-serif font-medium text-xl text-ink tracking-tight flex items-baseline gap-2 flex-wrap">
                 <span className="font-mono text-base font-semibold text-primary">
-                  REQ-ORD-01
+                  REQ-ORD-08
                 </span>
-                <span>乘车人身份与手机号有效性约束模型评审</span>
+                <span>乘车人身份与身份证校验规则约束模型评审</span>
               </h2>
             </div>
 
@@ -345,15 +345,15 @@ export const DesignPreviewPage: React.FC = () => {
                 <span className="text-muted block mb-1 font-mono">编号与金额等宽对齐（JetBrains Mono tabular-nums）：</span>
                 <div className="font-mono text-xs text-ink bg-canvas p-3 rounded border border-hairline space-y-1">
                   <div className="flex justify-between">
-                    <span>TC-dom.ord.id-ECP-01 (有效中国身份证)</span>
+                    <span>TC-dom.identity_valid-ECP-01 (有效中国身份证)</span>
                     <span className="tabular-nums font-semibold">¥186.50</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>TC-dom.rfd.fee-BVA-01 (发车前 48h 退票费 5%)</span>
+                    <span>TC-dom.refund_lead-BVA-01 (发车前 48h 退票费 5%)</span>
                     <span className="tabular-nums font-semibold">¥9.50</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>TC-dom.rfd.fee-BVA-02 (发车前 24h 退票费 10%)</span>
+                    <span>TC-dom.refund_lead-BVA-02 (发车前 24h 退票费 10%)</span>
                     <span className="tabular-nums font-semibold">¥18.70</span>
                   </div>
                 </div>
@@ -394,7 +394,7 @@ export const DesignPreviewPage: React.FC = () => {
                       <StatusBadge status="pending" />
                       <StatusBadge
                         status="running"
-                        label="执行中 · TC-dom.rfd.fee-BVA-01"
+                        label="执行中 · TC-dom.refund_lead-BVA-01"
                         pulse={!forceReducedMotion}
                       />
                       <StatusBadge status="completed" />
@@ -434,7 +434,7 @@ export const DesignPreviewPage: React.FC = () => {
                 >
                   <div className="space-y-1.5">
                     <div className="text-muted">// 输入提示词片段与参数：</div>
-                    <div className="text-ink">Prompt: REQ-ORD-01 乘车人身份约束</div>
+                    <div className="text-ink">Prompt: REQ-ORD-08 乘车人身份约束</div>
                     <div className="text-emerald-700 dark:text-emerald-400">
                       结构化提取成功: 3 条边界范围、2 处必填约束
                     </div>
@@ -442,7 +442,7 @@ export const DesignPreviewPage: React.FC = () => {
                 </ProcessBlock>
 
                 <ProcessBlock
-                  title="执行靶场测试用例 · TC-dom.rfd.fee-BVA-01"
+                  title="执行靶场测试用例 · TC-dom.refund_lead-BVA-01"
                   icon={Terminal}
                   status="FAIL"
                 >
@@ -608,10 +608,10 @@ export const DesignPreviewPage: React.FC = () => {
                 className="space-y-2 pt-2"
               >
                 {[
-                  { id: "TC-dom.ord.id-ECP-01", name: "有效身份证订票", status: "PASS" as const },
-                  { id: "TC-dom.ord.id-ECP-02", name: "无效校验码拦截", status: "PASS" as const },
-                  { id: "TC-dom.rfd.fee-BVA-01", name: "不足 24h 手续费计算", status: "FAIL" as const },
-                  { id: "TC-sm.rfd.state-ST-01", name: "重复申请退票 409", status: "PASS" as const },
+                  { id: "TC-dom.identity_valid-ECP-01", name: "有效身份证订票", status: "PASS" as const },
+                  { id: "TC-dom.identity_valid-ECP-02", name: "无效校验码拦截", status: "PASS" as const },
+                  { id: "TC-dom.refund_lead-BVA-01", name: "不足 24h 手续费计算", status: "FAIL" as const },
+                  { id: "TC-sm.ticket-ST-01", name: "重复退票 422", status: "PASS" as const },
                 ].map((item) => (
                   <motion.div
                     key={item.id}
@@ -663,7 +663,7 @@ export const DesignPreviewPage: React.FC = () => {
                       <span className="font-mono text-[11px] text-muted block">
                         断言失败案例：
                       </span>
-                      <span className="font-medium text-ink">TC-dom.rfd.fee-BVA-01 判定结果</span>
+                      <span className="font-medium text-ink">TC-dom.refund_lead-BVA-01 判定结果</span>
                     </div>
                     <motion.div
                       key={`verdict-${verdictAnimateKey}`}
