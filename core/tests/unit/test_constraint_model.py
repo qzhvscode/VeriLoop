@@ -99,6 +99,29 @@ def test_payment_transition_outcomes_cover_refund_and_duplicate_tickets(model):
     assert duplicate["payment.response_difference_count"] == "0"
 
 
+def test_t113_review_fixes_reject_and_refund_observable_effects(model):
+    outcomes = {item["id"]: item for item in model["outcomes"]}
+
+    def assertions(outcome_id):
+        return {item["target"]: item["expr"] for item in outcomes[outcome_id]["assertions"]}
+
+    assert assertions("out.reject_req_ord_10")["order.new_locked_seat_count"] == "0"
+    assert assertions("out.reject_req_pay_01")["order.status"] == "'待支付'"
+    assert assertions("out.reject_req_rfd_01")["refund.new_request_count"] == "0"
+    failed = assertions("out.sm_refund_request_t3")
+    assert failed["refund.status"] == "'退款失败'"
+    assert failed["ticket.status"] == "'已退票'"
+    assert failed["refund.original_seat_reclaimed_count"] == "0"
+    machine = next(x for x in model["state_machines"] if x["id"] == "sm.refund_request")
+    transitions = {t["id"]: t["outcome"] for t in machine["transitions"]}
+    assert transitions["sm.refund_request/T1"] == "out.refund_accepted"
+    assert transitions["sm.refund_request/T4"] == "out.refund_retry_accepted"
+    assert assertions("out.refund_retry_accepted") == {
+        "ticket.status": "'已退票'",
+        "refund.original_seat_reclaimed_count": "0",
+    }
+
+
 def test_payment_success_and_order_cancellation_outcomes(model):
     outcomes = {item["id"]: item for item in model["outcomes"]}
     observations = {item["id"]: item for item in model["observations"]}
