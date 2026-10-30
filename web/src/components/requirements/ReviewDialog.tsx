@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { ReviewStatus, submitReview } from "@/api/models";
+import { useDialogAccessibility } from "@/hooks/useDialogAccessibility";
 import { X, CheckCircle2, AlertCircle, XCircle, Loader2 } from "lucide-react";
 
 interface ReviewDialogProps {
@@ -24,12 +25,18 @@ export const ReviewDialog: React.FC<ReviewDialogProps> = ({
       ? currentStatus
       : "approved"
   );
+  // 建议 4：评审人输入框默认留空，或记住上次输入的值，不预填任何角色身份
   const [reviewer, setReviewer] = useState<string>(() => {
-    return localStorage.getItem("veriloop_reviewer") || "负责人";
+    return localStorage.getItem("veriloop_reviewer") || "";
   });
   const [comment, setComment] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const { dialogRef } = useDialogAccessibility({
+    isOpen,
+    onClose,
+  });
 
   if (!isOpen) return null;
 
@@ -65,13 +72,16 @@ export const ReviewDialog: React.FC<ReviewDialogProps> = ({
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="review-dialog-title"
+      role="presentation"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-hairline bg-surface-card p-6 shadow-xl space-y-5 animate-in fade-in-50 zoom-in-95 duration-150"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="review-dialog-title"
+        tabIndex={-1}
+        className="w-full max-w-lg rounded-xl border border-hairline bg-surface-card p-6 shadow-xl space-y-5 animate-in fade-in-50 zoom-in-95 duration-150 focus:outline-none"
       >
         <div className="flex items-center justify-between pb-3 border-b border-hairline">
           <div>
@@ -112,7 +122,7 @@ export const ReviewDialog: React.FC<ReviewDialogProps> = ({
                 }`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-                <span>通过 (Approved)</span>
+                <span>通过</span>
               </button>
 
               <button
@@ -126,7 +136,7 @@ export const ReviewDialog: React.FC<ReviewDialogProps> = ({
                 }`}
               >
                 <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-                <span>需修改 (Change)</span>
+                <span>需修改</span>
               </button>
 
               <button
@@ -140,7 +150,7 @@ export const ReviewDialog: React.FC<ReviewDialogProps> = ({
                 }`}
               >
                 <XCircle className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-400" aria-hidden="true" />
-                <span>驳回 (Rejected)</span>
+                <span>驳回</span>
               </button>
             </div>
           </div>
@@ -155,7 +165,7 @@ export const ReviewDialog: React.FC<ReviewDialogProps> = ({
               type="text"
               value={reviewer}
               onChange={(e) => setReviewer(e.target.value)}
-              placeholder="请输入评审人姓名（例如：负责人）"
+              placeholder="请输入评审人姓名（留空不预填）"
               className="w-full h-9 px-3 rounded-md border border-hairline bg-canvas text-xs text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>

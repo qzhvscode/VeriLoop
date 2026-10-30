@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { BaselineResponse, createBaseline } from "@/api/models";
+import { useDialogAccessibility } from "@/hooks/useDialogAccessibility";
 import { X, ShieldCheck, AlertCircle, Loader2 } from "lucide-react";
 
 interface CreateBaselineDialogProps {
@@ -22,11 +23,19 @@ export const CreateBaselineDialog: React.FC<CreateBaselineDialogProps> = ({
   onSuccess,
 }) => {
   const [baselineId, setBaselineId] = useState<string>("TL-B1");
-  const [approvedBy, setApprovedBy] = useState<string>("负责人");
+  // 建议 4：批准人输入框默认留空或记住上次输入，不预填任何具体角色身份
+  const [approvedBy, setApprovedBy] = useState<string>(() => {
+    return localStorage.getItem("veriloop_approved_by") || "";
+  });
   const [parent, setParent] = useState<string>("");
   const [changeRequest, setChangeRequest] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const { dialogRef } = useDialogAccessibility({
+    isOpen,
+    onClose,
+  });
 
   if (!isOpen) return null;
 
@@ -55,6 +64,7 @@ export const CreateBaselineDialog: React.FC<CreateBaselineDialogProps> = ({
     try {
       setIsSubmitting(true);
       setError(null);
+      localStorage.setItem("veriloop_approved_by", approvedBy.trim());
       const res = await createBaseline(modelId, {
         id: baselineId.trim(),
         approved_by: approvedBy.trim(),
@@ -73,12 +83,17 @@ export const CreateBaselineDialog: React.FC<CreateBaselineDialogProps> = ({
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="baseline-dialog-title"
+      role="presentation"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
     >
-      <div className="w-full max-w-lg rounded-xl border border-hairline bg-surface-card p-6 shadow-xl space-y-5 animate-in fade-in-50 zoom-in-95 duration-150">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="baseline-dialog-title"
+        tabIndex={-1}
+        className="w-full max-w-lg rounded-xl border border-hairline bg-surface-card p-6 shadow-xl space-y-5 animate-in fade-in-50 zoom-in-95 duration-150 focus:outline-none"
+      >
         <div className="flex items-center justify-between pb-3 border-b border-hairline">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-primary" aria-hidden="true" />
@@ -139,7 +154,7 @@ export const CreateBaselineDialog: React.FC<CreateBaselineDialogProps> = ({
               type="text"
               value={approvedBy}
               onChange={(e) => setApprovedBy(e.target.value)}
-              placeholder="例如：负责人"
+              placeholder="例如：演示数据"
               className="w-full h-9 px-3 rounded-md border border-hairline bg-canvas text-xs text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>

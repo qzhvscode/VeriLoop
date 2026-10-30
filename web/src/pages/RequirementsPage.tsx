@@ -39,13 +39,11 @@ type ItemCategory = "variables" | "domains" | "decision_tables" | "state_machine
 type AnyItem = Variable | FieldDomain | DecisionTable | StateMachine;
 
 export const RequirementsPage: React.FC = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryModelId = searchParams.get("id") || searchParams.get("model_id");
 
-  // 当前加载的模型 ID（优先取 URL 参数，次取 localStorage 缓存）
-  const [modelId, setModelId] = useState<string | null>(() => {
-    return queryModelId || localStorage.getItem("veriloop_active_model_id");
-  });
+  // 当前加载的模型 ID：严格根据 URL 中的 ?id= 定位模型，不通过 localStorage 自行补救
+  const [modelId, setModelId] = useState<string | null>(queryModelId);
   const [modelData, setModelData] = useState<ConstraintModel | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +69,14 @@ export const RequirementsPage: React.FC = () => {
   const [reqSearch, setReqSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<"all" | ItemCategory>("all");
 
+  // 支持通过 URL ?dialog=... 参数直达特定对话框（便于自动化截图与深层链接）
+  const dialogParam = searchParams.get("dialog");
+  useEffect(() => {
+    if (dialogParam === "import") setIsImportOpen(true);
+    else if (dialogParam === "baseline") setIsBaselineOpen(true);
+    else if (dialogParam === "diff") setIsDiffOpen(true);
+  }, [dialogParam]);
+
   // 执行模型校验
   const runValidation = useCallback(async (id: string) => {
     try {
@@ -92,7 +98,6 @@ export const RequirementsPage: React.FC = () => {
       const res = await getModel(id);
       setModelData(res.model);
       setModelId(id);
-      localStorage.setItem("veriloop_active_model_id", id);
 
       // 默认选中第一个需求
       if (res.model.requirements && res.model.requirements.length > 0 && !selectedReqId) {
@@ -110,12 +115,15 @@ export const RequirementsPage: React.FC = () => {
     }
   }, [runValidation, selectedReqId]);
 
-  // 初始加载
+  // 当 URL 中的 id 参数变化时加载模型
   useEffect(() => {
-    if (modelId) {
-      loadModel(modelId);
+    if (queryModelId) {
+      loadModel(queryModelId);
+    } else {
+      setModelId(null);
+      setModelData(null);
     }
-  }, [modelId, loadModel]);
+  }, [queryModelId, loadModel]);
 
   // 所有约束条目扁平化映射
   const allItemsWithCategory = useMemo(() => {
@@ -129,6 +137,12 @@ export const RequirementsPage: React.FC = () => {
 
     return list;
   }, [modelData]);
+
+  useEffect(() => {
+    if (dialogParam === "review" && allItemsWithCategory.length > 0 && !reviewTarget) {
+      setReviewTarget(allItemsWithCategory[0] ?? null);
+    }
+  }, [dialogParam, allItemsWithCategory, reviewTarget]);
 
   // 统计评审进度
   const reviewStats = useMemo(() => {
@@ -216,11 +230,11 @@ export const RequirementsPage: React.FC = () => {
     return "";
   }, [modelData, allItemsWithCategory, reviewStats, validationResult]);
 
-  // 导入成功回调
+  // 导入成功回调：同步写入 URL query 参数以维持当前模型状态
   const handleImportSuccess = (res: ModelResponse) => {
     setModelId(res.id);
     setModelData(res.model);
-    localStorage.setItem("veriloop_active_model_id", res.id);
+    setSearchParams({ id: res.id });
     if (res.model.requirements && res.model.requirements.length > 0) {
       setSelectedReqId(res.model.requirements[0]?.id ?? null);
     }

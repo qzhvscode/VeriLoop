@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { DiffResponse, getBaselineDiff } from "@/api/models";
+import { useDialogAccessibility } from "@/hooks/useDialogAccessibility";
 import { X, GitCompare, Loader2, Plus, Minus, Edit, MessageSquareQuote } from "lucide-react";
 
 interface BaselineDiffDialogProps {
@@ -18,6 +19,11 @@ export const BaselineDiffDialog: React.FC<BaselineDiffDialogProps> = ({
   const [diff, setDiff] = useState<DiffResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const { dialogRef } = useDialogAccessibility({
+    isOpen,
+    onClose,
+  });
 
   if (!isOpen) return null;
 
@@ -48,12 +54,17 @@ export const BaselineDiffDialog: React.FC<BaselineDiffDialogProps> = ({
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="baseline-diff-title"
+      role="presentation"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
     >
-      <div className="w-full max-w-2xl rounded-xl border border-hairline bg-surface-card p-6 shadow-xl space-y-5 animate-in fade-in-50 zoom-in-95 duration-150 max-h-[85vh] flex flex-col">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="baseline-diff-title"
+        tabIndex={-1}
+        className="w-full max-w-2xl rounded-xl border border-hairline bg-surface-card p-6 shadow-xl space-y-5 animate-in fade-in-50 zoom-in-95 duration-150 max-h-[85vh] flex flex-col focus:outline-none"
+      >
         <div className="flex items-center justify-between pb-3 border-b border-hairline shrink-0">
           <div className="flex items-center gap-2">
             <GitCompare className="w-5 h-5 text-primary" aria-hidden="true" />

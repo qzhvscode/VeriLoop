@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import { importModel, ModelResponse } from "@/api/models";
-import { X, UploadCloud, FileCode, Loader2, Sparkles } from "lucide-react";
-// 引入 TrainLab 官方约束模型作为开箱即用的范例
-import defaultTrainLabYaml from "../../../../core/tests/golden/trainlab/model.yaml?raw";
+import { useDialogAccessibility } from "@/hooks/useDialogAccessibility";
+import { X, UploadCloud, FileCode, Loader2 } from "lucide-react";
 
 interface ImportModelDialogProps {
   isOpen: boolean;
@@ -19,6 +18,11 @@ export const ImportModelDialog: React.FC<ImportModelDialogProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const { dialogRef } = useDialogAccessibility({
+    isOpen,
+    onClose,
+  });
+
   if (!isOpen) return null;
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -31,13 +35,6 @@ export const ImportModelDialog: React.FC<ImportModelDialogProps> = ({
       setYamlText(content);
     };
     reader.readAsText(file);
-  };
-
-  const handleLoadTrainLabPreset = () => {
-    if (defaultTrainLabYaml) {
-      setYamlText(defaultTrainLabYaml);
-      setError(null);
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -63,12 +60,17 @@ export const ImportModelDialog: React.FC<ImportModelDialogProps> = ({
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="import-model-title"
+      role="presentation"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
     >
-      <div className="w-full max-w-2xl rounded-xl border border-hairline bg-surface-card p-6 shadow-xl space-y-5 animate-in fade-in-50 zoom-in-95 duration-150 max-h-[90vh] flex flex-col">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-model-title"
+        tabIndex={-1}
+        className="w-full max-w-2xl rounded-xl border border-hairline bg-surface-card p-6 shadow-xl space-y-5 animate-in fade-in-50 zoom-in-95 duration-150 max-h-[90vh] flex flex-col focus:outline-none"
+      >
         <div className="flex items-center justify-between pb-3 border-b border-hairline shrink-0">
           <div className="flex items-center gap-2">
             <UploadCloud className="w-5 h-5 text-primary" aria-hidden="true" />
@@ -109,17 +111,6 @@ export const ImportModelDialog: React.FC<ImportModelDialogProps> = ({
                   className="sr-only"
                 />
               </label>
-
-              {defaultTrainLabYaml && (
-                <button
-                  type="button"
-                  onClick={handleLoadTrainLabPreset}
-                  className="h-8 px-3 rounded-md border border-hairline bg-surface text-ink text-xs font-medium hover:bg-surface-strong flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-focus-ring"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                  <span>载入 TrainLab 业务规则模型</span>
-                </button>
-              )}
             </div>
             <span className="text-[11px] text-muted font-mono">
               {yamlText ? `${yamlText.length} 字符` : "支持直接粘贴 YAML"}
