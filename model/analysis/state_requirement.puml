@@ -1,0 +1,18 @@
+@startuml state_requirement
+!include ../style.iuml
+hide empty description
+
+state 有效 {
+  state 未精化
+  state 已精化
+  未精化 -right-> 已精化 : 新增精化条目
+  已精化 --> 未精化 : 删除条目 [已无精化条目]
+}
+state 需澄清
+
+[*] --> 未精化 : 导入
+有效 --> 需澄清 : 标记需澄清
+需澄清 --> 已精化 : 修订原文 [有精化条目]
+需澄清 --> 未精化 : 修订原文 [无精化条目]
+有效 --> [*] : 经变更请求删除
+@enduml

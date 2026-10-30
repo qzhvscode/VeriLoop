@@ -1,0 +1,50 @@
+@startuml seq_derive
+!include ../style.iuml
+hide footbox
+skinparam sequenceMessageAlign left
+
+actor "：测试工程师" as QA
+participant "：测试设计界面" as UI <<boundary>>
+participant "：用例推导器" as Der <<control>>
+participant "：需求基线" as Base <<entity>>
+participant "：测试用例" as TC <<entity>>
+
+QA -> UI : 1: 选择基线与测试方法(基线, 方法集)
+activate UI
+UI -> Der : 1.1: 推导(基线, 方法集)
+activate Der
+Der -> TC : 1.1.1: 查找已有用例(基线, 方法集)
+activate TC
+TC --> Der : 已有用例集
+deactivate TC
+alt 已推导过
+  Der --> UI : 已保存的用例集
+else 尚未推导
+  Der -> Base : 1.1.2: 取快照()
+  activate Base
+  Base --> Der : 约束模型快照
+  deactivate Base
+  loop 对每种所选方法、每个适用的约束条目
+    Der -> Der : 1.1.3: 按方法推导(条目) : 用例
+  end
+  Der -> Der : 1.1.4: 分析覆盖(用例集)
+  Der -> Der : 1.1.5: 检查模型问题(快照)
+  Der --> UI : 用例集、覆盖情况、模型问题
+end
+deactivate Der
+UI --> QA : 待确认的用例集
+deactivate UI
+
+QA -> UI : 2: 确认用例集
+activate UI
+UI -> Der : 2.1: 保存用例集()
+activate Der
+Der -> TC ** : 2.1.1: *[对每条用例] <<create>>(编号, 推导依据, 输入, 预期结果)
+opt 存在模型问题
+  Der -> TC : 2.1.2: *[受问题影响的用例] 标为待澄清()
+end
+Der --> UI : 用例数量
+deactivate Der
+UI --> QA : 用例集已保存
+deactivate UI
+@enduml

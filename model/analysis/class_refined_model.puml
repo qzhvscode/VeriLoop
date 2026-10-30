@@ -1,0 +1,88 @@
+@startuml class_refined_model
+!include ../style.iuml
+hide circle
+skinparam classAttributeIconSize 0
+hide empty members
+
+class "需求" as Requirement {
+  需求编号 : 字符串
+  原文 : 文本
+  状态 : 需求状态
+  澄清问题 : 文本
+  --
+  标记需澄清(问题)
+  修订原文(新原文)
+}
+abstract class "约束条目" as Constraint {
+  条目编号 : 字符串
+  来源 : 手工或大模型
+  生成模型 : 字符串
+  提示词版本 : 字符串
+  评审状态 : 评审状态
+  支撑片段 : 文本
+  --
+  记录评审(结论, 意见)
+  修改内容(新内容)
+}
+class "变量" as Variable {
+  类型 : 变量类型
+  单位 : 字符串
+  步长 : 小数
+  类型范围 : 区间
+  枚举值 : 字符串序列
+  定义 : 文本
+  控制方式 : 控制方式
+}
+class "字段域" as Domain
+class "划分" as Partition {
+  名称 : 字符串
+  是否有效 : 布尔
+  取值区间 : 区间
+  成员 : 字符串序列
+}
+class "判定表" as DecisionTable {
+  条件 : 条件表
+  动作 : 动作表
+  规则 : 规则表
+  不可行组合 : 规则表
+}
+class "状态机" as StateMachine {
+  实体 : 字符串
+  状态 : 状态表
+  事件 : 字符串序列
+  迁移 : 迁移表
+  非法事件 : 非法事件表
+}
+class "预期结果" as Outcome {
+  结果编号 : 字符串
+  类别 : 接受或拒绝
+  错误码 : 字符串
+  状态码 : 整数
+  断言 : 断言表
+}
+class "观察量" as Observation {
+  观察量编号 : 字符串
+  类型 : 变量类型
+  定义 : 文本
+}
+class "评审记录" as Review {
+  结论 : 评审结论
+  评审人 : 字符串
+  评审时间 : 日期时间
+  意见 : 文本
+}
+Constraint <|-- Variable
+Constraint <|-- Domain
+Constraint <|-- DecisionTable
+Constraint <|-- StateMachine
+Constraint "0..*" -- "1..*" Requirement : 精化 >
+Domain "0..*" --> "1" Variable : 约束 >
+Domain "1" *-- "1..*" Partition
+DecisionTable "0..*" --> "1..*" Variable : 条件取自 >
+Partition "0..*" --> "0..1" Outcome : 预期 >
+Domain "0..*" --> "1" Outcome : 无效预期 >
+DecisionTable "0..*" --> "1..*" Outcome : 预期 >
+StateMachine "0..*" --> "1..*" Outcome : 预期 >
+Outcome "0..*" --> "0..*" Observation : 断言 >
+Constraint "1" *-- "0..*" Review
+@enduml

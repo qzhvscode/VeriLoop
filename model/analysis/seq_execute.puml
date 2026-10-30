@@ -1,0 +1,58 @@
+@startuml seq_execute
+!include ../style.iuml
+hide footbox
+skinparam sequenceMessageAlign left
+
+actor "：测试工程师" as QA
+participant "：执行与缺陷界面" as UI <<boundary>>
+participant "：执行编排器" as Run <<control>>
+participant "：判定器" as Judge <<control>>
+participant "：测试运行" as TR <<entity>>
+participant "：执行记录" as Rec <<entity>>
+participant "：缺陷" as Def <<entity>>
+participant "：被测系统接口" as Port <<boundary>>
+actor "：被测系统" as SUT
+
+QA -> UI : 1: 选择用例集与执行方式(用例集, 方式)
+activate UI
+UI -> Run : 1.1: 执行(用例集, 方式)
+activate Run
+Run -> TR ** : 1.1.1: <<create>>(方式)
+Run -> Port : 1.1.2: 检查连通性()
+activate Port
+Port -> SUT : 1.1.2.1: 健康检查
+Port --> Run : 是否可达
+deactivate Port
+loop 对每一条用例
+  alt 被测系统可达
+    Run -> Port : 1.1.3: 准备(复位数据, 设置时钟, 前置状态)
+    activate Port
+    Port -> SUT : 1.1.3.1: 测试支持接口调用
+    Port --> Run : 是否就绪
+    deactivate Port
+    opt 前置状态已建立
+      Run -> Port : 1.1.4: 提交输入(用例输入)
+      activate Port
+      Port -> SUT : 1.1.4.1: 业务请求
+      Port --> Run : 实际结果
+      deactivate Port
+    end
+    Run -> Judge : 1.1.5: 判定(用例, 准备结果, 实际结果)
+    activate Judge
+    Judge --> Run : 判定结论
+    deactivate Judge
+  else 被测系统不可达
+    Run -> Run : 1.1.6: 结论记为 ERROR
+  end
+  Run -> Rec ** : 1.1.7: <<create>>(用例, 实际结果, 判定结论, 证据)
+end
+Run -> TR : 1.1.8: 汇总结论()
+activate TR
+TR --> Run : 结论统计
+deactivate TR
+Run -> Def ** : 1.1.9: *[结论为 FAIL 的执行记录] <<create>>(执行记录)
+Run --> UI : 结论统计
+deactivate Run
+UI --> QA : 执行汇总
+deactivate UI
+@enduml

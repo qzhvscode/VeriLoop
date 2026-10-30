@@ -40,9 +40,11 @@ DOCUMENTS = {
     "01_开题报告.md": ("开题报告", "form"),
     "02_项目计划.md": ("项目计划", "report"),
     "03_需求获取报告.md": ("需求获取报告", "report"),
+    "04_需求分析报告.md": ("需求分析报告", "report"),
 }
 FIGURE_MAX_CM = 15.0  # 版心宽度
 FIGURE_MAX_HEIGHT_CM = 21.0
+FIGURE_DEFAULT_DPI = 180  # 与 model/style.iuml 的 skinparam dpi 一致
 
 
 # ---------------------------------------------------------------- Markdown 解析
@@ -280,12 +282,14 @@ def write_blocks(
 
 
 def write_figure(container, caption: str, path: Path) -> None:
-    """居中插入图片，宽不超过版心、高不超过一页，图题置于图下方。"""
+    """居中插入图片，宽不超过版心、高不超过一页、不放大到原始尺寸以上，图题置于图下方。"""
     from PIL import Image
 
     with Image.open(path) as image:
         width_px, height_px = image.size
-    width_cm = min(FIGURE_MAX_CM, FIGURE_MAX_HEIGHT_CM * width_px / height_px)
+        dpi = float(image.info.get("dpi", (FIGURE_DEFAULT_DPI,))[0]) or FIGURE_DEFAULT_DPI
+    natural_cm = width_px / dpi * 2.54
+    width_cm = min(FIGURE_MAX_CM, FIGURE_MAX_HEIGHT_CM * width_px / height_px, natural_cm)
     paragraph = container.add_paragraph()
     paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
     paragraph.paragraph_format.keep_with_next = True
