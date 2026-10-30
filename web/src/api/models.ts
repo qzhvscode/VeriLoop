@@ -1,0 +1,303 @@
+import { apiFetch } from "./client";
+
+/**
+ * 约束模型与基线数据契约（严格对齐 SPEC-001 与 docs/api/openapi.yaml）
+ */
+
+export type ReviewStatus = "draft" | "approved" | "rejected" | "needs_change";
+
+export interface ReviewRecord {
+  status: ReviewStatus;
+  reviewer?: string | null;
+  at?: string | null;
+  comment?: string | null;
+}
+
+export interface Origin {
+  kind: "manual" | "llm";
+  model?: string | null;
+  prompt_version?: string | null;
+  generated_at?: string | null;
+}
+
+export interface Requirement {
+  id: string;
+  text: string;
+}
+
+export interface Interval {
+  lower: number | string | null;
+  lower_closed: boolean;
+  upper: number | string | null;
+  upper_closed: boolean;
+}
+
+export interface Partition {
+  name: string;
+  valid: boolean;
+  interval?: Interval | null;
+  members?: string[];
+  outcome?: string | null;
+}
+
+export interface FieldDomain {
+  id: string;
+  refines: string[];
+  origin: Origin;
+  review: ReviewRecord;
+  excerpt: string;
+  variable: string;
+  partitions: Partition[];
+  on_invalid: string;
+  on_valid?: string | null;
+}
+
+export interface Condition {
+  id: string;
+  text: string;
+  values: string[];
+}
+
+export interface Action {
+  id: string;
+  text: string;
+  outcome: string;
+}
+
+export interface Rule {
+  id: string;
+  when: Record<string, string | string[]>;
+  then: string[];
+}
+
+export interface DecisionTable {
+  id: string;
+  refines: string[];
+  origin: Origin;
+  review: ReviewRecord;
+  excerpt: string;
+  conditions: Condition[];
+  actions: Action[];
+  rules: Rule[];
+  infeasible?: Record<string, string | string[]>[];
+}
+
+export interface State {
+  name: string;
+  initial?: boolean;
+  final?: boolean;
+  observable?: boolean;
+}
+
+export interface Transition {
+  id: string;
+  source: string;
+  event: string;
+  guard: string;
+  target: string;
+  outcome: string;
+}
+
+export interface IllegalEvent {
+  state: string;
+  event: string;
+  outcome: string;
+  refines?: string[];
+}
+
+export interface StateMachine {
+  id: string;
+  refines: string[];
+  origin: Origin;
+  review: ReviewRecord;
+  excerpt: string;
+  entity: string;
+  states: State[];
+  events: string[];
+  transitions: Transition[];
+  illegal_event_outcome: string;
+  illegal_events?: IllegalEvent[];
+}
+
+export interface Variable {
+  id: string;
+  refines: string[];
+  origin: Origin;
+  review: ReviewRecord;
+  excerpt: string;
+  type: "int" | "decimal" | "date" | "duration" | "enum" | "string" | "bool";
+  unit?: string;
+  step?: number | string | null;
+  bounds?: Interval | null;
+  values?: string[];
+  definition: string;
+  control: "input" | "clock" | "fixture" | "observed";
+}
+
+export interface Assertion {
+  target: string;
+  op: "eq" | "ne" | "in";
+  expr: string;
+}
+
+export interface Outcome {
+  id: string;
+  kind: "accept" | "reject";
+  error_code?: string | null;
+  http_status?: number | null;
+  assertions?: Assertion[];
+}
+
+export interface Observation {
+  id: string;
+  type: string;
+  definition: string;
+}
+
+export interface ConstraintModel {
+  requirements: Requirement[];
+  variables: Variable[];
+  domains: FieldDomain[];
+  decision_tables: DecisionTable[];
+  state_machines: StateMachine[];
+  outcomes: Outcome[];
+  observations?: Observation[];
+}
+
+export interface ModelResponse {
+  id: string;
+  model: ConstraintModel;
+}
+
+export interface ValidationError {
+  rule: string;
+  path: string;
+  message: string;
+}
+
+export interface ValidationResult {
+  valid: boolean;
+  errors: ValidationError[];
+}
+
+export interface BaselineResponse {
+  id: string;
+  parent: string | null;
+  created_at: string;
+  approved_by: string;
+  change_request: string | null;
+  content_hash: string;
+  snapshot: ConstraintModel;
+}
+
+export interface DiffResponse {
+  added: string[];
+  removed: string[];
+  modified: string[];
+  review_changed: string[];
+}
+
+export interface ConstraintItemEntry {
+  category: "variables" | "domains" | "decision_tables" | "state_machines";
+  content: Variable | FieldDomain | DecisionTable | StateMachine;
+}
+
+export interface ReviewSubmission {
+  decision: "approved" | "rejected" | "needs_change";
+  reviewer: string;
+  comment: string;
+}
+
+export interface CreateBaselinePayload {
+  id: string;
+  approved_by: string;
+  parent?: string | null;
+  change_request?: string | null;
+}
+
+/**
+ * 导入模型 YAML
+ */
+export async function importModel(yamlContent: string): Promise<ModelResponse> {
+  return apiFetch<ModelResponse>("/api/models", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/yaml",
+    },
+    body: yamlContent,
+  });
+}
+
+/**
+ * 获取模型详情
+ */
+export async function getModel(id: string): Promise<ModelResponse> {
+  return apiFetch<ModelResponse>(`/api/models/${id}`);
+}
+
+/**
+ * 获取模型约束条目
+ */
+export async function getModelItems(
+  id: string,
+  category?: "variables" | "domains" | "decision_tables" | "state_machines"
+): Promise<ConstraintItemEntry[]> {
+  const query = category ? `?category=${category}` : "";
+  return apiFetch<ConstraintItemEntry[]>(`/api/models/${id}/items${query}`);
+}
+
+/**
+ * 校验模型完整性 (V1–V10)
+ */
+export async function validateModel(id: string): Promise<ValidationResult> {
+  return apiFetch<ValidationResult>(`/api/models/${id}/validate`, {
+    method: "POST",
+  });
+}
+
+/**
+ * 提交针对特定条目的评审意见
+ */
+export async function submitReview(
+  modelId: string,
+  itemId: string,
+  data: ReviewSubmission
+): Promise<{
+  item_id: string;
+  decision: string;
+  reviewer: string;
+  at: string;
+  comment: string;
+}> {
+  return apiFetch(`/api/models/${modelId}/items/${itemId}/reviews`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * 建立不可变需求基线
+ */
+export async function createBaseline(
+  modelId: string,
+  data: CreateBaselinePayload
+): Promise<BaselineResponse> {
+  return apiFetch<BaselineResponse>(`/api/models/${modelId}/baselines`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * 获取基线快照详情
+ */
+export async function getBaseline(id: string): Promise<BaselineResponse> {
+  return apiFetch<BaselineResponse>(`/api/baselines/${id}`);
+}
+
+/**
+ * 获取两份基线的对比差异 (added, removed, modified, review_changed)
+ */
+export async function getBaselineDiff(a: string, b: string): Promise<DiffResponse> {
+  return apiFetch<DiffResponse>(`/api/baselines/${a}/diff/${b}`);
+}
