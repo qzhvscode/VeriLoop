@@ -5,6 +5,7 @@ source:
   model: core/tests/golden/trainlab/model.yaml
   derivation: 人工逐项从已冻结的规则推导，未运行 M1 算法
   methodology: 项目工程化约定；教材第12章正文未核验，不宣称为教材原文
+  specification: SPEC-002 v0.1
   boundary_policy: 按各分界点取边界值及其前后一个步长；仅保留变量允许的输入，合并重复点
   note: 取点和预期已完成静态复核；模型评审记录已持久化，需求基线尚未建立
 fixtures:
@@ -33,11 +34,11 @@ fields:
     - {value: 6, covers: '5 + 1', expected: out.reject_req_ord_01}
   dom.refund_lead:
     equivalence_classes:
-    - {class: invalid_departed, interval: '(-inf, 0]', example: -1, expected: out.reject_req_rfd_01}
-    - {class: lt24h, interval: '(0, 1440)', example: 60, expected: out.refund_rate20, fee_yuan: '25.00'}
-    - {class: 24to48h, interval: '[1440, 2880)', example: 1500, expected: out.refund_rate10, fee_yuan: '12.50'}
-    - {class: 48to192h, interval: '[2880, 11520)', example: 3000, expected: out.refund_rate5, fee_yuan: '6.00'}
-    - {class: ge192h, interval: '[11520, +inf)', example: 12000, expected: out.refund_free, fee_yuan: '0.00'}
+    - {class: invalid_below, interval: '(-inf, 0]', example: 0, expected: out.reject_req_rfd_01}
+    - {class: lt24h, interval: '(0, 1440)', example: 720, expected: out.refund_rate20, fee_yuan: '25.00'}
+    - {class: 24to48h, interval: '[1440, 2880)', example: 2159, expected: out.refund_rate10, fee_yuan: '12.50'}
+    - {class: 48to192h, interval: '[2880, 11520)', example: 7199, expected: out.refund_rate5, fee_yuan: '6.00'}
+    - {class: ge192h, interval: '[11520, +inf)', example: 11520, expected: out.refund_free, fee_yuan: '0.00'}
     boundary_cases:
     - {value: -1, covers: '0 - 1 minute', expected: out.reject_req_rfd_01}
     - {value: 0, covers: '0 minutes', expected: out.reject_req_rfd_01}

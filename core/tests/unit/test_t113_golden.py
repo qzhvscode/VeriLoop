@@ -10,6 +10,15 @@ def test_t113_golden_cases_cover_declared_boundaries_and_reference_outcomes():
     outcomes = {outcome["id"] for outcome in model["outcomes"]}
     fields = golden["fields"]
     assert set(fields) == {"dom.passenger_count", "dom.refund_lead"}
+    assert [
+        (c["class"], c["example"]) for c in fields["dom.refund_lead"]["equivalence_classes"]
+    ] == [
+        ("invalid_below", 0),
+        ("lt24h", 720),
+        ("24to48h", 2159),
+        ("48to192h", 7199),
+        ("ge192h", 11520),
+    ]
     assert [case["value"] for case in fields["dom.passenger_count"]["boundary_cases"]] == [
         0,
         1,
