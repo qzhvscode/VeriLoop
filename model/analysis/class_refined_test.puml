@@ -1,0 +1,90 @@
+@startuml class_refined_test
+!include ../style.iuml
+hide circle
+skinparam classAttributeIconSize 0
+hide empty members
+
+class "项目" as Project {
+  名称 : 字符串
+  被测系统地址 : 字符串
+  创建时间 : 日期时间
+}
+class "需求基线" as Baseline {
+  基线编号 : 字符串
+  建立时间 : 日期时间
+  批准人 : 字符串
+  内容摘要 : 字符串
+  快照 : 文档
+  --
+  查找条目(条目编号)
+}
+class "变更请求" as ChangeRequest {
+  变更编号 : 字符串
+  问题 : 文本
+  变更内容 : 文本
+  涉及需求 : 字符串序列
+  提出时间 : 日期时间
+}
+class "测试用例" as TestCase {
+  用例编号 : 字符串
+  测试方法 : 测试方法
+  推导依据 : 文档
+  推导键 : 字符串
+  输入 : 取值表
+  前置状态 : 字符串序列
+  待澄清 : 布尔
+}
+class "执行脚本" as Script {
+  脚本内容 : 文本
+  模型名 : 字符串
+  提示词版本 : 字符串
+  消耗token数 : 整数
+  已批准 : 布尔
+  --
+  批准(审查人)
+}
+class "测试运行" as TestRun {
+  运行编号 : 字符串
+  执行方式 : 接口或页面
+  开始时间 : 日期时间
+  结束时间 : 日期时间
+  --
+  汇总结论() : 结论统计
+}
+class "执行记录" as Execution {
+  执行时间 : 日期时间
+  实际结果 : 文档
+  判定结论 : 判定结论
+  证据 : 文档
+  更正后结论 : 判定结论
+  更正理由 : 文本
+  --
+  更正结论(新结论, 理由)
+}
+class "缺陷" as Defect {
+  缺陷编号 : 字符串
+  说明 : 文本
+  状态 : 缺陷状态
+  确认时间 : 日期时间
+  --
+  确认(说明)
+  撤销(理由)
+  关闭()
+}
+class "需求" as Requirement
+abstract class "约束条目" as Constraint
+class "预期结果" as Outcome
+Project "1" *-- "1..*" Requirement
+Project "1" *-- "0..*" Baseline
+Project "1" *-- "0..*" TestRun
+Baseline "0..*" o-- "1..*" Constraint : 快照包含 >
+Baseline "0..1" -- "0..*" Baseline : 上一版本
+ChangeRequest "0..1" -- "1" Baseline : 产生 >
+TestCase "0..*" --> "1" Constraint : 推导自 >
+TestCase "0..*" --> "1" Baseline : 依据 >
+TestCase "0..*" --> "1" Outcome : 预期 >
+Script "0..1" --> "1" TestCase : 编译自 >
+TestRun "1" *-- "1..*" Execution
+Execution "0..*" --> "1" TestCase : 验证 >
+Defect "0..1" --> "1" Execution : 检出于 >
+@enduml

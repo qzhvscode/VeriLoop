@@ -1,0 +1,57 @@
+@startuml seq_baseline
+!include ../style.iuml
+hide footbox
+skinparam sequenceMessageAlign left
+
+actor "：项目负责人" as PM
+participant "：基线管理界面" as UI <<boundary>>
+participant "：基线管理器" as Ctl <<control>>
+participant "：模型校验器" as Val <<control>>
+participant "：约束条目" as Item <<entity>>
+participant "上一基线：需求基线" as Prev <<entity>>
+participant "新基线：需求基线" as New <<entity>>
+
+PM -> UI : 1: 请求建立基线(说明, 变更请求)
+activate UI
+UI -> Ctl : 1.1: 建立基线(说明, 变更请求)
+activate Ctl
+opt 已有基线
+  Ctl -> Prev : 1.1.1: 查找最近基线()
+  activate Prev
+  Prev --> Ctl : 上一基线
+  deactivate Prev
+end
+alt 已有基线且未关联变更请求
+  Ctl --> UI : 拒绝：须先提交变更请求
+else 首个基线，或已关联变更请求
+  Ctl -> Val : 1.1.2: 校验(模型)
+  activate Val
+  ref over Val, Item : 校验约束模型（UC06）
+  Val --> Ctl : 错误列表
+  deactivate Val
+  Ctl -> Item : 1.1.3: *[对每个约束条目] 取评审状态()
+  activate Item
+  Item --> Ctl : 评审状态
+  deactivate Item
+  alt 存在校验错误或未通过评审的条目
+    Ctl --> UI : 阻塞建立基线的条目
+  else 全部条目已通过且无错误
+    Ctl -> Ctl : 1.1.4: 生成规范化快照与内容摘要()
+    Ctl -> Ctl : 1.1.5: 比较(上一基线, 快照) : 差异
+    Ctl --> UI : 快照摘要与差异
+  end
+end
+deactivate Ctl
+UI --> PM : 差异待确认
+deactivate UI
+
+PM -> UI : 2: 确认建立
+activate UI
+UI -> Ctl : 2.1: 保存基线()
+activate Ctl
+Ctl -> New ** : 2.1.1: <<create>>(快照, 摘要, 上一基线, 变更请求)
+Ctl --> UI : 基线编号
+deactivate Ctl
+UI --> PM : 基线已建立
+deactivate UI
+@enduml

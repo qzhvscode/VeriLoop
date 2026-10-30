@@ -1,0 +1,12 @@
+@startuml state_defect
+!include ../style.iuml
+hide empty description
+
+[*] --> 待确认 : 执行结论为 FAIL
+待确认 --> 已确认 : 确认
+待确认 --> 已撤销 : 更正结论为 ERROR
+已确认 --> 已确认 : 回归执行 [结论仍为 FAIL]
+已确认 --> 已关闭 : 回归执行 [结论为 PASS]
+已撤销 --> [*]
+已关闭 --> [*]
+@enduml

@@ -1,0 +1,68 @@
+@startuml class_layer_model
+!include ../style.iuml
+hide circle
+hide empty members
+skinparam nodesep 25
+skinparam ranksep 70
+
+package "边界类" {
+  class "需求评审界面" as ReviewUI <<boundary>>
+  class "基线管理界面" as BaselineUI <<boundary>>
+  class "大模型服务接口" as LlmPort <<boundary>>
+}
+package "控制类" {
+  class "模型编辑控制器" as EditCtl <<control>> {
+    导入需求(需求文档)
+    保存条目(条目)
+  }
+  class "约束抽取控制器" as ExtractCtl <<control>> {
+    抽取(需求集)
+  }
+  class "评审控制器" as ReviewCtl <<control>> {
+    评审(条目, 结论, 意见)
+    汇总进度()
+  }
+  class "模型校验器" as Validator <<control>> {
+    校验(模型) : 错误列表
+  }
+  class "基线管理器" as BaselineCtl <<control>> {
+    建立基线(说明, 变更请求)
+    比较(基线1, 基线2) : 差异
+  }
+  class "变更管理器" as ChangeCtl <<control>> {
+    提交变更(问题, 内容, 涉及需求)
+  }
+}
+package "实体类" {
+  class "需求" as Requirement <<entity>>
+  class "约束条目" as Constraint <<entity>>
+  class "预期结果" as Outcome <<entity>>
+  class "观察量" as Observation <<entity>>
+  class "评审记录" as Review <<entity>>
+  class "需求基线" as Baseline <<entity>>
+  class "变更请求" as ChangeRequest <<entity>>
+}
+
+ReviewUI ..> EditCtl
+ReviewUI ..> ExtractCtl
+ReviewUI ..> ReviewCtl
+BaselineUI ..> BaselineCtl
+BaselineUI ..> ChangeCtl
+ExtractCtl ..> LlmPort
+ExtractCtl ..> Validator
+EditCtl ..> Validator
+BaselineCtl ..> Validator
+EditCtl ..> Requirement
+EditCtl ..> Constraint
+ExtractCtl ..> Constraint
+ReviewCtl ..> Constraint
+ReviewCtl ..> Review
+ReviewCtl ..> Requirement
+Validator ..> Constraint
+Validator ..> Outcome
+Validator ..> Observation
+BaselineCtl ..> Baseline
+BaselineCtl ..> Constraint
+ChangeCtl ..> ChangeRequest
+ChangeCtl ..> Requirement
+@enduml
