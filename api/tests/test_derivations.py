@@ -91,3 +91,25 @@ def test_derivation_and_model_listing(tmp_path):
                 client.get("/api/baselines/TL-B1/test-cases", params={key: "missing"}).json() == []
             )
         assert client.get("/api/baselines/missing/test-cases").status_code == 404
+        assert (
+            client.post(
+                f"/api/models/{mid}/baselines",
+                json={
+                    "id": "TL-B2",
+                    "approved_by": "负责人",
+                    "parent": "TL-B1",
+                    "change_request": "CR-001",
+                },
+            ).status_code
+            == 201
+        )
+        empty_calls = []
+
+        def empty(snapshot, baseline):
+            empty_calls.append(baseline)
+            return []
+
+        app.dependency_overrides[get_deriver] = lambda: empty
+        assert client.post("/api/baselines/TL-B2/derivations").json() == []
+        assert client.post("/api/baselines/TL-B2/derivations").json() == []
+        assert empty_calls == ["TL-B2"]
