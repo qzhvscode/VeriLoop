@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import yaml
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
@@ -17,19 +17,30 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import veriloop
+from veriloop.design.ecp_bva import derive_ecp_bva
 from veriloop.model.codec import baseline_diff, canonical_json, content_hash, load_yaml
-from veriloop.model.schema import ConstraintModel
+from veriloop.model.schema import ConstraintModel, TestCase
 from veriloop.model.validation import validate_model
 from veriloop_api.db.models import (
     BaselineRow,
     ConstraintItemRow,
+    DerivationRow,
     ModelRow,
     RequirementRow,
     ReviewRecordRow,
+    TestCaseRow,
+    TraceLinkRow,
 )
 from veriloop_api.db.session import make_engine, migrate
 
 GROUPS = ("variables", "domains", "decision_tables", "state_machines")
+
+
+def get_deriver():
+    return derive_ecp_bva
+
+
+DERIVER_DEPENDENCY = Depends(get_deriver)
 
 
 class ReviewInput(BaseModel):
@@ -97,7 +108,9 @@ def create_app(db_url: str | None = None) -> FastAPI:
         doc = json.loads(canonical_json(model))
         model_id = str(uuid4())
         with Session(engine) as session, session.begin():
-            session.add(ModelRow(id=model_id, document=doc))
+            session.add(
+                ModelRow(id=model_id, document=doc, imported_at=datetime.now(UTC).isoformat())
+            )
             session.flush()
             for item in doc["requirements"]:
                 session.add(
@@ -111,6 +124,36 @@ def create_app(db_url: str | None = None) -> FastAPI:
                         )
                     )
         return {"id": model_id, "model": doc}
+
+    @app.get("/api/models")
+    def list_models():
+        with Session(engine) as session:
+            rows = session.scalars(
+                select(ModelRow).order_by(ModelRow.imported_at.desc(), ModelRow.id)
+            ).all()
+            result = []
+            for row in rows:
+                items = [item for group in GROUPS for item in row.document[group]]
+                counts = {status: 0 for status in ("draft", "approved", "rejected", "needs_change")}
+                for item in items:
+                    counts[item["review"]["status"]] += 1
+                latest = session.scalar(
+                    select(BaselineRow.id)
+                    .where(BaselineRow.model_id == row.id)
+                    .order_by(BaselineRow.created_at.desc(), BaselineRow.id.desc())
+                    .limit(1)
+                )
+                result.append(
+                    {
+                        "id": row.id,
+                        "imported_at": row.imported_at,
+                        "requirement_count": len(row.document["requirements"]),
+                        "item_count": len(items),
+                        "review_counts": counts,
+                        "latest_baseline_id": latest,
+                    }
+                )
+            return result
 
     @app.get("/api/models/{id}")
     def model_detail(id: str):
@@ -238,6 +281,80 @@ def create_app(db_url: str | None = None) -> FastAPI:
         if row is None:
             raise HTTPException(404, detail="基线不存在")
         return row
+
+    def cases_for(session, baseline, method=None, constraint=None, requirement=None):
+        query = (
+            select(TestCaseRow)
+            .where(TestCaseRow.baseline_id == baseline.id)
+            .order_by(TestCaseRow.position)
+        )
+        outcomes = {item["id"]: item for item in baseline.snapshot["outcomes"]}
+        result = []
+        for row in session.scalars(query):
+            case = row.content
+            if method and case["method"] != method:
+                continue
+            if constraint and case["constraint"] != constraint:
+                continue
+            if requirement and requirement not in case["requirements"]:
+                continue
+            result.append({"test_case": case, "outcome": outcomes[case["expected"]]})
+        return result
+
+    @app.post("/api/baselines/{id}/derivations")
+    def derive(id: str, deriver=DERIVER_DEPENDENCY):
+        with Session(engine) as session, session.begin():
+            if engine.dialect.name == "sqlite":
+                session.execute(text("BEGIN IMMEDIATE"))
+            baseline = session.scalar(
+                select(BaselineRow).where(BaselineRow.id == id).with_for_update()
+            )
+            if baseline is None:
+                raise HTTPException(404, detail="基线不存在")
+            if session.get(DerivationRow, id) is None:
+                try:
+                    generated = deriver(ConstraintModel.model_validate(baseline.snapshot), id)
+                except NotImplementedError as exc:
+                    raise HTTPException(501, detail="推导算法尚未实现") from exc
+                domains = {item["id"] for item in baseline.snapshot["domains"]}
+                outcomes = {item["id"] for item in baseline.snapshot["outcomes"]}
+                seen = set()
+                for position, raw in enumerate(generated):
+                    case = TestCase.model_validate(raw)
+                    if (
+                        case.baseline != id
+                        or case.constraint not in domains
+                        or case.expected not in outcomes
+                        or case.id in seen
+                    ):
+                        raise HTTPException(422, detail="推导结果引用无效或编号重复")
+                    seen.add(case.id)
+                    session.add(
+                        TestCaseRow(
+                            baseline_id=id,
+                            case_id=case.id,
+                            position=position,
+                            content=case.model_dump(mode="json"),
+                        )
+                    )
+                    session.add(
+                        TraceLinkRow(
+                            baseline_id=id, source=case.constraint, target=case.id, kind="derives"
+                        )
+                    )
+                session.add(DerivationRow(baseline_id=id))
+                session.flush()
+            return cases_for(session, baseline)
+
+    @app.get("/api/baselines/{id}/test-cases")
+    def test_cases(
+        id: str,
+        method: str | None = None,
+        constraint: str | None = None,
+        requirement: str | None = None,
+    ):
+        with Session(engine) as session:
+            return cases_for(session, get_baseline(session, id), method, constraint, requirement)
 
     @app.get("/api/baselines/{id}")
     def baseline(id: str):

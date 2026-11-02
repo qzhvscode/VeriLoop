@@ -12,6 +12,7 @@ class ModelRow(Base):
     __tablename__ = "constraint_model"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     document: Mapped[dict] = mapped_column(JSON)
+    imported_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class RequirementRow(Base):
@@ -67,3 +68,20 @@ class TraceLinkRow(Base):
     source: Mapped[str] = mapped_column(String(128))
     target: Mapped[str] = mapped_column(String(128))
     kind: Mapped[str] = mapped_column(String(32))
+    baseline_id: Mapped[str | None] = mapped_column(ForeignKey("baseline.id"), nullable=True)
+    __table_args__ = (UniqueConstraint("baseline_id", "source", "target", "kind"),)
+
+
+class DerivationRow(Base):
+    __tablename__ = "derivation"
+    baseline_id: Mapped[str] = mapped_column(ForeignKey("baseline.id"), primary_key=True)
+
+
+class TestCaseRow(Base):
+    __tablename__ = "test_case"
+    pk: Mapped[int] = mapped_column(Integer, primary_key=True)
+    baseline_id: Mapped[str] = mapped_column(ForeignKey("baseline.id"), index=True)
+    case_id: Mapped[str] = mapped_column(String(128))
+    position: Mapped[int] = mapped_column(Integer)
+    content: Mapped[dict] = mapped_column(JSON)
+    __table_args__ = (UniqueConstraint("baseline_id", "case_id"),)

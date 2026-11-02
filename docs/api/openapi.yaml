@@ -54,6 +54,17 @@ paths:
                 $ref: '#/components/schemas/ModelResponse'
         '422':
           description: 模型数据无效
+    get:
+      summary: 列出模型及评审和基线概况
+      responses:
+        '200':
+          description: 模型列表，按导入时间倒序
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ModelSummary'
   /api/models/{id}:
     parameters:
     - $ref: '#/components/parameters/ModelId'
@@ -251,6 +262,64 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DiffResponse'
+        '404':
+          description: 基线不存在
+  /api/baselines/{id}/derivations:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      summary: 推导并持久化用例
+      responses:
+        '200':
+          description: 推导结果
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DerivedCase'
+        '404':
+          description: 基线不存在
+        '501':
+          description: 推导算法尚未实现
+  /api/baselines/{id}/test-cases:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      summary: 查询用例
+      parameters:
+      - name: method
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: constraint
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: requirement
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 用例列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DerivedCase'
         '404':
           description: 基线不存在
 components:
@@ -985,4 +1054,101 @@ components:
       - type
       - definition
       title: Observation
+      type: object
+    ModelSummary:
+      type: object
+      required:
+      - id
+      - imported_at
+      - requirement_count
+      - item_count
+      - review_counts
+      - latest_baseline_id
+      properties:
+        id:
+          type: string
+        imported_at:
+          type:
+          - string
+          - 'null'
+          description: 历史模型导入时间未知时为 null
+        requirement_count:
+          type: integer
+        item_count:
+          type: integer
+        review_counts:
+          type: object
+          additionalProperties:
+            type: integer
+        latest_baseline_id:
+          type:
+          - string
+          - 'null'
+    DerivedCase:
+      type: object
+      required:
+      - test_case
+      - outcome
+      properties:
+        test_case:
+          $ref: '#/components/schemas/TestCase'
+        outcome:
+          $ref: '#/components/schemas/Outcome'
+    TestCase:
+      additionalProperties: false
+      properties:
+        id:
+          title: Id
+          type: string
+        method:
+          enum:
+          - ECP
+          - BVA
+          - DT
+          - ST
+          title: Method
+          type: string
+        constraint:
+          title: Constraint
+          type: string
+        requirements:
+          items:
+            type: string
+          title: Requirements
+          type: array
+        derivation:
+          additionalProperties: true
+          title: Derivation
+          type: object
+        derivation_key:
+          title: Derivation Key
+          type: string
+        inputs:
+          additionalProperties:
+            type: string
+          title: Inputs
+          type: object
+        preconditions:
+          items:
+            type: string
+          title: Preconditions
+          type: array
+        expected:
+          title: Expected
+          type: string
+        baseline:
+          title: Baseline
+          type: string
+      required:
+      - id
+      - method
+      - constraint
+      - requirements
+      - derivation
+      - derivation_key
+      - inputs
+      - preconditions
+      - expected
+      - baseline
+      title: TestCase
       type: object

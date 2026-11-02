@@ -1,0 +1,115 @@
+from pathlib import Path
+
+import yaml
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from veriloop.model.codec import load_yaml
+from veriloop_api.db.models import TestCaseRow as CaseRow
+from veriloop_api.db.models import TraceLinkRow
+from veriloop_api.main import create_app, get_deriver
+
+
+def submit(client, model):
+    return client.post(
+        "/api/models", content=yaml.safe_dump(model, allow_unicode=True).encode("utf8")
+    )
+
+
+def approve_all(client, model_id, model):
+    for group in ("variables", "domains", "decision_tables", "state_machines"):
+        for item in model[group]:
+            response = client.post(
+                f"/api/models/{model_id}/items/{item['id']}/reviews",
+                json={"decision": "approved", "reviewer": "负责人", "comment": "核对通过"},
+            )
+            assert response.status_code == 201
+
+
+def test_derivation_and_model_listing(tmp_path):
+    app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
+    model = load_yaml(Path("core/tests/golden/trainlab/model.yaml").read_text(encoding="utf8"))
+    calls = []
+
+    def fake(snapshot, baseline):
+        calls.append(baseline)
+        return [
+            {
+                "id": "TC-dom.passenger_count-ECP-01",
+                "method": "ECP",
+                "constraint": "dom.passenger_count",
+                "requirements": ["REQ-ORD-01", "REQ-ORD-11"],
+                "derivation": {"class": "valid", "valid": True},
+                "derivation_key": "abc",
+                "inputs": {"var.passenger_count": "3"},
+                "preconditions": [],
+                "expected": "out.order_created",
+                "baseline": baseline,
+            }
+        ]
+
+    with TestClient(app) as client:
+        mid = submit(client, model).json()["id"]
+        summaries = client.get("/api/models").json()
+        assert summaries[0]["id"] == mid and summaries[0]["imported_at"]
+        assert summaries[0]["review_counts"]["draft"] == 36
+        approve_all(client, mid, model)
+        assert (
+            client.post(
+                f"/api/models/{mid}/baselines", json={"id": "TL-B1", "approved_by": "负责人"}
+            ).status_code
+            == 201
+        )
+        assert client.get("/api/models").json()[0]["latest_baseline_id"] == "TL-B1"
+        assert client.post("/api/baselines/TL-B1/derivations").status_code == 501
+        assert client.get("/api/baselines/TL-B1/test-cases").json() == []
+        app.dependency_overrides[get_deriver] = lambda: fake
+        first = client.post("/api/baselines/TL-B1/derivations")
+        assert first.status_code == 200 and first.json()[0]["outcome"]["id"] == "out.order_created"
+        assert client.post("/api/baselines/TL-B1/derivations").json() == first.json()
+        assert calls == ["TL-B1"]
+        with Session(app.state.engine) as session:
+            assert len(session.scalars(select(CaseRow)).all()) == 1
+            edges = session.scalars(select(TraceLinkRow)).all()
+            assert len(edges) == 1
+            assert (edges[0].baseline_id, edges[0].source, edges[0].target, edges[0].kind) == (
+                "TL-B1",
+                "dom.passenger_count",
+                "TC-dom.passenger_count-ECP-01",
+                "derives",
+            )
+        for key, value in [
+            ("method", "ECP"),
+            ("constraint", "dom.passenger_count"),
+            ("requirement", "REQ-ORD-01"),
+        ]:
+            assert (
+                len(client.get("/api/baselines/TL-B1/test-cases", params={key: value}).json()) == 1
+            )
+            assert (
+                client.get("/api/baselines/TL-B1/test-cases", params={key: "missing"}).json() == []
+            )
+        assert client.get("/api/baselines/missing/test-cases").status_code == 404
+        assert (
+            client.post(
+                f"/api/models/{mid}/baselines",
+                json={
+                    "id": "TL-B2",
+                    "approved_by": "负责人",
+                    "parent": "TL-B1",
+                    "change_request": "CR-001",
+                },
+            ).status_code
+            == 201
+        )
+        empty_calls = []
+
+        def empty(snapshot, baseline):
+            empty_calls.append(baseline)
+            return []
+
+        app.dependency_overrides[get_deriver] = lambda: empty
+        assert client.post("/api/baselines/TL-B2/derivations").json() == []
+        assert client.post("/api/baselines/TL-B2/derivations").json() == []
+        assert empty_calls == ["TL-B2"]
