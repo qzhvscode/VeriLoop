@@ -23,6 +23,8 @@ import {
 } from "@/components/status";
 import { VerdictBadge } from "@/components/common/VerdictBadge";
 import { VerdictLegend } from "@/components/common/VerdictLegend";
+import { MethodBadge } from "@/components/test-design/MethodBadge";
+import { TestCaseDetail } from "@/components/test-design/TestCaseDetail";
 import {
   VERDICT_LIST,
   type VerdictCode,
@@ -766,6 +768,120 @@ export const DesignPreviewPage: React.FC = () => {
             </p>
           </div>
           <VerdictLegend variant="card" />
+        </section>
+
+        {/* ================= 5. 黑盒推导设计方法与用例透明展示 (T12.3) ================= */}
+        <section aria-labelledby="test-design-heading" className="space-y-6">
+          <div className="border-b border-hairline pb-3">
+            <h2
+              id="test-design-heading"
+              className="text-xs uppercase tracking-wider text-muted font-mono font-semibold"
+            >
+              05. 黑盒推导方法与透明用例设计 · Test Design & Rationale (SPEC-002)
+            </h2>
+            <p className="text-xs text-muted mt-1">
+              黑盒方法徽章（ECP天蓝、BVA靛蓝、DT琥珀、ST青绿）及确定性推导链条与 Oracle 预期断言面板。
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl bg-surface border border-hairline space-y-4">
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="text-xs font-serif font-semibold text-ink">黑盒方法徽标规范:</span>
+              <MethodBadge method="ECP" showLabel={true} />
+              <MethodBadge method="BVA" showLabel={true} />
+              <MethodBadge method="DT" showLabel={true} />
+              <MethodBadge method="ST" showLabel={true} />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
+              <div className="space-y-2">
+                <div className="text-xs font-mono font-semibold text-ink flex items-center justify-between">
+                  <span>等价类划分 (ECP) 示例用例</span>
+                  <span className="text-muted text-[11px]">REQ-RFD-02 / dom.refund_lead</span>
+                </div>
+                <TestCaseDetail
+                  derivedCase={{
+                    test_case: {
+                      id: "TC-dom.refund_lead-ECP-01",
+                      method: "ECP",
+                      constraint: "dom.refund_lead",
+                      requirements: ["REQ-RFD-02"],
+                      derivation: {
+                        class: "refund_lead_lt_24h",
+                        valid: true,
+                      },
+                      derivation_key: "ecp_hash_720min",
+                      inputs: {
+                        "var.refund_lead": "720",
+                      },
+                      preconditions: ["客票状态有效且未检票"],
+                      expected: "out.refund_rate20",
+                      baseline: "TL-B1",
+                    },
+                    outcome: {
+                      id: "out.refund_rate20",
+                      kind: "accept",
+                      http_status: 200,
+                      error_code: null,
+                      assertions: [
+                        {
+                          target: "body.refund_rate",
+                          op: "eq",
+                          expr: "0.20",
+                        },
+                      ],
+                    },
+                  }}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-mono font-semibold text-ink flex items-center justify-between">
+                  <span>边界值分析 (BVA) 示例用例</span>
+                  <span className="text-muted text-[11px]">1440 边界点 -1 步长</span>
+                </div>
+                <TestCaseDetail
+                  derivedCase={{
+                    test_case: {
+                      id: "TC-dom.refund_lead-BVA-05",
+                      method: "BVA",
+                      constraint: "dom.refund_lead",
+                      requirements: ["REQ-RFD-02"],
+                      derivation: {
+                        value: "1439",
+                        sources: [
+                          {
+                            boundary: "1440",
+                            offset: -1,
+                          },
+                        ],
+                      },
+                      derivation_key: "bva_hash_1439min",
+                      inputs: {
+                        "var.refund_lead": "1439",
+                      },
+                      preconditions: ["客票状态有效且未检票"],
+                      expected: "out.refund_rate20",
+                      baseline: "TL-B1",
+                    },
+                    outcome: {
+                      id: "out.refund_rate20",
+                      kind: "accept",
+                      http_status: 200,
+                      error_code: null,
+                      assertions: [
+                        {
+                          target: "body.refund_rate",
+                          op: "eq",
+                          expr: "0.20",
+                        },
+                      ],
+                    },
+                  }}
+                />
+              </div>
+            </div>
+          </div>
         </section>
       </main>
     </div>

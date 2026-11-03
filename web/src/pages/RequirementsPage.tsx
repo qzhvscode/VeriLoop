@@ -11,6 +11,7 @@ import {
   Variable,
   getModel,
   validateModel,
+  listModels,
 } from "@/api/models";
 import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -115,13 +116,24 @@ export const RequirementsPage: React.FC = () => {
     }
   }, [runValidation, selectedReqId]);
 
-  // 当 URL 中的 id 参数变化时加载模型
+  // 当 URL 中的 id 参数变化时加载模型；若未显式传参则通过 listModels 获取最近导入的模型
   useEffect(() => {
     if (queryModelId) {
       loadModel(queryModelId);
     } else {
-      setModelId(null);
-      setModelData(null);
+      listModels()
+        .then((models) => {
+          if (models.length > 0 && models[0]?.id) {
+            loadModel(models[0].id);
+          } else {
+            setModelId(null);
+            setModelData(null);
+          }
+        })
+        .catch(() => {
+          setModelId(null);
+          setModelData(null);
+        });
     }
   }, [queryModelId, loadModel]);
 
