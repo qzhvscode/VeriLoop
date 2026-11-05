@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -11,8 +12,8 @@ from uuid import uuid4
 import yaml
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
-from sqlalchemy import select, text
+from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -34,6 +35,7 @@ from veriloop_api.db.models import (
 from veriloop_api.db.session import make_engine, migrate
 
 GROUPS = ("variables", "domains", "decision_tables", "state_machines")
+logger = logging.getLogger("veriloop_api")
 
 
 def get_deriver():
@@ -266,21 +268,59 @@ def create_app(db_url: str | None = None) -> FastAPI:
                 session.flush()
             except IntegrityError as exc:
                 raise HTTPException(409, detail="基线编号已存在或数据库约束冲突") from exc
-            return {
-                "id": row.id,
-                "parent": row.parent,
-                "created_at": row.created_at,
-                "approved_by": row.approved_by,
-                "change_request": row.change_request,
-                "content_hash": row.content_hash,
-                "snapshot": row.snapshot,
-            }
+            return baseline_view(row)
+
+    @app.get("/api/models/{id}/baselines")
+    def list_baselines(id: str):
+        with Session(engine) as session:
+            get_model(session, id)
+            rows = session.scalars(
+                select(BaselineRow)
+                .where(BaselineRow.model_id == id)
+                .order_by(BaselineRow.created_at, BaselineRow.id)
+            ).all()
+            result = []
+            for row in rows:
+                derivation = session.get(DerivationRow, row.id)
+                summary = baseline_view(row)
+                del summary["snapshot"]
+                summary["derived_at"] = derivation.derived_at if derivation else None
+                summary["derived"] = derivation is not None
+                result.append(summary)
+            return result
+
+    def baseline_view(row):
+        return {
+            "id": row.id,
+            "parent": row.parent,
+            "created_at": row.created_at,
+            "approved_by": row.approved_by,
+            "change_request": row.change_request,
+            "content_hash": row.content_hash,
+            "snapshot": row.snapshot,
+        }
 
     def get_baseline(session, id):
         row = session.get(BaselineRow, id)
         if row is None:
             raise HTTPException(404, detail="基线不存在")
         return row
+
+    def invalid_case(baseline, case, seen):
+        snapshot = baseline.snapshot
+        if case.baseline != baseline.id:
+            return f"baseline 为 {case.baseline}，应为 {baseline.id}"
+        if case.constraint not in {item["id"] for item in snapshot["domains"]}:
+            return f"constraint {case.constraint} 不在基线的字段域中"
+        if case.expected not in {item["id"] for item in snapshot["outcomes"]}:
+            return f"expected {case.expected} 不在基线的预期结果中"
+        requirements = {item["id"] for item in snapshot["requirements"]}
+        missing = [req for req in case.requirements if req not in requirements]
+        if missing:
+            return f"requirements 中的 {', '.join(missing)} 不在基线中"
+        if case.id in seen:
+            return "用例编号重复"
+        return None
 
     def cases_for(session, baseline, method=None, constraint=None, requirement=None):
         query = (
@@ -302,7 +342,7 @@ def create_app(db_url: str | None = None) -> FastAPI:
         return result
 
     @app.post("/api/baselines/{id}/derivations")
-    def derive(id: str, deriver=DERIVER_DEPENDENCY):
+    def derive(id: str, replace: bool = False, deriver=DERIVER_DEPENDENCY):
         with Session(engine) as session, session.begin():
             if engine.dialect.name == "sqlite":
                 session.execute(text("BEGIN IMMEDIATE"))
@@ -311,23 +351,36 @@ def create_app(db_url: str | None = None) -> FastAPI:
             )
             if baseline is None:
                 raise HTTPException(404, detail="基线不存在")
-            if session.get(DerivationRow, id) is None:
+            existing = session.get(DerivationRow, id)
+            if existing is not None and replace:
+                # 第 13 周加入执行记录后，已被执行引用的用例不得再替换
+                session.execute(delete(TestCaseRow).where(TestCaseRow.baseline_id == id))
+                session.execute(
+                    delete(TraceLinkRow).where(
+                        TraceLinkRow.baseline_id == id, TraceLinkRow.kind == "derives"
+                    )
+                )
+                session.delete(existing)
+                session.flush()
+                existing = None
+            if existing is None:
                 try:
                     generated = deriver(ConstraintModel.model_validate(baseline.snapshot), id)
                 except NotImplementedError as exc:
                     raise HTTPException(501, detail="推导算法尚未实现") from exc
-                domains = {item["id"] for item in baseline.snapshot["domains"]}
-                outcomes = {item["id"] for item in baseline.snapshot["outcomes"]}
                 seen = set()
                 for position, raw in enumerate(generated):
-                    case = TestCase.model_validate(raw)
-                    if (
-                        case.baseline != id
-                        or case.constraint not in domains
-                        or case.expected not in outcomes
-                        or case.id in seen
-                    ):
-                        raise HTTPException(422, detail="推导结果引用无效或编号重复")
+                    try:
+                        case = TestCase.model_validate(raw)
+                    except ValidationError as exc:
+                        logger.error(
+                            "基线 %s 第 %d 条推导结果不符合用例契约：%s", id, position, exc
+                        )
+                        raise HTTPException(500, detail="推导结果不符合用例契约") from exc
+                    reason = invalid_case(baseline, case, seen)
+                    if reason:
+                        logger.error("基线 %s 的推导结果 %s 无效：%s", id, case.id, reason)
+                        raise HTTPException(500, detail=f"推导结果 {case.id} 无效：{reason}")
                     seen.add(case.id)
                     session.add(
                         TestCaseRow(
@@ -342,7 +395,7 @@ def create_app(db_url: str | None = None) -> FastAPI:
                             baseline_id=id, source=case.constraint, target=case.id, kind="derives"
                         )
                     )
-                session.add(DerivationRow(baseline_id=id))
+                session.add(DerivationRow(baseline_id=id, derived_at=datetime.now(UTC).isoformat()))
                 session.flush()
             return cases_for(session, baseline)
 
@@ -359,16 +412,7 @@ def create_app(db_url: str | None = None) -> FastAPI:
     @app.get("/api/baselines/{id}")
     def baseline(id: str):
         with Session(engine) as session:
-            row = get_baseline(session, id)
-            return {
-                "id": row.id,
-                "parent": row.parent,
-                "created_at": row.created_at,
-                "approved_by": row.approved_by,
-                "change_request": row.change_request,
-                "content_hash": row.content_hash,
-                "snapshot": row.snapshot,
-            }
+            return baseline_view(get_baseline(session, id))
 
     @app.api_route("/api/baselines/{id}", methods=["PUT", "PATCH", "DELETE"])
     def baseline_immutable(id: str):
