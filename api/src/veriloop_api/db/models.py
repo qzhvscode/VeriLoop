@@ -86,3 +86,13 @@ class TestCaseRow(Base):
     position: Mapped[int] = mapped_column(Integer)
     content: Mapped[dict] = mapped_column(JSON)
     __table_args__ = (UniqueConstraint("baseline_id", "case_id"),)
+
+
+class ExecutionRecordRow(Base):
+    __tablename__ = "execution_record"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    case_pk: Mapped[int] = mapped_column(
+        ForeignKey("test_case.pk", ondelete="RESTRICT"), index=True
+    )
+    recorded_at: Mapped[str] = mapped_column(String(64))
+    evidence: Mapped[list] = mapped_column(JSON)

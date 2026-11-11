@@ -289,7 +289,8 @@ paths:
       summary: 推导并持久化用例
       description: >-
         同一基线已推导过时直接返回已保存的结果，不再调用推导算法。replace 为 true 时，
-        先删除该基线已保存的用例和 derives 追溯边再重新推导；推导失败时整体回滚，原结果保留。
+        若用例已有执行记录则拒绝替换；否则删除该基线已保存的用例和 derives 追溯边再重新推导，
+        推导失败时整体回滚，原结果保留。
       parameters:
       - name: replace
         in: query
@@ -308,6 +309,8 @@ paths:
                   $ref: '#/components/schemas/DerivedCase'
         '404':
           description: 基线不存在
+        '409':
+          description: 存在关联的执行记录，不能替换用例
         '500':
           description: 推导算法的输出不符合用例契约、引用无效、需求列表与字段域的 refines 或顺序不一致，或用例编号重复；detail 说明问题
         '501':

@@ -1,13 +1,16 @@
 from pathlib import Path
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from veriloop.model.codec import load_yaml
+from veriloop_api.db.executions import list_executions, record_execution
+from veriloop_api.db.models import ExecutionRecordRow, TraceLinkRow
 from veriloop_api.db.models import TestCaseRow as CaseRow
-from veriloop_api.db.models import TraceLinkRow
 from veriloop_api.main import create_app, get_deriver
 
 
@@ -147,3 +150,54 @@ def test_invalid_derivation_output_is_a_server_error(tmp_path):
             assert response.status_code == 500
             assert hint in response.json()["detail"]
         assert stored(app) == ([], [])
+
+
+def test_execution_evidence_is_persisted_and_prevents_case_replacement(tmp_path):
+    app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
+    calls = []
+
+    def fake(snapshot, baseline):
+        calls.append(baseline)
+        return [case(baseline, 1)]
+
+    app.dependency_overrides[get_deriver] = lambda: fake
+    with TestClient(app) as client:
+        model_id = setup_baseline(client)
+        assert client.post("/api/baselines/TL-B1/derivations").status_code == 200
+        payload = [{"path": "/api/orders", "status_code": 201, "response": {"id": 1}}]
+        rid = record_execution(app.state.engine, "TL-B1", "TC-dom.passenger_count-ECP-01", payload)
+        payload[0]["response"]["id"] = 2
+        with Session(app.state.engine) as session:
+            record = session.get(ExecutionRecordRow, rid)
+            assert record.evidence[0]["response"]["id"] == 1
+            assert record.recorded_at
+        listed = list_executions(app.state.engine, "TL-B1", "TC-dom.passenger_count-ECP-01")
+        assert len(listed) == 1 and listed[0]["id"] == rid
+        assert listed[0]["evidence"][0]["response"]["id"] == 1
+        result = client.post("/api/baselines/TL-B1/derivations", params={"replace": "true"})
+        assert result.status_code == 409 and calls == ["TL-B1"]
+        assert stored(app) == (["TC-dom.passenger_count-ECP-01"], ["TC-dom.passenger_count-ECP-01"])
+        with pytest.raises(IntegrityError), Session(app.state.engine) as session, session.begin():
+            session.execute(delete(CaseRow).where(CaseRow.baseline_id == "TL-B1"))
+        second = client.post(
+            f"/api/models/{model_id}/baselines",
+            json={
+                "id": "TL-B2",
+                "parent": "TL-B1",
+                "change_request": "CR-1",
+                "approved_by": "测试",
+            },
+        )
+        assert second.status_code == 201
+        assert client.post("/api/baselines/TL-B2/derivations").status_code == 200
+        assert (
+            client.post("/api/baselines/TL-B2/derivations", params={"replace": "true"}).status_code
+            == 200
+        )
+        assert calls == ["TL-B1", "TL-B2", "TL-B2"]
+        with pytest.raises(LookupError):
+            record_execution(app.state.engine, "TL-B2", "missing", payload)
+        with pytest.raises(LookupError):
+            list_executions(app.state.engine, "TL-B2", "missing")
+        with pytest.raises(ValueError):
+            record_execution(app.state.engine, "TL-B1", "TC-dom.passenger_count-ECP-01", [])

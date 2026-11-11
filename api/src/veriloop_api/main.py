@@ -26,6 +26,7 @@ from veriloop_api.db.models import (
     BaselineRow,
     ConstraintItemRow,
     DerivationRow,
+    ExecutionRecordRow,
     ModelRow,
     RequirementRow,
     ReviewRecordRow,
@@ -356,7 +357,14 @@ def create_app(db_url: str | None = None) -> FastAPI:
                 raise HTTPException(404, detail="基线不存在")
             existing = session.get(DerivationRow, id)
             if existing is not None and replace:
-                # 第 13 周加入执行记录后，已被执行引用的用例不得再替换
+                has_executions = session.scalar(
+                    select(ExecutionRecordRow.id)
+                    .join(TestCaseRow, ExecutionRecordRow.case_pk == TestCaseRow.pk)
+                    .where(TestCaseRow.baseline_id == id)
+                    .limit(1)
+                )
+                if has_executions is not None:
+                    raise HTTPException(409, detail="存在执行记录，不能替换该基线的用例")
                 session.execute(delete(TestCaseRow).where(TestCaseRow.baseline_id == id))
                 session.execute(
                     delete(TraceLinkRow).where(
