@@ -1,4 +1,8 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
+from threading import Event
+from zoneinfo import ZoneInfo
 
 import pytest
 import yaml
@@ -7,10 +11,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from trainlab.app import create_app as create_trainlab
+from veriloop.adapters.trainlab import PassengerFixture
 from veriloop.model.codec import load_yaml
 from veriloop_api.db.executions import list_executions, record_execution
 from veriloop_api.db.models import ExecutionRecordRow, TraceLinkRow
 from veriloop_api.db.models import TestCaseRow as CaseRow
+from veriloop_api.execution import run_case
 from veriloop_api.main import create_app, get_deriver
 
 
@@ -53,6 +60,143 @@ def stored(app):
         cases = [row.case_id for row in session.scalars(select(CaseRow).order_by(CaseRow.pk))]
         edges = [row.target for row in session.scalars(select(TraceLinkRow))]
     return cases, edges
+
+
+def test_execution_reserves_case_before_request_and_captures_response(tmp_path):
+    app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
+    app.dependency_overrides[get_deriver] = lambda: lambda snapshot, baseline: [case(baseline, 1)]
+    fixture = PassengerFixture(
+        1,
+        "G7101",
+        "2026-11-05",
+        "南京南",
+        "上海虹桥",
+        "二等座",
+        (1, 2, 3),
+        datetime(2026, 11, 1, tzinfo=ZoneInfo("Asia/Shanghai")),
+    )
+    with (
+        TestClient(app) as client,
+        TestClient(create_trainlab(str(tmp_path / "lab.db"), test_mode=True)) as lab,
+    ):
+        setup_baseline(client)
+        assert client.post("/api/baselines/TL-B1/derivations").status_code == 200
+        assert (
+            lab.post("/__test__/clock", json={"set_time": "2026-11-01T00:00:00+08:00"}).status_code
+            == 200
+        )
+        assert lab.post("/__test__/reset").status_code == 200
+        entered, proceed = Event(), Event()
+
+        class PausedTransport:
+            def post(self, url, *, json):
+                if url == "/__test__/clock":
+                    entered.set()
+                    assert proceed.wait(10)
+                return lab.post(url, json=json)
+
+        with ThreadPoolExecutor() as pool:
+            future = pool.submit(
+                run_case,
+                app.state.engine,
+                "TL-B1",
+                "TC-dom.passenger_count-ECP-01",
+                fixture,
+                PausedTransport(),
+            )
+            try:
+                assert entered.wait(10)
+                assert (
+                    list_executions(app.state.engine, "TL-B1", "TC-dom.passenger_count-ECP-01")[0][
+                        "state"
+                    ]
+                    == "running"
+                )
+                assert (
+                    client.post("/api/baselines/TL-B1/derivations?replace=true").status_code == 409
+                )
+            finally:
+                proceed.set()
+            attempt = future.result(timeout=10)
+        record = list_executions(app.state.engine, "TL-B1", "TC-dom.passenger_count-ECP-01")[0]
+        assert record["id"] == attempt and record["state"] == "observed"
+        assert [entry["status_code"] for entry in record["evidence"]] == [200, 201]
+        assert record["completed_at"] and record["error_kind"] is None
+
+
+def test_execution_records_uncertain_transport_failure_without_retry(tmp_path):
+    app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
+    app.dependency_overrides[get_deriver] = lambda: lambda snapshot, baseline: [case(baseline, 1)]
+    fixture = PassengerFixture(
+        1,
+        "G7101",
+        "2026-11-05",
+        "南京南",
+        "上海虹桥",
+        "二等座",
+        (1, 2, 3),
+        datetime(2026, 11, 1, tzinfo=ZoneInfo("Asia/Shanghai")),
+    )
+    with (
+        TestClient(app) as client,
+        TestClient(create_trainlab(str(tmp_path / "lab.db"), test_mode=True)) as lab,
+    ):
+        setup_baseline(client)
+        assert client.post("/api/baselines/TL-B1/derivations").status_code == 200
+        assert (
+            lab.post("/__test__/clock", json={"set_time": "2026-11-01T00:00:00+08:00"}).status_code
+            == 200
+        )
+        assert lab.post("/__test__/reset").status_code == 200
+        paths = []
+        statuses = []
+
+        class LostResponse:
+            def post(self, url, *, json):
+                paths.append(url)
+                response = lab.post(url, json=json)
+                statuses.append(response.status_code)
+                if url == "/api/orders":
+                    raise TimeoutError("response lost")
+                return response
+
+        run_case(
+            app.state.engine, "TL-B1", "TC-dom.passenger_count-ECP-01", fixture, LostResponse()
+        )
+        record = list_executions(app.state.engine, "TL-B1", "TC-dom.passenger_count-ECP-01")[0]
+        assert record["state"] == "error" and record["error_kind"] == "execution_error"
+        assert record["evidence"][0]["status_code"] == 200
+        assert record["evidence"][1]["transport_error"] is True
+        assert paths == ["/__test__/clock", "/api/orders"]
+        assert statuses == [200, 201]
+        assert client.post("/api/baselines/TL-B1/derivations?replace=true").status_code == 409
+
+
+def test_execution_records_disabled_clock_and_sends_no_business_request(tmp_path):
+    app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
+    app.dependency_overrides[get_deriver] = lambda: lambda snapshot, baseline: [case(baseline, 1)]
+    fixture = PassengerFixture(
+        1,
+        "G7101",
+        "2026-11-05",
+        "南京南",
+        "上海虹桥",
+        "二等座",
+        (1, 2, 3),
+        datetime(2026, 11, 1, tzinfo=ZoneInfo("Asia/Shanghai")),
+    )
+    with (
+        TestClient(app) as client,
+        TestClient(create_trainlab(str(tmp_path / "lab.db"), test_mode=False)) as lab,
+    ):
+        setup_baseline(client)
+        assert client.post("/api/baselines/TL-B1/derivations").status_code == 200
+        run_case(app.state.engine, "TL-B1", "TC-dom.passenger_count-ECP-01", fixture, lab)
+        record = list_executions(app.state.engine, "TL-B1", "TC-dom.passenger_count-ECP-01")[0]
+        assert record["state"] == "error" and record["error_kind"] == "adapter_error"
+        assert len(record["evidence"]) == 1
+        assert record["evidence"][0]["path"] == "/__test__/clock"
+        assert record["evidence"][0]["status_code"] == 404
 
 
 def test_list_baselines_reports_derivation_state(tmp_path):

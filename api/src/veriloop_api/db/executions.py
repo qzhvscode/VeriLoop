@@ -63,6 +63,13 @@ def list_executions(engine: Engine, baseline_id: str, case_id: str) -> list[dict
             .order_by(ExecutionRecordRow.recorded_at, ExecutionRecordRow.id)
         )
         return [
-            {"id": row.id, "recorded_at": row.recorded_at, "evidence": row.evidence}
+            {
+                "id": row.id,
+                "recorded_at": row.recorded_at,
+                "evidence": row.evidence,
+                "state": row.state,
+                "completed_at": row.completed_at,
+                "error_kind": row.error_kind,
+            }
             for row in records
         ]

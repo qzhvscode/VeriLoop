@@ -96,3 +96,6 @@ class ExecutionRecordRow(Base):
     )
     recorded_at: Mapped[str] = mapped_column(String(64))
     evidence: Mapped[list] = mapped_column(JSON)
+    state: Mapped[str] = mapped_column(String(16), server_default="observed")
+    completed_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
