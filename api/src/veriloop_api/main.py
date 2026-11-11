@@ -310,7 +310,8 @@ def create_app(db_url: str | None = None) -> FastAPI:
         snapshot = baseline.snapshot
         if case.baseline != baseline.id:
             return f"baseline 为 {case.baseline}，应为 {baseline.id}"
-        if case.constraint not in {item["id"] for item in snapshot["domains"]}:
+        domains = {item["id"]: item for item in snapshot["domains"]}
+        if case.constraint not in domains:
             return f"constraint {case.constraint} 不在基线的字段域中"
         if case.expected not in {item["id"] for item in snapshot["outcomes"]}:
             return f"expected {case.expected} 不在基线的预期结果中"
@@ -318,6 +319,8 @@ def create_app(db_url: str | None = None) -> FastAPI:
         missing = [req for req in case.requirements if req not in requirements]
         if missing:
             return f"requirements 中的 {', '.join(missing)} 不在基线中"
+        if case.requirements != domains[case.constraint]["refines"]:
+            return f"requirements 与字段域 {case.constraint} 的 refines 不一致或顺序不同"
         if case.id in seen:
             return "用例编号重复"
         return None

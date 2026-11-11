@@ -16,7 +16,7 @@ def case(baseline, number, **changes):
         "id": f"TC-dom.passenger_count-ECP-0{number}",
         "method": "ECP",
         "constraint": "dom.passenger_count",
-        "requirements": ["REQ-ORD-01"],
+        "requirements": ["REQ-ORD-01", "REQ-ORD-11"],
         "derivation": {"class": "valid", "valid": True},
         "derivation_key": "000000000000",
         "inputs": {"var.passenger_count": "3"},
@@ -106,6 +106,15 @@ def test_replace_rederives_and_keeps_old_results_on_failure(tmp_path):
         failed = client.post("/api/baselines/TL-B1/derivations", params={"replace": "true"})
         assert failed.status_code == 501
         assert stored(app)[0] == ["TC-dom.passenger_count-ECP-02"]
+        app.dependency_overrides[get_deriver] = lambda: (
+            lambda snapshot, baseline: [case(baseline, 3, requirements=["REQ-ORD-01"])]
+        )
+        failed = client.post("/api/baselines/TL-B1/derivations", params={"replace": "true"})
+        assert failed.status_code == 500 and "requirements" in failed.json()["detail"]
+        assert stored(app) == (
+            ["TC-dom.passenger_count-ECP-02"],
+            ["TC-dom.passenger_count-ECP-02"],
+        )
 
 
 def test_invalid_derivation_output_is_a_server_error(tmp_path):
@@ -116,6 +125,16 @@ def test_invalid_derivation_output_is_a_server_error(tmp_path):
         setup_baseline(client)
         bad_outputs = [
             ([case("TL-B1", 1, requirements=["REQ-NOPE"])], "REQ-NOPE"),
+            ([case("TL-B1", 1, requirements=["REQ-ORD-01"])], "requirements"),
+            (
+                [case("TL-B1", 1, requirements=["REQ-ORD-01", "REQ-ORD-11", "REQ-ORD-02"])],
+                "requirements",
+            ),
+            ([case("TL-B1", 1, requirements=["REQ-ORD-11", "REQ-ORD-01"])], "requirements"),
+            (
+                [case("TL-B1", 1, requirements=["REQ-ORD-01", "REQ-ORD-01", "REQ-ORD-11"])],
+                "requirements",
+            ),
             ([case("TL-B1", 1, expected="out.nope")], "out.nope"),
             ([case("TL-B1", 1, constraint="dom.nope")], "dom.nope"),
             ([case("TL-B9", 1)], "TL-B9"),

@@ -309,7 +309,7 @@ paths:
         '404':
           description: 基线不存在
         '500':
-          description: 推导算法的输出不符合用例契约，或引用了基线中不存在的约束、需求、预期结果，或用例编号重复；detail 说明是哪条用例的哪个字段
+          description: 推导算法的输出不符合用例契约、引用无效、需求列表与字段域的 refines 或顺序不一致，或用例编号重复；detail 说明问题
         '501':
           description: 推导算法尚未实现
   /api/baselines/{id}/test-cases:
