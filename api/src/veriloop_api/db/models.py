@@ -75,6 +75,7 @@ class TraceLinkRow(Base):
 class DerivationRow(Base):
     __tablename__ = "derivation"
     baseline_id: Mapped[str] = mapped_column(ForeignKey("baseline.id"), primary_key=True)
+    derived_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class TestCaseRow(Base):
