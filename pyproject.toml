@@ -49,3 +49,15 @@ modules = [
     "veriloop.execution",
     "veriloop.trace",
 ]
+
+[[tool.importlinter.contracts]]
+name = "判定内环不能依赖适配器或其他引擎"
+type = "forbidden"
+source_modules = ["veriloop.oracle"]
+forbidden_modules = [
+    "veriloop.adapters",
+    "veriloop.extraction",
+    "veriloop.design",
+    "veriloop.execution",
+    "veriloop.trace",
+]
