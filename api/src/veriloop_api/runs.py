@@ -257,7 +257,10 @@ def _perform(client, case, model, oracle):
     except PrepProblem as exc:
         prep.status = "failed"
         prep.failure = PrepFailure(step=exc.step, kind=exc.kind, message=exc.message)
-        if not prep.steps or prep.steps[-1].name != exc.step:
+        if prep.steps and prep.steps[-1].name == exc.step:
+            prep.steps[-1].ok = False
+            prep.steps[-1].detail = exc.message
+        else:
             prep.steps.append(PrepStep(name=exc.step, ok=False, detail=exc.message))
     try:
         verdict = oracle(case, model, prep, actual)
