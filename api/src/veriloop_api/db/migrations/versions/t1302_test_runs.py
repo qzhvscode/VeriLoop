@@ -42,6 +42,7 @@ def upgrade():
         sa.Column("correction_reason", sa.Text(), nullable=True),
         sa.Column("corrected_by", sa.String(255), nullable=True),
         sa.Column("corrected_at", sa.String(64), nullable=True),
+        sa.UniqueConstraint("run_id", "case_pk", name="uq_execution_run_case"),
     )
     op.create_index("ix_execution_run_id", "execution", ["run_id"])
     op.create_index("ix_execution_case_pk", "execution", ["case_pk"])

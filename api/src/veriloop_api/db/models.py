@@ -117,3 +117,4 @@ class ExecutionRow(Base):
     correction_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     corrected_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     corrected_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    __table_args__ = (UniqueConstraint("run_id", "case_pk", name="uq_execution_run_case"),)

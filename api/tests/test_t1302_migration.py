@@ -37,3 +37,5 @@ def test_upgrade_existing_sqlite_database(tmp_path):
         ref["referred_table"] == "test_case" and ref["options"]["ondelete"] == "RESTRICT"
         for ref in refs
     )
+    unique = schema.get_unique_constraints("execution")
+    assert any(item["column_names"] == ["run_id", "case_pk"] for item in unique)

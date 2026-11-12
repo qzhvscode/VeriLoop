@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
+from veriloop.model.execution import Evidence
 from veriloop.model.schema import TestCase
 
 
@@ -18,15 +19,6 @@ class Response(Protocol):
 
 class Transport(Protocol):
     def post(self, url: str, *, json: dict[str, Any]) -> Response: ...
-
-
-@dataclass(frozen=True)
-class Evidence:
-    method: str
-    path: str
-    request: dict[str, Any]
-    status_code: int
-    response: Any
 
 
 class AdapterError(ValueError):
@@ -57,7 +49,9 @@ def _post(transport: Transport, path: str, payload: dict[str, Any]) -> Evidence:
         body = response.json()
     except ValueError:
         body = response.text
-    return Evidence("POST", path, payload, response.status_code, body)
+    return Evidence(
+        method="POST", path=path, request=payload, status_code=response.status_code, response=body
+    )
 
 
 def _set_clock(transport: Transport, when: datetime) -> Evidence:
