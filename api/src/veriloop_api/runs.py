@@ -297,7 +297,8 @@ def _view(session, run):
         if item and item.content["constraint"] not in SUPPORTED:
             skipped.append({"case_id": case_id, "reason": "暂不支持该字段域"})
         elif run.status != "running":
-            skipped.append({"case_id": case_id, "reason": "运行中止，未执行"})
+            reason = "运行中止，未执行" if run.status == "aborted" else "未执行，原用例已替换"
+            skipped.append({"case_id": case_id, "reason": reason})
     counts["SKIPPED"] = len(skipped)
     return {
         "id": run.id,
