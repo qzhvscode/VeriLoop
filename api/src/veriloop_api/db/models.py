@@ -86,3 +86,34 @@ class TestCaseRow(Base):
     position: Mapped[int] = mapped_column(Integer)
     content: Mapped[dict] = mapped_column(JSON)
     __table_args__ = (UniqueConstraint("baseline_id", "case_id"),)
+
+
+class TestRunRow(Base):
+    __tablename__ = "test_run"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    baseline_id: Mapped[str] = mapped_column(ForeignKey("baseline.id"), index=True)
+    mode: Mapped[str] = mapped_column(String(32))
+    target: Mapped[str] = mapped_column(String(512))
+    started_at: Mapped[str] = mapped_column(String(64))
+    finished_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(32))
+    selected_case_ids: Mapped[list] = mapped_column(JSON)
+
+
+class ExecutionRow(Base):
+    __tablename__ = "execution"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("test_run.id"), index=True)
+    case_pk: Mapped[int] = mapped_column(
+        ForeignKey("test_case.pk", ondelete="RESTRICT"), index=True
+    )
+    started_at: Mapped[str] = mapped_column(String(64))
+    finished_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    prep: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    actual: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    verdict: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    verdict_detail: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    corrected_verdict: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    correction_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    corrected_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    corrected_at: Mapped[str | None] = mapped_column(String(64), nullable=True)

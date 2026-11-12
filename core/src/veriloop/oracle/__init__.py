@@ -1,0 +1,1 @@
+"""Owner-implemented oracle boundary."""

@@ -348,6 +348,72 @@ paths:
                   $ref: '#/components/schemas/DerivedCase'
         '404':
           description: 基线不存在
+  /api/baselines/{id}/runs:
+    post:
+      summary: 同步执行基线用例
+      parameters:
+      - $ref: '#/components/parameters/ModelId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                case_ids:
+                  type: array
+                  uniqueItems: true
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: 运行完成或中止
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+        '404': {description: 基线或用例不存在}
+        '409': {description: 靶场已有运行}
+        '503': {description: 靶场未配置}
+    get:
+      summary: 列出基线的运行
+      parameters:
+      - $ref: '#/components/parameters/ModelId'
+      responses:
+        '200':
+          description: 按开始时间倒序的运行
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/TestRun'}
+        '404': {description: 基线不存在}
+  /api/runs/{id}:
+    get:
+      summary: 查看运行及结论统计
+      parameters:
+      - $ref: '#/components/parameters/ModelId'
+      responses:
+        '200':
+          description: 运行及汇总
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TestRun'}
+        '404': {description: 运行不存在}
+  /api/runs/{id}/executions:
+    get:
+      summary: 查看运行的执行记录
+      parameters:
+      - $ref: '#/components/parameters/ModelId'
+      responses:
+        '200':
+          description: 执行记录
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Execution'}
+        '404': {description: 运行不存在}
 components:
   parameters:
     ModelId:
@@ -357,6 +423,43 @@ components:
       schema:
         type: string
   schemas:
+    TestRun:
+      type: object
+      required: [id, baseline_id, mode, target, started_at, finished_at, status, selected_case_ids, counts, skipped]
+      properties:
+        id: {type: string}
+        baseline_id: {type: string}
+        mode: {type: string, enum: [deterministic]}
+        target: {type: string}
+        started_at: {type: string}
+        finished_at: {type: [string, 'null']}
+        status: {type: string, enum: [running, finished, aborted]}
+        selected_case_ids: {type: array, items: {type: string}}
+        counts:
+          type: object
+          required: [PASS, FAIL, ERROR, BLOCKED, INCONCLUSIVE, SKIPPED, pending]
+          additionalProperties: {type: integer}
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [case_id, reason]
+            properties:
+              case_id: {type: string}
+              reason: {type: string}
+    Execution:
+      type: object
+      required: [id, run_id, case_id, started_at, finished_at, prep, actual, verdict, verdict_detail]
+      properties:
+        id: {type: string}
+        run_id: {type: string}
+        case_id: {type: string}
+        started_at: {type: string}
+        finished_at: {type: [string, 'null']}
+        prep: {type: [object, 'null'], description: SPEC-003 准备结果}
+        actual: {type: [object, 'null'], description: SPEC-003 实际结果}
+        verdict: {type: [string, 'null'], enum: [PASS, FAIL, ERROR, BLOCKED, INCONCLUSIVE, null]}
+        verdict_detail: {type: [object, 'null'], description: SPEC-003 判定详情}
     Action:
       additionalProperties: false
       properties:
