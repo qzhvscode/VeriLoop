@@ -61,7 +61,7 @@ describe("TestCaseDetail 组件测试 (SPEC-002 M1 用例透明推导展示)", (
   it("正确展现 BVA 边界值用例的边界点步长偏移与预期断言", () => {
     const mockCase: DerivedCase = {
       test_case: {
-        id: "TC-dom.refund_lead-BVA-05",
+        id: "TC-dom.refund_lead-BVA-04",
         method: "BVA",
         constraint: "dom.refund_lead",
         requirements: ["REQ-RFD-02"],
@@ -74,38 +74,44 @@ describe("TestCaseDetail 组件测试 (SPEC-002 M1 用例透明推导展示)", (
             },
           ],
         },
-        derivation_key: "bva987654321",
+        derivation_key: "1088e6ce0b9e",
         inputs: {
           "var.refund_lead": "1439",
         },
-        preconditions: ["客票有效且处于已支付状态"],
+        preconditions: [],
         expected: "out.refund_rate20",
         baseline: "TL-B1",
       },
       outcome: {
         id: "out.refund_rate20",
         kind: "accept",
-        http_status: 200,
+        http_status: null,
         error_code: null,
         assertions: [
           {
-            target: "body.refund_rate",
+            target: "refund.fee",
             op: "eq",
-            expr: "0.20",
+            expr: "min(var.fare, max(2, round_to(var.fare * 0.20, 0.5, half_up)))",
+          },
+          {
+            target: "ticket.status",
+            op: "eq",
+            expr: "'已退票'",
           },
         ],
       },
     };
 
     const html = ReactDOMServer.renderToString(<TestCaseDetail derivedCase={mockCase} />);
-    expect(html).toContain("TC-dom.refund_lead-BVA-05");
+    expect(html).toContain("TC-dom.refund_lead-BVA-04");
     expect(html).toContain("1439");
     expect(html).toContain("边界点: 1440");
     expect(html).toContain("offset: -1");
     expect(html).toContain("边界点 1440 减 1 个步长");
-    expect(html).toContain("客票有效且处于已支付状态");
+    expect(html).toContain("无额外前置条件约束");
     expect(html).toContain("out.refund_rate20");
-    expect(html).toContain("body.refund_rate");
-    expect(html).toContain("0.20");
+    expect(html).toContain("refund.fee");
+    expect(html).toContain("ticket.status");
+    expect(html).toContain("1088e6ce0b9e");
   });
 });

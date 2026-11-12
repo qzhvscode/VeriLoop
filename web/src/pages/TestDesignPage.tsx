@@ -10,6 +10,7 @@ import {
   DerivedCase,
   TestMethod,
 } from "@/api/cases";
+import { ApiError } from "@/api/client";
 import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
 import { MethodBadge } from "@/components/test-design/MethodBadge";
@@ -34,7 +35,6 @@ export const TestDesignPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryModelId = searchParams.get("model_id") || searchParams.get("id");
   const queryBaselineId = searchParams.get("baseline");
-  const queryForce501 = searchParams.get("state") === "501" || searchParams.get("derivation") === "501";
 
   // 模型与基线列表
   const [models, setModels] = useState<ModelSummary[]>([]);
@@ -49,7 +49,7 @@ export const TestDesignPage: React.FC = () => {
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [isLoadingCases, setIsLoadingCases] = useState(false);
   const [isDeriving, setIsDeriving] = useState(false);
-  const [derivation501, setDerivation501] = useState(queryForce501);
+  const [derivation501, setDerivation501] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // 筛选与搜索
@@ -93,38 +93,26 @@ export const TestDesignPage: React.FC = () => {
     loadModels();
   }, [loadModels]);
 
-  // 2. 加载基线用例列表
+  // 2. 加载基线用例列表（纯 GET 查询，进入页面不触发推导写入）
   const loadTestCases = useCallback(async (baselineId: string) => {
     try {
       setIsLoadingCases(true);
       setError(null);
+      setDerivation501(false);
       const data = await getTestCases(baselineId);
       setCases(data);
       if (data.length > 0) {
         setSelectedCaseId((prev) => (prev && data.some((c) => c.test_case.id === prev) ? prev : data[0]?.test_case.id ?? null));
       } else {
         setSelectedCaseId(null);
-        // 基线暂无用例，尝试调用后端推导接口
-        try {
-          const derived = await deriveTestCases(baselineId);
-          setCases(derived);
-          if (derived.length > 0) {
-            setSelectedCaseId(derived[0]?.test_case.id ?? null);
-          }
-        } catch (deriveErr: unknown) {
-          const is501 =
-            deriveErr instanceof Error &&
-            (deriveErr.message.includes("501") ||
-              deriveErr.message.includes("尚未实现") ||
-              (deriveErr as { status?: number }).status === 501);
-          if (is501) {
-            setDerivation501(true);
-          }
-        }
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "查询测试用例失败";
-      setError(msg);
+      if (err instanceof ApiError && err.status === 501) {
+        setDerivation501(true);
+      } else {
+        const msg = err instanceof Error ? err.message : "查询测试用例失败";
+        setError(msg);
+      }
       setCases([]);
       setSelectedCaseId(null);
     } finally {
@@ -155,14 +143,7 @@ export const TestDesignPage: React.FC = () => {
         setSelectedCaseId(derived[0]?.test_case.id ?? null);
       }
     } catch (err: unknown) {
-      // 检查是否为 HTTP 501
-      const is501 =
-        err instanceof Error &&
-        (err.message.includes("501") ||
-          err.message.includes("尚未实现") ||
-          (err as { status?: number }).status === 501);
-
-      if (is501) {
+      if (err instanceof ApiError && err.status === 501) {
         setDerivation501(true);
       } else {
         const msg = err instanceof Error ? err.message : "执行推导失败";
@@ -280,25 +261,31 @@ export const TestDesignPage: React.FC = () => {
               </div>
             )}
 
-            {/* 执行黑盒推导按钮 */}
-            <button
-              type="button"
-              onClick={handleDerive}
-              disabled={isDeriving || !activeBaselineId}
-              aria-label={
-                activeBaselineId
-                  ? `对基线 ${activeBaselineId} 执行黑盒推导`
-                  : "当前模型尚未建立需求基线，无法推导"
-              }
-              className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-focus-ring"
-            >
-              {isDeriving ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-              <span>{isDeriving ? "正在推导用例..." : "执行黑盒推导"}</span>
-            </button>
+            {/* 执行黑盒推导按钮及提示 */}
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-muted hidden lg:inline">
+                同一基线只能推导一次，结果会保存
+              </span>
+              <button
+                type="button"
+                onClick={handleDerive}
+                disabled={isDeriving || !activeBaselineId}
+                aria-label={
+                  activeBaselineId
+                    ? `对基线 ${activeBaselineId} 执行黑盒推导`
+                    : "当前模型尚未建立需求基线，无法推导"
+                }
+                title="同一基线只能推导一次，结果会保存"
+                className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              >
+                {isDeriving ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>{isDeriving ? "正在推导用例..." : "执行黑盒推导"}</span>
+              </button>
+            </div>
           </div>
         }
       />
@@ -419,17 +406,21 @@ export const TestDesignPage: React.FC = () => {
           <EmptyState
             icon={FlaskConical}
             title="需求基线已就绪，尚未执行黑盒推导"
-            description={`已选定需求基线 [${activeBaselineId}]。点击上方「执行黑盒推导」按钮，即可运行等价类划分 (ECP) 与边界值分析 (BVA) 推导引擎生成受控用例。`}
-            hint="推导透明度：生成的每条用例均记录推导依据、约束证据与 Oracle 预期断言。"
+            description={`已选定需求基线 [${activeBaselineId}]。点击下方按钮，即可运行等价类划分 (ECP) 与边界值分析 (BVA) 推导引擎生成受控用例。`}
+            hint="提示：同一基线只能推导一次，结果会保存并写入数据库。生成的每条用例均记录推导依据、约束证据与 Oracle 预期断言。"
             action={
               <button
                 type="button"
                 onClick={handleDerive}
                 disabled={isDeriving}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50"
               >
-                {isDeriving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-                <span>立即执行黑盒推导</span>
+                {isDeriving ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>执行黑盒推导</span>
               </button>
             }
           />
