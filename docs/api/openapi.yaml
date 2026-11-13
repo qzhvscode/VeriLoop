@@ -166,6 +166,20 @@ paths:
   /api/models/{id}/baselines:
     parameters:
     - $ref: '#/components/parameters/ModelId'
+    get:
+      summary: 列出模型的全部基线
+      description: 按建立时间从早到晚排列，不含快照内容；快照用 GET /api/baselines/{id} 获取。
+      responses:
+        '200':
+          description: 基线列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BaselineSummary'
+        '404':
+          description: 模型不存在
     post:
       summary: 验证并创建不可变基线
       description: 同一模型的非首个基线须提供同一模型的父基线和非空变更请求编号。
@@ -273,6 +287,16 @@ paths:
         type: string
     post:
       summary: 推导并持久化用例
+      description: >-
+        同一基线已推导过时直接返回已保存的结果，不再调用推导算法。replace 为 true 时，
+        先删除该基线已保存的用例和 derives 追溯边再重新推导；推导失败时整体回滚，原结果保留。
+      parameters:
+      - name: replace
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
         '200':
           description: 推导结果
@@ -284,6 +308,8 @@ paths:
                   $ref: '#/components/schemas/DerivedCase'
         '404':
           description: 基线不存在
+        '500':
+          description: 推导算法的输出不符合用例契约、引用无效、需求列表与字段域的 refines 或顺序不一致，或用例编号重复；detail 说明问题
         '501':
           description: 推导算法尚未实现
   /api/baselines/{id}/test-cases:
@@ -981,6 +1007,42 @@ components:
           type: string
         snapshot:
           $ref: '#/components/schemas/ConstraintModel'
+    BaselineSummary:
+      type: object
+      required:
+      - id
+      - parent
+      - created_at
+      - approved_by
+      - change_request
+      - content_hash
+      - derived
+      - derived_at
+      properties:
+        id:
+          type: string
+        parent:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+        approved_by:
+          type: string
+        change_request:
+          type:
+          - string
+          - 'null'
+        content_hash:
+          type: string
+        derived:
+          type: boolean
+          description: 是否已推导过用例
+        derived_at:
+          type:
+          - string
+          - 'null'
+          description: 推导时间；未推导或推导记录早于本字段时为 null
     DiffResponse:
       type: object
       required:
