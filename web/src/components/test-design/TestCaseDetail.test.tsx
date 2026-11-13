@@ -64,7 +64,7 @@ describe("TestCaseDetail 组件测试 (SPEC-002 M1 用例透明推导展示)", (
         id: "TC-dom.refund_lead-BVA-04",
         method: "BVA",
         constraint: "dom.refund_lead",
-        requirements: ["REQ-RFD-02"],
+        requirements: ["REQ-RFD-01", "REQ-RFD-02"],
         derivation: {
           value: "1439",
           sources: [
@@ -104,6 +104,8 @@ describe("TestCaseDetail 组件测试 (SPEC-002 M1 用例透明推导展示)", (
 
     const html = ReactDOMServer.renderToString(<TestCaseDetail derivedCase={mockCase} />);
     expect(html).toContain("TC-dom.refund_lead-BVA-04");
+    expect(html).toContain("REQ-RFD-01");
+    expect(html).toContain("REQ-RFD-02");
     expect(html).toContain("1439");
     expect(html).toContain("边界点: 1440");
     expect(html).toContain("offset: -1");

@@ -837,7 +837,7 @@ export const DesignPreviewPage: React.FC = () => {
               <div className="space-y-2">
                 <div className="text-xs font-mono font-semibold text-ink flex items-center justify-between">
                   <span>等价类划分 (ECP) 示例用例 · 开发预览样例</span>
-                  <span className="text-muted text-[11px]">REQ-RFD-02 / dom.refund_lead</span>
+                  <span className="text-muted text-[11px]">REQ-RFD-01, REQ-RFD-02 / dom.refund_lead</span>
                 </div>
                 <TestCaseDetail
                   derivedCase={{
@@ -845,7 +845,7 @@ export const DesignPreviewPage: React.FC = () => {
                       id: "TC-dom.refund_lead-ECP-02",
                       method: "ECP",
                       constraint: "dom.refund_lead",
-                      requirements: ["REQ-RFD-02"],
+                      requirements: ["REQ-RFD-01", "REQ-RFD-02"],
                       derivation: {
                         class: "lt24h",
                         valid: true,
@@ -901,7 +901,7 @@ export const DesignPreviewPage: React.FC = () => {
                       id: "TC-dom.refund_lead-BVA-04",
                       method: "BVA",
                       constraint: "dom.refund_lead",
-                      requirements: ["REQ-RFD-02"],
+                      requirements: ["REQ-RFD-01", "REQ-RFD-02"],
                       derivation: {
                         value: "1439",
                         sources: [

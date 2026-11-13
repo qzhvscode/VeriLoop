@@ -2,7 +2,9 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import {
   listModels,
+  listBaselines,
   ModelSummary,
+  BaselineSummary,
 } from "@/api/models";
 import {
   deriveTestCases,
@@ -39,6 +41,7 @@ export const TestDesignPage: React.FC = () => {
   // 模型与基线列表
   const [models, setModels] = useState<ModelSummary[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string | null>(queryModelId);
+  const [baselines, setBaselines] = useState<BaselineSummary[]>([]);
   const [activeBaselineId, setActiveBaselineId] = useState<string | null>(queryBaselineId);
 
   // 用例数据
@@ -57,6 +60,32 @@ export const TestDesignPage: React.FC = () => {
   const [constraintFilter, setConstraintFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
+  // 1.1 加载指定模型的全部基线列表 (GET /api/models/{id}/baselines)
+  const loadBaselines = useCallback(
+    async (modelId: string, preferredBaselineId?: string | null) => {
+      try {
+        const bList = await listBaselines(modelId);
+        setBaselines(bList);
+
+        if (bList.length > 0) {
+          const matched = preferredBaselineId && bList.find((b) => b.id === preferredBaselineId);
+          const last = bList[bList.length - 1];
+          const chosen = matched ? matched.id : (last ? last.id : null);
+          setActiveBaselineId(chosen);
+          return chosen;
+        } else {
+          setActiveBaselineId(null);
+          return null;
+        }
+      } catch {
+        setBaselines([]);
+        setActiveBaselineId(null);
+        return null;
+      }
+    },
+    []
+  );
+
   // 1. 加载模型列表
   const loadModels = useCallback(async () => {
     try {
@@ -74,12 +103,13 @@ export const TestDesignPage: React.FC = () => {
 
         if (targetModel) {
           setSelectedModelId(targetModel.id);
-          const baseline = queryBaselineId || targetModel.latest_baseline_id;
-          setActiveBaselineId(baseline);
+          const preferred = queryBaselineId || targetModel.latest_baseline_id;
+          await loadBaselines(targetModel.id, preferred);
         }
       } else {
         setSelectedModelId(null);
         setActiveBaselineId(null);
+        setBaselines([]);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "获取模型列表失败";
@@ -87,7 +117,7 @@ export const TestDesignPage: React.FC = () => {
     } finally {
       setIsLoadingModels(false);
     }
-  }, [queryModelId, queryBaselineId, selectedModelId]);
+  }, [queryModelId, queryBaselineId, selectedModelId, loadBaselines]);
 
   useEffect(() => {
     loadModels();
@@ -154,24 +184,40 @@ export const TestDesignPage: React.FC = () => {
     }
   };
 
-  // 切换选中的模型
-  const handleSelectModel = (modelId: string) => {
+  // 切换选中的模型（加载该模型的全部基线列表）
+  const handleSelectModel = async (modelId: string) => {
     setSelectedModelId(modelId);
+    setDerivation501(false);
+    setError(null);
     const targetModel = models.find((m) => m.id === modelId);
-    const baseline = targetModel?.latest_baseline_id || null;
-    setActiveBaselineId(baseline);
+    const chosenBaseline = await loadBaselines(modelId, targetModel?.latest_baseline_id || null);
+
+    // 同步 URL 参数
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      p.set("model_id", modelId);
+      if (chosenBaseline) {
+        p.set("baseline", chosenBaseline);
+      } else {
+        p.delete("baseline");
+      }
+      return p;
+    });
+  };
+
+  // 切换选中的基线（支持在模型的全部历史/当前基线间切换）
+  const handleSelectBaseline = (baselineId: string) => {
+    setActiveBaselineId(baselineId);
     setDerivation501(false);
     setError(null);
 
     // 同步 URL 参数
     setSearchParams((prev) => {
       const p = new URLSearchParams(prev);
-      p.set("model_id", modelId);
-      if (baseline) {
-        p.set("baseline", baseline);
-      } else {
-        p.delete("baseline");
+      if (selectedModelId) {
+        p.set("model_id", selectedModelId);
       }
+      p.set("baseline", baselineId);
       return p;
     });
   };
@@ -254,7 +300,29 @@ export const TestDesignPage: React.FC = () => {
                 >
                   {models.map((m) => (
                     <option key={m.id} value={m.id}>
-                      模型: {m.id.slice(0, 8)}... ({m.latest_baseline_id ? `基线 ${m.latest_baseline_id}` : "未封版"})
+                      模型: {m.id.slice(0, 8)}... ({m.latest_baseline_id ? `最新 ${m.latest_baseline_id}` : "未封版"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* 基线选择器（对接 GET /api/models/{id}/baselines 列出模型全部基线） */}
+            {baselines.length > 0 && (
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline bg-surface text-xs">
+                <ShieldCheck className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                <label htmlFor="baseline-select" className="text-muted font-sans text-[11px] sr-only">
+                  选择需求基线
+                </label>
+                <select
+                  id="baseline-select"
+                  value={activeBaselineId || ""}
+                  onChange={(e) => handleSelectBaseline(e.target.value)}
+                  className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer"
+                >
+                  {baselines.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      基线: {b.id} {b.derived ? "(已推导)" : "(未推导)"}
                     </option>
                   ))}
                 </select>

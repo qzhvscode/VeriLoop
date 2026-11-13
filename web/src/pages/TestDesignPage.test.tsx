@@ -12,6 +12,26 @@ describe("TestDesignPage 组件测试 (T12.3 / SPEC-002)", () => {
   let container: HTMLDivElement;
   let root: Root;
 
+  const mockModel: modelsApi.ModelSummary = {
+    id: "trainlab-m1",
+    imported_at: "2026-11-01T10:00:00Z",
+    requirement_count: 5,
+    item_count: 15,
+    review_counts: { approved: 15 },
+    latest_baseline_id: "TL-B1",
+  };
+
+  const mockBaseline: modelsApi.BaselineSummary = {
+    id: "TL-B1",
+    parent: null,
+    created_at: "2026-11-01T10:30:00Z",
+    approved_by: "演示数据",
+    change_request: null,
+    content_hash: "hash123",
+    derived: false,
+    derived_at: null,
+  };
+
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -43,17 +63,9 @@ describe("TestDesignPage 组件测试 (T12.3 / SPEC-002)", () => {
     expect(html).not.toContain("TC-RFD-003");
   });
 
-  it("打开页面时只调用 GET 查询，断言没有发出 POST 推导请求", async () => {
-    const mockModel: modelsApi.ModelSummary = {
-      id: "trainlab-m1",
-      imported_at: "2026-11-01T10:00:00Z",
-      requirement_count: 5,
-      item_count: 15,
-      review_counts: { approved: 15 },
-      latest_baseline_id: "TL-B1",
-    };
-
+  it("打开页面时调用 GET 查询基线与用例，断言没有发出 POST 推导请求", async () => {
     const listModelsSpy = vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    const listBaselinesSpy = vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
     const getCasesSpy = vi.spyOn(casesApi, "getTestCases").mockResolvedValue([]);
     const deriveSpy = vi.spyOn(casesApi, "deriveTestCases").mockResolvedValue([]);
 
@@ -70,8 +82,9 @@ describe("TestDesignPage 组件测试 (T12.3 / SPEC-002)", () => {
       await Promise.resolve();
     });
 
-    // 1. 断言 GET /api/models 与 GET /api/baselines/TL-B1/test-cases 被调用
+    // 1. 断言 GET /api/models、GET /api/models/{id}/baselines 与 GET /api/baselines/TL-B1/test-cases 被调用
     expect(listModelsSpy).toHaveBeenCalled();
+    expect(listBaselinesSpy).toHaveBeenCalledWith("trainlab-m1");
     expect(getCasesSpy).toHaveBeenCalledWith("TL-B1");
 
     // 2. 核心红线断言：打开页面时绝不发出 POST 推导写入请求
@@ -82,17 +95,62 @@ describe("TestDesignPage 组件测试 (T12.3 / SPEC-002)", () => {
     expect(container.textContent).toContain("同一基线只能推导一次，结果会保存");
   });
 
-  it("当用户手动触发推导且接口返回 HTTP 501 时，渲染规范的推导算法尚未实现空状态", async () => {
-    const mockModel: modelsApi.ModelSummary = {
-      id: "trainlab-m1",
-      imported_at: "2026-11-01T10:00:00Z",
-      requirement_count: 5,
-      item_count: 15,
-      review_counts: { approved: 15 },
-      latest_baseline_id: "TL-B1",
+  it("支持调用 listBaselines 列出模型全部基线并在多个基线间切换选择", async () => {
+    const mockBaseline2: modelsApi.BaselineSummary = {
+      id: "TL-B2",
+      parent: "TL-B1",
+      created_at: "2026-11-05T10:30:00Z",
+      approved_by: "演示数据",
+      change_request: "CR-001",
+      content_hash: "hash456",
+      derived: true,
+      derived_at: "2026-11-05T11:00:00Z",
     };
 
     vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    const listBaselinesSpy = vi
+      .spyOn(modelsApi, "listBaselines")
+      .mockResolvedValue([mockBaseline, mockBaseline2]);
+    const getCasesSpy = vi.spyOn(casesApi, "getTestCases").mockResolvedValue([]);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/test-design"]}>
+          <TestDesignPage />
+        </MemoryRouter>
+      );
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(listBaselinesSpy).toHaveBeenCalledWith("trainlab-m1");
+
+    // 基线下拉选择框包含全部基线
+    const baselineSelect = container.querySelector("#baseline-select") as HTMLSelectElement;
+    expect(baselineSelect).not.toBeNull();
+    expect(baselineSelect.options.length).toBe(2);
+    expect(baselineSelect.textContent).toContain("TL-B1");
+    expect(baselineSelect.textContent).toContain("TL-B2");
+
+    // 切换到 TL-B2
+    await act(async () => {
+      baselineSelect.value = "TL-B2";
+      baselineSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // 断言根据切换后的基线拉取用例
+    expect(getCasesSpy).toHaveBeenCalledWith("TL-B2");
+  });
+
+  it("当用户手动触发推导且接口返回 HTTP 501 时，渲染规范的推导算法尚未实现空状态", async () => {
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
     vi.spyOn(casesApi, "getTestCases").mockResolvedValue([]);
     const deriveSpy = vi
       .spyOn(casesApi, "deriveTestCases")

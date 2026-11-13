@@ -178,6 +178,17 @@ export interface ModelSummary {
   latest_baseline_id: string | null;
 }
 
+export interface BaselineSummary {
+  id: string;
+  parent: string | null;
+  created_at: string;
+  approved_by: string;
+  change_request: string | null;
+  content_hash: string;
+  derived: boolean;
+  derived_at: string | null;
+}
+
 export interface ValidationError {
   rule: string;
   path: string;
@@ -316,4 +327,11 @@ export async function getBaselineDiff(a: string, b: string): Promise<DiffRespons
  */
 export async function listModels(): Promise<ModelSummary[]> {
   return apiFetch<ModelSummary[]>("/api/models");
+}
+
+/**
+ * 列出指定模型的全部基线（按建立时间从早到晚排列）
+ */
+export async function listBaselines(modelId: string): Promise<BaselineSummary[]> {
+  return apiFetch<BaselineSummary[]>(`/api/models/${modelId}/baselines`);
 }
