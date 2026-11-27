@@ -1,7 +1,7 @@
 """Parse and evaluate the expression whitelist defined by SPEC-003."""
 
 import re
-from decimal import Decimal, localcontext
+from decimal import Context, Decimal, localcontext
 from fractions import Fraction
 
 _TOKEN = re.compile(
@@ -127,8 +127,8 @@ def render_value(value):
             denominator //= factor
     if denominator != 1:
         return str(value)
-    with localcontext() as context:
-        context.prec = len(str(abs(value.numerator))) + value.denominator.bit_length() + 1
+    precision = len(str(abs(value.numerator))) + value.denominator.bit_length() + 1
+    with localcontext(Context(prec=precision)):
         return format(Decimal(value.numerator) / Decimal(value.denominator), "f")
 
 
