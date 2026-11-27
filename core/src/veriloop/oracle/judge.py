@@ -50,7 +50,7 @@ def _assertion(assertion: Assertion, kind, actual: Actual, types, bindings):
             observed = _convert(check.actual, kind)
         except ValueError:
             check.result = "fail"
-            return check, None
+            # A bad observation determines the result, but the expected value still aids review.
     try:
         if kind is None:
             raise ExpressionError(f"未声明观察量 {target}")
@@ -64,11 +64,17 @@ def _assertion(assertion: Assertion, kind, actual: Actual, types, bindings):
             compared = _convert(expected, kind)
             check.expected = render_value(expected)
     except MissingBinding as exc:
+        if check.result == "fail":
+            return check, None
         check.note = str(exc)
         return check, "BINDING_MISSING"
     except ValueError as exc:
+        if check.result == "fail":
+            return check, None
         check.note = str(exc)
         return check, "EXPR_INVALID"
+    if check.result == "fail":
+        return check, None
     if not present:
         check.note = f"缺少观察量 {target}"
         return check, "OBSERVATION_MISSING"

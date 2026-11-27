@@ -131,8 +131,24 @@ def test_invalid_refund_fee_fails_even_without_fare_binding(model, fee):
     assert (result.verdict, result.reason) == ("FAIL", "CHECK_FAILED")
     fee_check = next(check for check in result.checks if check.target == "refund.fee")
     assert (fee_check.result, fee_check.actual) == ("fail", fee)
+    outcome_model = next(item for item in model.outcomes if item.id == outcome.expected)
+    fee_assertion = next(item for item in outcome_model.assertions if item.target == "refund.fee")
+    assert fee_check.expected == fee_assertion.expr
     amount_check = next(check for check in result.checks if check.target == "refund.amount")
     assert amount_check.result == "unknown" and "var.fare" in amount_check.note
+
+
+def test_missing_refund_fee_displays_calculated_expected_value(model):
+    outcome = case("refund_rate20").model_copy(update={"inputs": {"var.refund_lead": "720"}})
+    prep = ready(**{"var.fare": "124.80"})
+    actual = response(200, observed={**REFUND, "refund.fee": None, "refund.amount": "99.80"})
+
+    result = judge(outcome, model, prep, actual)
+
+    assert (result.verdict, result.reason) == ("FAIL", "CHECK_FAILED")
+    fee_check = next(check for check in result.checks if check.target == "refund.fee")
+    assert (fee_check.result, fee_check.expected, fee_check.actual) == ("fail", "25", None)
+    assert "预期 25" in result.message
 
 
 def test_diagnoses_binding_and_expression_before_missing_observation(model):
