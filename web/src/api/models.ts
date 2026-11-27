@@ -169,6 +169,26 @@ export interface ModelResponse {
   model: ConstraintModel;
 }
 
+export interface ModelSummary {
+  id: string;
+  imported_at: string | null;
+  requirement_count: number;
+  item_count: number;
+  review_counts: Record<string, number>;
+  latest_baseline_id: string | null;
+}
+
+export interface BaselineSummary {
+  id: string;
+  parent: string | null;
+  created_at: string;
+  approved_by: string;
+  change_request: string | null;
+  content_hash: string;
+  derived: boolean;
+  derived_at: string | null;
+}
+
 export interface ValidationError {
   rule: string;
   path: string;
@@ -300,4 +320,18 @@ export async function getBaseline(id: string): Promise<BaselineResponse> {
  */
 export async function getBaselineDiff(a: string, b: string): Promise<DiffResponse> {
   return apiFetch<DiffResponse>(`/api/baselines/${a}/diff/${b}`);
+}
+
+/**
+ * 列出所有已导入的模型及评审和基线概况
+ */
+export async function listModels(): Promise<ModelSummary[]> {
+  return apiFetch<ModelSummary[]>("/api/models");
+}
+
+/**
+ * 列出指定模型的全部基线（按建立时间从早到晚排列）
+ */
+export async function listBaselines(modelId: string): Promise<BaselineSummary[]> {
+  return apiFetch<BaselineSummary[]>(`/api/models/${modelId}/baselines`);
 }
