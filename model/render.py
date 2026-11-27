@@ -26,7 +26,17 @@ def main() -> int:
         return 1
     sources = sorted(p for p in MODEL_DIR.rglob("*.puml"))
     OUT_DIR.mkdir(exist_ok=True)
-    command = ["java", "-Dfile.encoding=UTF-8", "-jar", jar, "-charset", "UTF-8", "-tpng", "-o", str(OUT_DIR)]
+    command = [
+        "java",
+        "-Dfile.encoding=UTF-8",
+        "-jar",
+        jar,
+        "-charset",
+        "UTF-8",
+        "-tpng",
+        "-o",
+        str(OUT_DIR),
+    ]
     result = subprocess.run([*command, *map(str, sources)], check=False)
     for source in sources:
         print(f"{source.relative_to(MODEL_DIR)} -> out/{source.stem}.png")
