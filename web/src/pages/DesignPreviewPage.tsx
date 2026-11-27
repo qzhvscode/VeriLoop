@@ -11,6 +11,9 @@ import {
   Sliders,
   Gauge,
   Brain,
+  ShieldCheck,
+  Wrench,
+  RefreshCw,
 } from "lucide-react";
 import { motion } from "motion/react";
 import {
@@ -23,6 +26,9 @@ import {
 } from "@/components/status";
 import { VerdictBadge } from "@/components/common/VerdictBadge";
 import { VerdictLegend } from "@/components/common/VerdictLegend";
+import { EmptyState } from "@/components/common/EmptyState";
+import { MethodBadge } from "@/components/test-design/MethodBadge";
+import { TestCaseDetail } from "@/components/test-design/TestCaseDetail";
 import {
   VERDICT_LIST,
   type VerdictCode,
@@ -766,6 +772,186 @@ export const DesignPreviewPage: React.FC = () => {
             </p>
           </div>
           <VerdictLegend variant="card" />
+        </section>
+
+        {/* ================= 5. 黑盒推导设计方法与用例透明展示 (T12.3) ================= */}
+        <section aria-labelledby="test-design-heading" className="space-y-6">
+          <div className="border-b border-hairline pb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2
+                id="test-design-heading"
+                className="text-xs uppercase tracking-wider text-muted font-mono font-semibold"
+              >
+                05. 黑盒推导方法与透明用例设计 · Test Design & Rationale (SPEC-002)
+              </h2>
+              <p className="text-xs text-muted mt-1">
+                黑盒方法徽章（ECP天蓝、BVA靛蓝、DT琥珀、ST青绿）及确定性推导链条与 Oracle 预期断言面板。
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded text-xs font-mono bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+              开发预览样例，非 M1 输出
+            </span>
+          </div>
+
+          <div className="p-4 rounded-xl bg-surface border border-hairline space-y-4">
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="text-xs font-serif font-semibold text-ink">黑盒方法徽标规范:</span>
+              <MethodBadge method="ECP" showLabel={true} />
+              <MethodBadge method="BVA" showLabel={true} />
+              <MethodBadge method="DT" showLabel={true} />
+              <MethodBadge method="ST" showLabel={true} />
+            </div>
+
+            {/* 501 推导未实现空状态规范预览 */}
+            <div className="rounded-lg border border-hairline bg-surface-card p-4 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-hairline">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <span className="text-xs font-mono text-ink">
+                    目标受控基线: <strong>TL-B1</strong>
+                  </span>
+                </div>
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface border border-hairline text-muted">
+                  契约接口: POST /api/baselines/TL-B1/derivations (HTTP 501)
+                </span>
+              </div>
+              <EmptyState
+                icon={Wrench}
+                title="推导算法尚未实现"
+                description="后端 M1 测试设计引擎（等价类划分与边界值分析推导算法 SPEC-002）尚在实现中（接口返回 HTTP 501）。系统严格遵守工程真实性红线，绝不在页面中造假或展示伪造用例。"
+                hint="规格参考: docs/spec/SPEC-002_M1等价类与边界值推导.md。待算法内核就绪后，点击上方「执行黑盒推导」按钮即可自动持久化并呈现全量透明用例。"
+                action={
+                  <button
+                    type="button"
+                    disabled
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md border border-hairline bg-surface text-ink text-xs font-semibold opacity-60"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>重试推导接口</span>
+                  </button>
+                }
+              />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
+              <div className="space-y-2">
+                <div className="text-xs font-mono font-semibold text-ink flex items-center justify-between">
+                  <span>等价类划分 (ECP) 示例用例 · 开发预览样例</span>
+                  <span className="text-muted text-[11px]">REQ-RFD-01, REQ-RFD-02 / dom.refund_lead</span>
+                </div>
+                <TestCaseDetail
+                  derivedCase={{
+                    test_case: {
+                      id: "TC-dom.refund_lead-ECP-02",
+                      method: "ECP",
+                      constraint: "dom.refund_lead",
+                      requirements: ["REQ-RFD-01", "REQ-RFD-02"],
+                      derivation: {
+                        class: "lt24h",
+                        valid: true,
+                      },
+                      derivation_key: "b907ccf26888",
+                      inputs: {
+                        "var.refund_lead": "720",
+                      },
+                      preconditions: [],
+                      expected: "out.refund_rate20",
+                      baseline: "TL-B1",
+                    },
+                    outcome: {
+                      id: "out.refund_rate20",
+                      kind: "accept",
+                      http_status: null,
+                      error_code: null,
+                      assertions: [
+                        {
+                          target: "refund.fee",
+                          op: "eq",
+                          expr: "min(var.fare, max(2, round_to(var.fare * 0.20, 0.5, half_up)))",
+                        },
+                        {
+                          target: "refund.amount",
+                          op: "eq",
+                          expr: "var.fare - min(var.fare, max(2, round_to(var.fare * 0.20, 0.5, half_up)))",
+                        },
+                        {
+                          target: "ticket.status",
+                          op: "eq",
+                          expr: "'已退票'",
+                        },
+                        {
+                          target: "seat.status",
+                          op: "eq",
+                          expr: "'可售'",
+                        },
+                      ],
+                    },
+                  }}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-mono font-semibold text-ink flex items-center justify-between">
+                  <span>边界值分析 (BVA) 示例用例 · 开发预览样例</span>
+                  <span className="text-muted text-[11px]">1440 边界点 -1 步长</span>
+                </div>
+                <TestCaseDetail
+                  derivedCase={{
+                    test_case: {
+                      id: "TC-dom.refund_lead-BVA-04",
+                      method: "BVA",
+                      constraint: "dom.refund_lead",
+                      requirements: ["REQ-RFD-01", "REQ-RFD-02"],
+                      derivation: {
+                        value: "1439",
+                        sources: [
+                          {
+                            boundary: "1440",
+                            offset: -1,
+                          },
+                        ],
+                      },
+                      derivation_key: "1088e6ce0b9e",
+                      inputs: {
+                        "var.refund_lead": "1439",
+                      },
+                      preconditions: [],
+                      expected: "out.refund_rate20",
+                      baseline: "TL-B1",
+                    },
+                    outcome: {
+                      id: "out.refund_rate20",
+                      kind: "accept",
+                      http_status: null,
+                      error_code: null,
+                      assertions: [
+                        {
+                          target: "refund.fee",
+                          op: "eq",
+                          expr: "min(var.fare, max(2, round_to(var.fare * 0.20, 0.5, half_up)))",
+                        },
+                        {
+                          target: "refund.amount",
+                          op: "eq",
+                          expr: "var.fare - min(var.fare, max(2, round_to(var.fare * 0.20, 0.5, half_up)))",
+                        },
+                        {
+                          target: "ticket.status",
+                          op: "eq",
+                          expr: "'已退票'",
+                        },
+                        {
+                          target: "seat.status",
+                          op: "eq",
+                          expr: "'可售'",
+                        },
+                      ],
+                    },
+                  }}
+                />
+              </div>
+            </div>
+          </div>
         </section>
       </main>
     </div>
