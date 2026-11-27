@@ -82,7 +82,7 @@ def test_run_real_trainlab_and_record_observations(env):
     response = client.post("/api/baselines/TL-B1/runs")
     assert response.status_code == 201, response.text
     run = response.json()
-    assert run["status"] == "finished" and run["counts"]["pending"] == 4
+    assert run["status"] == "finished" and run["counts"]["PASS"] == 4
     assert run["counts"]["SKIPPED"] == 1
     rows = client.get(f"/api/runs/{run['id']}/executions").json()
     assert len(rows) == 4
@@ -93,7 +93,7 @@ def test_run_real_trainlab_and_record_observations(env):
     assert by_id["r1"]["actual"]["observed"]["refund.fee"] == "6.00"
     assert by_id["r1"]["actual"]["observed"]["seat.status"] == "可售"
     assert by_id["r0"]["actual"]["observed"]["refund.new_request_count"] == "0"
-    assert all(row["verdict"] is None for row in rows)
+    assert all(row["verdict"] == "PASS" for row in rows)
     assert client.post("/api/baselines/TL-B1/derivations?replace=true").status_code == 409
     assert client.get(f"/api/runs/{run['id']}").json()["counts"] == run["counts"]
     assert client.get("/api/baselines/TL-B1/runs").json()[0]["id"] == run["id"]
