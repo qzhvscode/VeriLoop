@@ -137,12 +137,8 @@ export const TestDesignPage: React.FC = () => {
         setSelectedCaseId(null);
       }
     } catch (err: unknown) {
-      if (err instanceof ApiError && err.status === 501) {
-        setDerivation501(true);
-      } else {
-        const msg = err instanceof Error ? err.message : "查询测试用例失败";
-        setError(msg);
-      }
+      const msg = err instanceof Error ? err.message : "查询测试用例失败";
+      setError(msg);
       setCases([]);
       setSelectedCaseId(null);
     } finally {
@@ -150,14 +146,19 @@ export const TestDesignPage: React.FC = () => {
     }
   }, []);
 
+  const activeBaseline = useMemo(() => {
+    if (!activeBaselineId) return null;
+    return baselines.find((b) => b.id === activeBaselineId) || null;
+  }, [baselines, activeBaselineId]);
+
   useEffect(() => {
-    if (activeBaselineId) {
-      loadTestCases(activeBaselineId);
+    if (activeBaseline?.derived) {
+      loadTestCases(activeBaseline.id);
     } else {
       setCases([]);
       setSelectedCaseId(null);
     }
-  }, [activeBaselineId, loadTestCases]);
+  }, [activeBaseline, loadTestCases]);
 
   // 3. 执行黑盒推导 (POST /api/baselines/{id}/derivations)
   const handleDerive = async () => {
@@ -169,6 +170,11 @@ export const TestDesignPage: React.FC = () => {
       setDerivation501(false);
       const derived = await deriveTestCases(activeBaselineId);
       setCases(derived);
+      setBaselines((prev) =>
+        prev.map((b) =>
+          b.id === activeBaselineId ? { ...b, derived: true, derived_at: new Date().toISOString() } : b
+        )
+      );
       if (derived.length > 0) {
         setSelectedCaseId(derived[0]?.test_case.id ?? null);
       }
@@ -329,31 +335,38 @@ export const TestDesignPage: React.FC = () => {
               </div>
             )}
 
-            {/* 执行黑盒推导按钮及提示 */}
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] text-muted hidden lg:inline">
-                同一基线只能推导一次，结果会保存
-              </span>
-              <button
-                type="button"
-                onClick={handleDerive}
-                disabled={isDeriving || !activeBaselineId}
-                aria-label={
-                  activeBaselineId
-                    ? `对基线 ${activeBaselineId} 执行黑盒推导`
-                    : "当前模型尚未建立需求基线，无法推导"
-                }
-                title="同一基线只能推导一次，结果会保存"
-                className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-focus-ring"
-              >
-                {isDeriving ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span>{isDeriving ? "正在推导用例..." : "执行黑盒推导"}</span>
-              </button>
-            </div>
+            {/* 根据基线的 derived 字段决定显示「已完成推导」状态还是「执行黑盒推导」按钮 */}
+            {activeBaseline?.derived ? (
+              <div className="flex items-center gap-1.5 h-9 px-3.5 rounded-md border border-hairline bg-surface text-xs font-mono text-ink">
+                <ShieldCheck className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                <span>基线已完成推导 ({cases.length} 条用例)</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-muted hidden lg:inline">
+                  同一基线只能推导一次，结果会保存
+                </span>
+                <button
+                  type="button"
+                  onClick={handleDerive}
+                  disabled={isDeriving || !activeBaselineId}
+                  aria-label={
+                    activeBaselineId
+                      ? `对基线 ${activeBaselineId} 执行黑盒推导`
+                      : "当前模型尚未建立需求基线，无法推导"
+                  }
+                  title="同一基线只能推导一次，结果会保存"
+                  className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                >
+                  {isDeriving ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>{isDeriving ? "正在推导用例..." : "执行黑盒推导"}</span>
+                </button>
+              </div>
+            )}
           </div>
         }
       />
@@ -456,8 +469,8 @@ export const TestDesignPage: React.FC = () => {
         </div>
       )}
 
-      {/* 状态 4：基线已就绪，且尚未生成用例，且尚未触发 501 */}
-      {!isLoadingModels && activeBaselineId && !derivation501 && cases.length === 0 && !isLoadingCases && (
+      {/* 状态 4：基线已就绪，且尚未执行推导 (derived === false) */}
+      {!isLoadingModels && activeBaselineId && !activeBaseline?.derived && !derivation501 && cases.length === 0 && !isLoadingCases && (
         <div className="rounded-xl border border-hairline bg-surface-card p-6 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-hairline">
             <div className="flex items-center gap-2">

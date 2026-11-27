@@ -63,7 +63,7 @@ describe("TestDesignPage 组件测试 (T12.3 / SPEC-002)", () => {
     expect(html).not.toContain("TC-RFD-003");
   });
 
-  it("打开页面时调用 GET 查询基线与用例，断言没有发出 POST 推导请求", async () => {
+  it("打开页面时只调用 GET 查询基线与模型，断言没有发出 POST 推导请求", async () => {
     const listModelsSpy = vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
     const listBaselinesSpy = vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
     const getCasesSpy = vi.spyOn(casesApi, "getTestCases").mockResolvedValue([]);
@@ -82,20 +82,21 @@ describe("TestDesignPage 组件测试 (T12.3 / SPEC-002)", () => {
       await Promise.resolve();
     });
 
-    // 1. 断言 GET /api/models、GET /api/models/{id}/baselines 与 GET /api/baselines/TL-B1/test-cases 被调用
+    // 1. 断言 GET /api/models 与 GET /api/models/{id}/baselines 被调用；未推导基线不额外发起 POST 或多余加载
     expect(listModelsSpy).toHaveBeenCalled();
     expect(listBaselinesSpy).toHaveBeenCalledWith("trainlab-m1");
-    expect(getCasesSpy).toHaveBeenCalledWith("TL-B1");
+    expect(getCasesSpy).not.toHaveBeenCalled();
 
     // 2. 核心红线断言：打开页面时绝不发出 POST 推导写入请求
     expect(deriveSpy).not.toHaveBeenCalled();
 
-    // 3. 断言页面停留在未推导状态（State 4），并提示用户可手动触发推导
+    // 3. 断言页面停留在未推导状态（State 4），展示执行黑盒推导按钮与约束提示
     expect(container.textContent).toContain("需求基线已就绪，尚未执行黑盒推导");
     expect(container.textContent).toContain("同一基线只能推导一次，结果会保存");
+    expect(container.querySelector("button[aria-label*='执行黑盒推导']")).not.toBeNull();
   });
 
-  it("支持调用 listBaselines 列出模型全部基线并在多个基线间切换选择", async () => {
+  it("支持调用 listBaselines 列出模型全部基线，按 derived 字段切换显示推导按钮或加载用例列表", async () => {
     const mockBaseline2: modelsApi.BaselineSummary = {
       id: "TL-B2",
       parent: "TL-B1",
@@ -127,6 +128,10 @@ describe("TestDesignPage 组件测试 (T12.3 / SPEC-002)", () => {
 
     expect(listBaselinesSpy).toHaveBeenCalledWith("trainlab-m1");
 
+    // 初始选中 TL-B1 (derived=false)，显示「执行黑盒推导」按钮
+    expect(container.querySelector("button[aria-label*='执行黑盒推导']")).not.toBeNull();
+    expect(getCasesSpy).not.toHaveBeenCalled();
+
     // 基线下拉选择框包含全部基线
     const baselineSelect = container.querySelector("#baseline-select") as HTMLSelectElement;
     expect(baselineSelect).not.toBeNull();
@@ -134,7 +139,7 @@ describe("TestDesignPage 组件测试 (T12.3 / SPEC-002)", () => {
     expect(baselineSelect.textContent).toContain("TL-B1");
     expect(baselineSelect.textContent).toContain("TL-B2");
 
-    // 切换到 TL-B2
+    // 切换到 TL-B2 (derived=true)
     await act(async () => {
       baselineSelect.value = "TL-B2";
       baselineSelect.dispatchEvent(new Event("change", { bubbles: true }));
@@ -144,8 +149,10 @@ describe("TestDesignPage 组件测试 (T12.3 / SPEC-002)", () => {
       await Promise.resolve();
     });
 
-    // 断言根据切换后的基线拉取用例
+    // 断言根据切换后的已推导基线直接加载用例列表，且隐藏推导按钮
     expect(getCasesSpy).toHaveBeenCalledWith("TL-B2");
+    expect(container.querySelector("button[aria-label*='执行黑盒推导']")).toBeNull();
+    expect(container.textContent).toContain("基线已完成推导");
   });
 
   it("当用户手动触发推导且接口返回 HTTP 501 时，渲染规范的推导算法尚未实现空状态", async () => {
