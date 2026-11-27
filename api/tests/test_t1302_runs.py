@@ -120,6 +120,53 @@ def test_judge_injection_and_missing_cases(env):
     assert response.status_code == 201 and response.json()["counts"]["PASS"] == 1
 
 
+@pytest.mark.parametrize("case_id", ["p1", "r1"])
+def test_fixture_fare_does_not_come_from_trainlab(env, case_id):
+    app, client, target = env
+    posts = []
+
+    class WrongFare:
+        def post(self, url, **kwargs):
+            posts.append(url)
+            response = target.post(url, **kwargs)
+            if case_id == "p1" and url == "/api/orders" and response.status_code == 201:
+                return httpx.Response(201, json={**response.json(), "amount": "130.00"})
+            return response
+
+        def get(self, url, **kwargs):
+            response = target.get(url, **kwargs)
+            if url == "/api/tickets":
+                return httpx.Response(
+                    200, json=[{**row, "price": "130.00"} for row in response.json()]
+                )
+            return response
+
+    def oracle(_case, _model, prep, actual):
+        if case_id == "r1":
+            assert prep.failure.kind == "precondition_unmet" and actual is None
+            return Verdict(
+                verdict="BLOCKED", reason="PREP_PRECONDITION", message="票价不一致", checks=[]
+            )
+        assert prep.bindings["var.fare"] == "124.80"
+        assert actual.observed["order.amount"] == "130.00"
+        raise NotImplementedError
+
+    app.dependency_overrides[get_transport_factory] = lambda: lambda _: nullcontext(WrongFare())
+    app.dependency_overrides[get_judge] = lambda: oracle
+    run = client.post("/api/baselines/TL-B1/runs", json={"case_ids": [case_id]}).json()
+    assert run["status"] == "finished"
+    row = client.get(f"/api/runs/{run['id']}/executions").json()[0]
+    assert posts.count("/api/orders") == 1
+    if case_id == "r1":
+        assert row["verdict"] == "BLOCKED"
+        assert row["actual"] is None
+        assert "var.fare" not in row["prep"]["bindings"]
+        assert all(value in row["prep"]["failure"]["message"] for value in ("124.80", "130.00"))
+        assert not any(path.endswith("/refund") for path in posts)
+    else:
+        assert not any(path.endswith("/cancel") for path in posts)
+
+
 def test_run_requires_derivation_and_configured_target(env, monkeypatch):
     app, client, _ = env
     with Session(app.state.engine) as session, session.begin():

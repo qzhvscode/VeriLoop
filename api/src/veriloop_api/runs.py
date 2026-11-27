@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -21,6 +23,9 @@ from veriloop.oracle.judge import judge
 from veriloop_api.db.models import BaselineRow, DerivationRow, ExecutionRow, TestCaseRow, TestRunRow
 
 SUPPORTED = {"dom.passenger_count", "dom.refund_lead"}
+logger = logging.getLogger(__name__)
+# TrainLab 业务规则基线 §8：G7101 二等座初始测试数据。
+FIXTURE_FARE = Decimal("124.80")
 NOW = datetime(2026, 11, 1, 0, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
 DEPARTURE = datetime(2026, 11, 13, 8, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
 
@@ -83,24 +88,7 @@ def _prepare(client, case, prep):
         1, "G7101", "2026-11-13", "南京南", "上海虹桥", "二等座", (1, 2, 3, 4, 5, 6), NOW
     )
     if case.constraint == "dom.passenger_count":
-        payload = {
-            "account_id": 1,
-            "number": "G7101",
-            "travel_date": "2026-11-13",
-            "origin": "南京南",
-            "destination": "上海虹桥",
-            "seat_class": "二等座",
-            "passenger_ids": [6],
-        }
-        probe = _step(client, prep, "读取票价", "post", "/api/orders", payload)
-        if (
-            not isinstance(probe, dict)
-            or not isinstance(probe.get("id"), int)
-            or not isinstance(probe.get("amount"), str)
-        ):
-            raise PrepProblem("读取票价", "precondition_unmet", "未获得票价")
-        prep.bindings["var.fare"] = probe["amount"]
-        _step(client, prep, "释放预备订单", "post", f"/api/orders/{probe['id']}/cancel")
+        prep.bindings["var.fare"] = str(FIXTURE_FARE)
         return passenger
     payload = {
         "account_id": 1,
@@ -121,13 +109,18 @@ def _prepare(client, case, prep):
         if isinstance(tickets, list)
         else []
     )
-    if (
-        len(matching) != 1
-        or not isinstance(matching[0].get("id"), int)
-        or not isinstance(matching[0].get("price"), str)
-    ):
+    if len(matching) != 1 or not isinstance(matching[0].get("id"), int):
         raise PrepProblem("查询客票", "precondition_unmet", "未获得唯一有效客票")
-    prep.bindings["var.fare"] = matching[0]["price"]
+    price = matching[0].get("price")
+    try:
+        price_matches = isinstance(price, str) and Decimal(price) == FIXTURE_FARE
+    except InvalidOperation:
+        price_matches = False
+    detail = f"基线票价 {FIXTURE_FARE} 元，实际客票价格 {price!r}"
+    if not price_matches:
+        raise PrepProblem("核对客票价格", "precondition_unmet", detail)
+    prep.steps.append(PrepStep(name="核对客票价格", ok=True, detail=detail))
+    prep.bindings["var.fare"] = str(FIXTURE_FARE)
     return RefundFixture(matching[0]["id"], DEPARTURE)
 
 
@@ -425,6 +418,7 @@ def install_run_routes(app, engine):
                         record.finished_at = datetime.now(UTC).isoformat()
             state = "finished"
         except Exception:
+            logger.exception("测试运行 %s 中止", run_id)
             state = "aborted"
         with Session(engine) as session, session.begin():
             run = session.get(TestRunRow, run_id)
