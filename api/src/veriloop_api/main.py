@@ -26,10 +26,12 @@ from veriloop_api.db.models import (
     BaselineRow,
     ConstraintItemRow,
     DerivationRow,
+    ExecutionRow,
     ModelRow,
     RequirementRow,
     ReviewRecordRow,
     TestCaseRow,
+    TestRunRow,
     TraceLinkRow,
 )
 from veriloop_api.db.session import make_engine, migrate
@@ -356,7 +358,19 @@ def create_app(db_url: str | None = None) -> FastAPI:
                 raise HTTPException(404, detail="基线不存在")
             existing = session.get(DerivationRow, id)
             if existing is not None and replace:
-                # 第 13 周加入执行记录后，已被执行引用的用例不得再替换
+                protected = session.scalar(
+                    select(ExecutionRow.id)
+                    .join(TestCaseRow, ExecutionRow.case_pk == TestCaseRow.pk)
+                    .where(TestCaseRow.baseline_id == id)
+                    .limit(1)
+                )
+                running = session.scalar(
+                    select(TestRunRow.id)
+                    .where(TestRunRow.baseline_id == id, TestRunRow.status == "running")
+                    .limit(1)
+                )
+                if protected or running:
+                    raise HTTPException(409, detail="基线已有执行记录或正在运行，不能替换用例")
                 session.execute(delete(TestCaseRow).where(TestCaseRow.baseline_id == id))
                 session.execute(
                     delete(TraceLinkRow).where(
@@ -430,6 +444,9 @@ def create_app(db_url: str | None = None) -> FastAPI:
                 get_baseline(session, a).snapshot, get_baseline(session, b).snapshot
             )
 
+    from veriloop_api.runs import install_run_routes
+
+    install_run_routes(app, engine)
     return app
 
 

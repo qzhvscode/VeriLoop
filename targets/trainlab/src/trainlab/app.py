@@ -16,13 +16,13 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from trainlab.database import database, ensure_seeded, seed
 from trainlab.domain import SHANGHAI, ControlledClock, SystemClock
 from trainlab.lifecycle import expire, fee, payment_callback, request_refund, retry_refund
-from trainlab.models import Order, Passenger, RefundRequest, Ticket, TrainRun
+from trainlab.models import Order, Passenger, RefundRequest, Seat, Ticket, TrainRun
 from trainlab.rules import RuleError
 from trainlab.services import ResourceError, book, cancel, detail, search
 
@@ -177,6 +177,29 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
             clock.value = clock.now() + timedelta(minutes=change.advance_minutes)
         expire(engine, clock)
         return {"now": clock.now().isoformat()}
+
+    @app.get("/__test__/observations")
+    def test_observations(order_id: int | None = None, ticket_id: int | None = None):
+        """Expose test-mode state for independently measuring execution observations."""
+        with Session(engine) as session:
+            result = {}
+            if order_id is not None:
+                result["locked_seat_count"] = session.scalar(
+                    select(func.count(Seat.id)).where(
+                        Seat.order_id == order_id, Seat.status == "锁定"
+                    )
+                )
+            if ticket_id is not None:
+                ticket = session.get(Ticket, ticket_id)
+                if ticket is None:
+                    raise HTTPException(status_code=404, detail="客票不存在")
+                seat = session.get(Seat, ticket.seat_id)
+                result["ticket_status"] = ticket.status
+                result["seat_status"] = seat.status if seat else None
+                result["refund_request_count"] = session.scalar(
+                    select(func.count(RefundRequest.id)).where(RefundRequest.ticket_id == ticket_id)
+                )
+            return result
 
     @app.post("/__test__/faults")
     def set_faults(change: FaultChange):

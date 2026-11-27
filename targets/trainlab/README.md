@@ -20,6 +20,7 @@ uv run uvicorn trainlab.app:app --port 8100
 - `POST /api/orders`：JSON 如 `{"account_id":1,"number":"G7101","travel_date":"2026-11-01","origin":"南京南","destination":"上海虹桥","seat_class":"二等座","passenger_ids":[1]}`。
 - `GET /api/orders/{id}`、`POST /api/orders/{id}/cancel`：查看及取消待支付订单。
 - 仅 `TRAINLAB_TEST_MODE=1`：`POST /__test__/clock` 可用 `{"set_time":"2026-11-01T12:00:00+08:00"}` 或 `{"advance_minutes":30}` 控制时钟；`POST /__test__/reset` 清空并重建数据。设置或推进后时钟保持冻结，直到再次设置或推进；先设时钟，再 reset，可生成对应日期的车次。
+- 仅测试模式：`GET /__test__/observations?order_id=...` 查询订单锁座数，`GET /__test__/observations?ticket_id=...` 查询客票、席位状态和该票退票申请数，供执行适配层读取实际状态。
 
 ## 支付、出票和退票
 

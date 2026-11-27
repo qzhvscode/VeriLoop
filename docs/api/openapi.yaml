@@ -348,8 +348,86 @@ paths:
                   $ref: '#/components/schemas/DerivedCase'
         '404':
           description: 基线不存在
+  /api/baselines/{id}/runs:
+    post:
+      summary: 同步执行基线用例
+      parameters:
+      - $ref: '#/components/parameters/BaselineId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                case_ids:
+                  type: array
+                  uniqueItems: true
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: 运行完成或中止
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+        '404': {description: 基线不存在或 case_ids 含不属于基线的用例；detail 列出不存在的用例 ID}
+        '409': {description: 基线尚未推导用例或靶场已有运行}
+        '503': {description: 靶场未配置}
+    get:
+      summary: 列出基线的运行
+      parameters:
+      - $ref: '#/components/parameters/BaselineId'
+      responses:
+        '200':
+          description: 按开始时间倒序的运行
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/TestRun'}
+        '404': {description: 基线不存在}
+  /api/runs/{id}:
+    get:
+      summary: 查看运行及结论统计
+      parameters:
+      - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: 运行及汇总
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TestRun'}
+        '404': {description: 运行不存在}
+  /api/runs/{id}/executions:
+    get:
+      summary: 查看运行的执行记录
+      parameters:
+      - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: 执行记录
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Execution'}
+        '404': {description: 运行不存在}
 components:
   parameters:
+    BaselineId:
+      name: id
+      in: path
+      description: 基线 ID
+      required: true
+      schema: {type: string}
+    RunId:
+      name: id
+      in: path
+      description: 运行 ID
+      required: true
+      schema: {type: string}
     ModelId:
       name: id
       in: path
@@ -357,6 +435,115 @@ components:
       schema:
         type: string
   schemas:
+    PrepStep:
+      type: object
+      required: [name, ok, detail]
+      properties:
+        name: {type: string}
+        ok: {type: boolean}
+        detail: {type: string}
+    PrepFailure:
+      type: object
+      required: [step, kind, message]
+      properties:
+        step: {type: string}
+        kind: {type: string, enum: [environment_error, precondition_unmet]}
+        message: {type: string}
+    Prep:
+      type: object
+      required: [status, steps, bindings, failure]
+      properties:
+        status: {type: string, enum: [ready, failed]}
+        steps: {type: array, items: {$ref: '#/components/schemas/PrepStep'}}
+        bindings: {type: object, additionalProperties: {type: string}}
+        failure:
+          anyOf:
+          - {$ref: '#/components/schemas/PrepFailure'}
+          - {type: 'null'}
+    Evidence:
+      type: object
+      required: [method, path, request, status_code, response]
+      properties:
+        method: {type: string}
+        path: {type: string}
+        request: {type: object, additionalProperties: true}
+        status_code: {type: integer}
+        response: {}
+    Actual:
+      type: object
+      required: [transport, http_status, error_code, observed, evidence]
+      properties:
+        transport: {type: string, enum: [ok, error, timeout]}
+        http_status: {type: [integer, 'null']}
+        error_code: {type: [string, 'null']}
+        observed: {type: object, additionalProperties: {type: [string, 'null']}}
+        evidence: {type: array, items: {$ref: '#/components/schemas/Evidence'}}
+    Check:
+      type: object
+      required: [kind, target, op, expected, actual, result, note]
+      properties:
+        kind: {type: string, enum: [http_status, error_code, assertion]}
+        target: {type: [string, 'null']}
+        op: {type: string}
+        expected: {type: string}
+        actual: {type: [string, 'null']}
+        result: {type: string, enum: [pass, fail, unknown]}
+        note: {type: [string, 'null']}
+    Verdict:
+      type: object
+      required: [verdict, reason, message, checks]
+      properties:
+        verdict: {type: string, enum: [PASS, FAIL, ERROR, BLOCKED, INCONCLUSIVE]}
+        reason: {type: string}
+        message: {type: string}
+        checks: {type: array, items: {$ref: '#/components/schemas/Check'}}
+    TestRun:
+      type: object
+      required: [id, baseline_id, mode, target, started_at, finished_at, status, selected_case_ids, counts, skipped]
+      properties:
+        id: {type: string}
+        baseline_id: {type: string}
+        mode: {type: string, enum: [deterministic]}
+        target: {type: string}
+        started_at: {type: string}
+        finished_at: {type: [string, 'null']}
+        status: {type: string, enum: [running, finished, aborted]}
+        selected_case_ids: {type: array, items: {type: string}}
+        counts:
+          type: object
+          required: [PASS, FAIL, ERROR, BLOCKED, INCONCLUSIVE, SKIPPED, pending]
+          additionalProperties: {type: integer}
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [case_id, reason]
+            properties:
+              case_id: {type: string}
+              reason: {type: string}
+    Execution:
+      type: object
+      required: [id, run_id, case_id, started_at, finished_at, prep, actual, verdict, verdict_detail]
+      properties:
+        id: {type: string}
+        run_id: {type: string}
+        case_id: {type: string}
+        started_at: {type: string}
+        finished_at: {type: [string, 'null']}
+        prep:
+          anyOf:
+          - {$ref: '#/components/schemas/Prep'}
+          - {type: 'null'}
+        actual:
+          anyOf:
+          - {$ref: '#/components/schemas/Actual'}
+          - {type: 'null'}
+        verdict: {type: [string, 'null'], enum: [PASS, FAIL, ERROR, BLOCKED, INCONCLUSIVE, null]}
+        verdict_detail:
+          anyOf:
+          - {$ref: '#/components/schemas/Verdict'}
+          - {type: 'null'}
+        expected: {type: string, description: 用例预期结果 ID}
     Action:
       additionalProperties: false
       properties:
