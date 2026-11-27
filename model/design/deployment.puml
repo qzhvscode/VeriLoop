@@ -1,0 +1,28 @@
+@startuml deployment
+!include ../style.iuml
+skinparam nodesep 40
+skinparam ranksep 60
+
+node "开发与演示用机（Windows 11）" as PC {
+  node "浏览器" as Browser {
+    artifact "VeriLoop 前端\n（React 构建产物）" as Web
+  }
+  node "Vite 开发服务器 :5173" as Vite
+  node "uvicorn :8000" as Api {
+    artifact "VeriLoop API\n（api/ + core/）" as ApiApp
+  }
+  node "uvicorn :8100\nTRAINLAB_TEST_MODE=1" as LabNode {
+    artifact "TrainLab" as LabApp
+    database "SQLite\n靶场数据" as LabDb
+  }
+  database "MySQL 8 :3306\n数据库 veriloop" as MySql
+}
+node "大模型服务\n（兼容 OpenAI 协议，可选）" as Llm
+
+Browser -- Vite : HTTP
+Vite -- Api : 代理 /api
+Api -- MySql : TCP\nPyMySQL
+Api -- LabNode : HTTP\nVERILOOP_TRAINLAB_URL
+LabApp -- LabDb
+Api .. Llm : HTTPS\n离线时不连接
+@enduml

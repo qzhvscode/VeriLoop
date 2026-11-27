@@ -1,0 +1,49 @@
+@startdot er_model
+digraph er_model {
+  graph [dpi=180, nodesep=0.35, ranksep=0.45, fontname="Microsoft YaHei"];
+  node [fontname="Microsoft YaHei", fontsize=11, style=filled, fillcolor=white];
+  edge [fontname="Microsoft YaHei", fontsize=11, dir=none];
+
+  node [shape=box];
+  model [label="约束模型"];
+  req [label="需求"];
+  item [label="约束条目"];
+  review [label="评审记录"];
+  baseline [label="需求基线"];
+  cr [label="变更请求"];
+
+  node [shape=diamond, fillcolor="#eeeeee"];
+  hasReq [label="含有需求"];
+  hasItem [label="含有条目"];
+  refines [label="精化"];
+  reviews [label="评审"];
+  freezes [label="冻结为"];
+  derives [label="派生"];
+  basedOn [label="依据"];
+
+  node [shape=ellipse, fillcolor=white];
+  k1 [label=<<U>模型编号</U>>];
+  k2 [label=<<U>需求编号</U>>];
+  k3 [label=<<U>条目编号</U>>];
+  k4 [label=<<U>记录编号</U>>];
+  k5 [label=<<U>基线编号</U>>];
+  k6 [label=<<U>变更编号</U>>];
+
+  k1 -> model; k2 -> req; k3 -> item; k4 -> review; k5 -> baseline; k6 -> cr;
+
+  model -> hasReq [label="1"];
+  hasReq -> req [label="N", penwidth=2.2];
+  model -> hasItem [label="1"];
+  hasItem -> item [label="N", penwidth=2.2];
+  req -> refines [label="M"];
+  refines -> item [label="N", penwidth=2.2];
+  item -> reviews [label="1"];
+  reviews -> review [label="N", penwidth=2.2];
+  model -> freezes [label="1"];
+  freezes -> baseline [label="N", penwidth=2.2];
+  baseline -> derives [label="1（父）"];
+  derives -> baseline [label="N（子）", constraint=false];
+  cr -> basedOn [label="1"];
+  basedOn -> baseline [label="N"];
+}
+@enddot

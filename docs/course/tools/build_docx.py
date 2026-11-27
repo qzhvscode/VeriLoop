@@ -41,6 +41,8 @@ DOCUMENTS = {
     "02_项目计划.md": ("项目计划", "report"),
     "03_需求获取报告.md": ("需求获取报告", "report"),
     "04_需求分析报告.md": ("需求分析报告", "report"),
+    "05_概要设计说明书.md": ("概要设计说明书", "report"),
+    "06_数据库设计说明书.md": ("数据库设计说明书", "report"),
 }
 FIGURE_MAX_CM = 15.0  # 版心宽度
 FIGURE_MAX_HEIGHT_CM = 21.0
