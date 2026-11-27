@@ -11,6 +11,10 @@ from veriloop_api.db.models import TraceLinkRow
 from veriloop_api.main import create_app, get_deriver
 
 
+def unavailable(*_):
+    raise NotImplementedError
+
+
 def submit(client, model):
     return client.post(
         "/api/models", content=yaml.safe_dump(model, allow_unicode=True).encode("utf8")
@@ -62,6 +66,7 @@ def test_derivation_and_model_listing(tmp_path):
             == 201
         )
         assert client.get("/api/models").json()[0]["latest_baseline_id"] == "TL-B1"
+        app.dependency_overrides[get_deriver] = lambda: unavailable
         assert client.post("/api/baselines/TL-B1/derivations").status_code == 501
         assert client.get("/api/baselines/TL-B1/test-cases").json() == []
         app.dependency_overrides[get_deriver] = lambda: fake
