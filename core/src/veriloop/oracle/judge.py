@@ -41,6 +41,16 @@ def _assertion(assertion: Assertion, kind, actual: Actual, types, bindings):
         result="unknown",
         note=None,
     )
+    present = target in actual.observed
+    observed = None
+    if present and kind is not None:
+        try:
+            if check.actual is None:
+                raise ValueError("观察值为空")
+            observed = _convert(check.actual, kind)
+        except ValueError:
+            check.result = "fail"
+            return check, None
     try:
         if kind is None:
             raise ExpressionError(f"未声明观察量 {target}")
@@ -59,16 +69,9 @@ def _assertion(assertion: Assertion, kind, actual: Actual, types, bindings):
     except ValueError as exc:
         check.note = str(exc)
         return check, "EXPR_INVALID"
-    if target not in actual.observed:
+    if not present:
         check.note = f"缺少观察量 {target}"
         return check, "OBSERVATION_MISSING"
-    try:
-        if check.actual is None:
-            raise ValueError("观察值为空")
-        observed = _convert(check.actual, kind)
-    except ValueError:
-        check.result = "fail"
-        return check, None
     if operator == "in":
         matches = observed in compared
     else:

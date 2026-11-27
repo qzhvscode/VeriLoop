@@ -121,6 +121,20 @@ def test_refund_fares(model, name, fee, amount):
     assert judge(c, model, ready(), response(200, observed=observed)).reason == "BINDING_MISSING"
 
 
+@pytest.mark.parametrize("fee", [None, "abc"])
+def test_invalid_refund_fee_fails_even_without_fare_binding(model, fee):
+    outcome = case("refund_rate20").model_copy(update={"inputs": {"var.refund_lead": "720"}})
+    actual = response(200, observed={**REFUND, "refund.fee": fee, "refund.amount": "99.80"})
+
+    result = judge(outcome, model, ready(), actual)
+
+    assert (result.verdict, result.reason) == ("FAIL", "CHECK_FAILED")
+    fee_check = next(check for check in result.checks if check.target == "refund.fee")
+    assert (fee_check.result, fee_check.actual) == ("fail", fee)
+    amount_check = next(check for check in result.checks if check.target == "refund.amount")
+    assert amount_check.result == "unknown" and "var.fare" in amount_check.note
+
+
 def test_diagnoses_binding_and_expression_before_missing_observation(model):
     c = case("order_created")
     observed = {key: value for key, value in BOOKING.items() if key.endswith("status")}
