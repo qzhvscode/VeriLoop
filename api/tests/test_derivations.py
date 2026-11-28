@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from pathlib import Path
 
 import yaml
@@ -5,14 +6,50 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from trainlab.app import create_app as create_trainlab
 from veriloop.model.codec import load_yaml
 from veriloop_api.db.models import TestCaseRow as CaseRow
 from veriloop_api.db.models import TraceLinkRow
 from veriloop_api.main import create_app, get_deriver
+from veriloop_api.runs import get_transport_factory
 
 
 def unavailable(*_):
     raise NotImplementedError
+
+
+def test_trainlab_baseline_derives_and_executes_all_supported_cases(tmp_path, monkeypatch):
+    monkeypatch.setenv("VERILOOP_TRAINLAB_URL", "http://isolated-trainlab")
+    app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
+    lab = create_trainlab(str(tmp_path / "lab.db"), test_mode=True)
+    model = load_yaml(Path("core/tests/golden/trainlab/model.yaml").read_text(encoding="utf8"))
+    with TestClient(lab) as target, TestClient(app) as client:
+        app.dependency_overrides[get_transport_factory] = lambda: lambda _: nullcontext(target)
+        imported = submit(client, model)
+        assert imported.status_code == 201
+        model_id = imported.json()["id"]
+        approve_all(client, model_id, model)
+        baseline = client.post(
+            f"/api/models/{model_id}/baselines", json={"id": "TL-B1", "approved_by": "test"}
+        )
+        assert baseline.status_code == 201
+        derived = client.post("/api/baselines/TL-B1/derivations")
+        assert derived.status_code == 200 and len(derived.json()) == 79
+        response = client.post("/api/baselines/TL-B1/runs")
+        assert response.status_code == 201
+        run = response.json()
+        assert run["status"] == "finished"
+        assert run["counts"] == {
+            "PASS": 26,
+            "FAIL": 0,
+            "ERROR": 0,
+            "BLOCKED": 0,
+            "INCONCLUSIVE": 0,
+            "SKIPPED": 53,
+            "pending": 0,
+        }
+        executions = client.get(f"/api/runs/{run['id']}/executions")
+        assert executions.status_code == 200 and len(executions.json()) == 26
 
 
 def submit(client, model):

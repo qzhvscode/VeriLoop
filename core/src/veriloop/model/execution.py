@@ -55,3 +55,11 @@ class Verdict(BaseModel):
     reason: str
     message: str
     checks: list[Check]
+
+
+class Execution(BaseModel):
+    """Evidence and verdict for a single case, before API persistence."""
+
+    prep: Prep
+    actual: Actual | None
+    verdict: Verdict | None
