@@ -446,9 +446,13 @@ def create_app(db_url: str | None = None) -> FastAPI:
                 get_baseline(session, a).snapshot, get_baseline(session, b).snapshot
             )
 
+    from veriloop_api.defects import install_defect_routes
     from veriloop_api.runs import install_run_routes
+    from veriloop_api.trace_routes import install_trace_routes
 
     install_run_routes(app, engine)
+    install_defect_routes(app, engine)
+    install_trace_routes(app, engine)
     return app
 
 

@@ -375,6 +375,7 @@ paths:
               schema: {$ref: '#/components/schemas/TraceResult'}
         '404': {description: 基线或起点不存在}
         '422': {description: 查询参数不合法}
+        '500': {description: 追溯数据不一致}
         '501': {description: 追溯查询尚未实现}
   /api/baselines/{id}/coverage-gaps:
     get:
@@ -388,6 +389,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/CoverageGaps'}
         '404': {description: 基线不存在}
+        '500': {description: 追溯数据不一致}
         '501': {description: 覆盖缺口查询尚未实现}
   /api/baselines/{id}/runs:
     post:
@@ -458,6 +460,7 @@ paths:
   /api/executions/{id}/correction:
     post:
       summary: 追加一次执行结论更正
+      description: 把 FAIL 更正为其他结论时，只撤销本记录关联的待确认缺陷。已确认缺陷保持原状态。
       parameters:
       - name: id
         in: path
@@ -501,6 +504,7 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/Defect'}
+        '404': {description: 指定的基线不存在}
         '422': {description: 缺陷状态不合法}
   /api/defects/{id}/confirm:
     post:
@@ -559,7 +563,7 @@ components:
       type: object
       required: [id, status]
       properties:
-        id: {type: string}
+        id: {type: string, format: uuid, description: 创建缺陷时生成的 UUID v4}
         status: {$ref: '#/components/schemas/DefectStatus'}
     Defect:
       allOf:
@@ -680,9 +684,10 @@ components:
         finished_at: {type: [string, 'null']}
         status: {type: string, enum: [running, finished, aborted]}
         selected_case_ids: {type: array, items: {type: string}}
-        corrected_count: {type: integer, minimum: 0}
+        corrected_count: {type: integer, minimum: 0, description: 已更正的执行记录条数}
         counts:
           type: object
+          description: 六类结论按有效结论统计，有更正时取更正后的结论。
           required: [PASS, FAIL, ERROR, BLOCKED, INCONCLUSIVE, SKIPPED, pending]
           additionalProperties: {type: integer}
         skipped:
@@ -718,7 +723,10 @@ components:
         correction_reason: {type: [string, 'null']}
         corrected_by: {type: [string, 'null']}
         corrected_at: {type: [string, 'null']}
-        defects: {type: array, items: {$ref: '#/components/schemas/DefectRef'}}
+        defects:
+          type: array
+          description: 仅列出本执行记录通过 detects 边关联的缺陷。同一用例后续 FAIL 可能没有自己的缺陷。
+          items: {$ref: '#/components/schemas/DefectRef'}
         verdict_detail:
           anyOf:
           - {$ref: '#/components/schemas/Verdict'}

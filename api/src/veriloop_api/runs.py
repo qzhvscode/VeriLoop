@@ -18,7 +18,20 @@ from veriloop.adapters.trainlab_target import TrainLabTarget
 from veriloop.execution import Executor
 from veriloop.model.schema import ConstraintModel, TestCase
 from veriloop.oracle.judge import judge
-from veriloop_api.db.models import BaselineRow, DerivationRow, ExecutionRow, TestCaseRow, TestRunRow
+from veriloop_api.db.models import (
+    BaselineRow,
+    DerivationRow,
+    ExecutionRow,
+    TestCaseRow,
+    TestRunRow,
+    TraceLinkRow,
+)
+from veriloop_api.defects import (
+    execution_defects,
+    execution_view,
+    finish_run_defects,
+    lock_baseline,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +63,7 @@ def _view(session, run):
         x: 0 for x in ("PASS", "FAIL", "ERROR", "BLOCKED", "INCONCLUSIVE", "SKIPPED", "pending")
     }
     for execution, _ in executions:
-        counts[execution.verdict or "pending"] += 1
+        counts[execution.corrected_verdict or execution.verdict or "pending"] += 1
     cases = {
         x.case_id: x
         for x in session.scalars(
@@ -80,6 +93,9 @@ def _view(session, run):
         "status": run.status,
         "selected_case_ids": run.selected_case_ids,
         "counts": counts,
+        "corrected_count": sum(
+            execution.corrected_verdict is not None for execution, _ in executions
+        ),
         "skipped": skipped,
     }
 
@@ -190,6 +206,11 @@ def install_run_routes(app, engine):
                                 started_at=datetime.now(UTC).isoformat(),
                             )
                         )
+                        session.add(
+                            TraceLinkRow(
+                                baseline_id=id, source=case_id, target=execution_id, kind="verifies"
+                            )
+                        )
                     result = executor.run(case)
                     prep, actual, verdict = result.prep, result.actual, result.verdict
                     with Session(engine) as session, session.begin():
@@ -204,9 +225,11 @@ def install_run_routes(app, engine):
             logger.exception("测试运行 %s 中止", run_id)
             state = "aborted"
         with Session(engine) as session, session.begin():
+            lock_baseline(session, id)
             run = session.get(TestRunRow, run_id)
             run.status = state
             run.finished_at = datetime.now(UTC).isoformat()
+            finish_run_defects(session, run)
             session.flush()
             return _view(session, run)
 
@@ -235,7 +258,8 @@ def install_run_routes(app, engine):
     @app.get("/api/runs/{id}/executions")
     def get_executions(id: str):
         with Session(engine) as session:
-            if session.get(TestRunRow, id) is None:
+            run = session.get(TestRunRow, id)
+            if run is None:
                 raise HTTPException(404, detail="运行不存在")
             rows = session.execute(
                 select(ExecutionRow, TestCaseRow)
@@ -243,18 +267,5 @@ def install_run_routes(app, engine):
                 .where(ExecutionRow.run_id == id)
                 .order_by(ExecutionRow.started_at, ExecutionRow.id)
             ).all()
-            return [
-                {
-                    "id": x.id,
-                    "run_id": x.run_id,
-                    "case_id": case.case_id,
-                    "expected": case.content["expected"],
-                    "started_at": x.started_at,
-                    "finished_at": x.finished_at,
-                    "prep": x.prep,
-                    "actual": x.actual,
-                    "verdict": x.verdict,
-                    "verdict_detail": x.verdict_detail,
-                }
-                for x, case in rows
-            ]
+            defects = execution_defects(session, run.baseline_id, [row.id for row, _ in rows])
+            return [execution_view(row, case, defects.get(row.id, [])) for row, case in rows]
