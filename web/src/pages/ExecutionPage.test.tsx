@@ -213,4 +213,153 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
     const failRow = container.querySelector("button[aria-label*='TC-dom.refund_lead-ECP-02']");
     expect(failRow?.className).toContain("border-l-[4px]");
   });
+
+  it("执行范围全部取消勾选时禁用「发起测试运行」按钮并给出提示，绝不发起全量运行", async () => {
+    const sampleCases: runsApi.BaselineTestCaseItem[] = [
+      {
+        test_case: {
+          id: "TC-dom.passenger_count-ECP-02",
+          method: "ECP",
+          constraint: "dom.passenger_count",
+          requirements: ["REQ-ORD-01"],
+          expected: "out.order_created",
+          baseline: "TL-B1",
+        },
+        outcome: { id: "out.order_created", kind: "accept" },
+      },
+    ];
+
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
+    vi.spyOn(runsApi, "listBaselineRuns").mockResolvedValue([]);
+    vi.spyOn(runsApi, "listBaselineTestCases").mockResolvedValue(sampleCases);
+    const startRunSpy = vi.spyOn(runsApi, "startRun").mockResolvedValue({} as runsApi.TestRun);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/execution"]}>
+          <ExecutionPage />
+        </MemoryRouter>
+      );
+    });
+
+    await flushPromises();
+
+    // 打开执行范围挑选面板
+    const scopeBtn = container.querySelector(
+      "button[aria-label='选择本次执行的测试用例范围']"
+    ) as HTMLButtonElement;
+    expect(scopeBtn).not.toBeNull();
+
+    await act(async () => {
+      scopeBtn.click();
+    });
+
+    // 点击「清空」取消全部勾选
+    const clearBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "清空"
+    ) as HTMLButtonElement;
+    expect(clearBtn).not.toBeUndefined();
+
+    await act(async () => {
+      clearBtn.click();
+    });
+
+    const startBtn = container.querySelector(
+      "button[aria-label*='发起测试运行']"
+    ) as HTMLButtonElement;
+    expect(startBtn).not.toBeNull();
+    expect(startBtn.disabled).toBe(true);
+    expect(container.textContent).toContain("当前未勾选任何用例，「发起测试运行」已禁用");
+
+    // 即使尝试触发点击也不会发起 POST 请求
+    await act(async () => {
+      startBtn.click();
+    });
+    expect(startRunSpy).not.toHaveBeenCalled();
+  });
+
+  it("返回 HTTP 409（靶场正忙与基线未推导）时分别显示明确中文说明", async () => {
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
+    vi.spyOn(runsApi, "listBaselineRuns").mockResolvedValue([]);
+    vi.spyOn(runsApi, "listBaselineTestCases").mockResolvedValue([]);
+    const startRunSpy = vi
+      .spyOn(runsApi, "startRun")
+      .mockRejectedValueOnce(new ApiError("靶场已有运行", 409))
+      .mockRejectedValueOnce(new ApiError("基线尚未推导用例", 409));
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/execution"]}>
+          <ExecutionPage />
+        </MemoryRouter>
+      );
+    });
+
+    await flushPromises();
+
+    const startBtn = container.querySelector(
+      "button[aria-label*='发起测试运行']"
+    ) as HTMLButtonElement;
+
+    // 第一次点击：409 靶场正忙
+    await act(async () => {
+      startBtn.click();
+    });
+    await flushPromises();
+
+    expect(startRunSpy).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain("靶场实例正忙，存在进行中的运行（HTTP 409）");
+    expect(container.textContent).toContain("刷新运行列表");
+
+    // 第二次点击重试：409 基线尚未推导
+    const retryBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "重试发起运行"
+    ) as HTMLButtonElement;
+    expect(retryBtn).not.toBeUndefined();
+
+    await act(async () => {
+      retryBtn.click();
+    });
+    await flushPromises();
+
+    expect(container.textContent).toContain("基线尚未推导用例（HTTP 409）");
+    expect(container.textContent).toContain("前往测试设计页推导用例");
+  });
+
+  it("返回 HTTP 404（missing_case_ids）时明确列出缺失用例编号并提供重置操作", async () => {
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
+    vi.spyOn(runsApi, "listBaselineRuns").mockResolvedValue([]);
+    vi.spyOn(runsApi, "listBaselineTestCases").mockResolvedValue([]);
+    vi.spyOn(runsApi, "startRun").mockRejectedValue(
+      new ApiError("缺失用例: TC-MISSING-01", 404, "Not Found", {
+        detail: { missing_case_ids: ["TC-MISSING-01"] },
+      })
+    );
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/execution"]}>
+          <ExecutionPage />
+        </MemoryRouter>
+      );
+    });
+
+    await flushPromises();
+
+    const startBtn = container.querySelector(
+      "button[aria-label*='发起测试运行']"
+    ) as HTMLButtonElement;
+
+    await act(async () => {
+      startBtn.click();
+    });
+    await flushPromises();
+
+    expect(container.textContent).toContain("所选用例不存在或不属于当前基线（HTTP 404）");
+    expect(container.textContent).toContain("TC-MISSING-01");
+    expect(container.textContent).toContain("重置为全部用例并刷新");
+  });
 });
