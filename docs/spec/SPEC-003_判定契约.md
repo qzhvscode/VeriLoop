@@ -1,6 +1,6 @@
 # SPEC-003 M2 判定契约
 
-> 版本：v0.2（2026-11-26）｜状态：**已批准**（负责人，2026-11-27，PR #51；v0.1 于 2026-11-11 在 PR #49 批准）｜起草：主控 AI
+> 版本：v0.3（2026-11-28）｜状态：**已批准**（负责人，2026-11-28，PR #66；v0.2 见 PR #51，v0.1 见 PR #49）｜起草：主控 AI
 > 依据：ADR-005（Oracle 契约与六类判定）；SPEC-001 v0.2 第 4.6、4.6.1、4.7 节（预期结果、观察量、断言表达式）与第 7 节（测试用例契约）；需求分析报告图 3.3（执行判定的顺序图）。
 > 范围：第 13 周的接口级执行，即通过 HTTP 调用被测系统的确定性执行器。页面级执行（Playwright）的证据格式另行规定。
 
@@ -28,11 +28,18 @@
 
 ```python
 # core/src/veriloop/oracle/judge.py（内环，负责人实现）
-def judge(case: TestCase, model: ConstraintModel, prep: Prep, actual: Actual | None) -> Verdict: ...
+def judge(
+    case: TestCase,
+    model: ConstraintModel,
+    prep: Prep,
+    actual: Actual | None,
+    unclear_requirements: frozenset[str] = frozenset(),
+) -> Verdict: ...
 ```
 
 - **纯函数**：不访问被测系统、数据库、网络、时钟和随机数。同样的输入必须得到同样的输出。
 - `model` 是用例所属基线的快照，判定函数从中查预期结果 `outcomes`、观察量 `observations`、变量 `variables`。
+- `unclear_requirements`（v0.3）：执行编排在运行开始时读出的、处于"需澄清"状态的需求编号。需求的状态不在基线快照中，会随评审改变，所以由调用方传入，判定函数不去查。默认为空集，此时与 v0.2 的行为完全相同。
 - `Prep`、`Actual`、`Verdict` 三个数据结构放在 `core/src/veriloop/model/execution.py`，由后端 AI 在 T13.2 中按第 3、4、6 节定义。它们只是数据结构，不含判定逻辑。
 - 调用前提：`prep.status` 为 `failed`，或者 `actual` 不为空。两者都不满足（准备成功却没有执行结果），说明执行编排有缺陷，判定函数抛出 `ValueError`，不给结论。
 
@@ -82,22 +89,25 @@ def judge(case: TestCase, model: ConstraintModel, prep: Prep, actual: Actual | N
 | 顺序 | 条件 | 结论 | 原因码 |
 |---|---|---|---|
 | 1 | `case.expected` 在 `model.outcomes` 中找不到 | `INCONCLUSIVE` | `NO_ORACLE` |
-| 2 | `prep.status = failed` 且 `failure.kind = environment_error` | `ERROR` | `PREP_ENVIRONMENT` |
-| 3 | `prep.status = failed` 且 `failure.kind = precondition_unmet` | `BLOCKED` | `PREP_PRECONDITION` |
-| 4 | `actual.transport` 为 `error` 或 `timeout` | `ERROR` | `TRANSPORT` |
-| 5 | 按第 6 节逐项检查，至少一项为 `fail` | `FAIL` | `CHECK_FAILED` |
-| 6 | 没有 `fail`，但至少一项因表达式问题为 `unknown` | `INCONCLUSIVE` | `EXPR_INVALID` |
-| 7 | 没有 `fail`，但至少一项因缺少观察量或变量取值为 `unknown` | `ERROR` | `OBSERVATION_MISSING` 或 `BINDING_MISSING` |
-| 8 | 全部为 `pass` | `PASS` | `ALL_CHECKS_PASSED` |
+| 2 | `case.requirements` 中至少一项在 `unclear_requirements` 中（v0.3） | `INCONCLUSIVE` | `REQUIREMENT_UNCLEAR` |
+| 3 | `prep.status = failed` 且 `failure.kind = environment_error` | `ERROR` | `PREP_ENVIRONMENT` |
+| 4 | `prep.status = failed` 且 `failure.kind = precondition_unmet` | `BLOCKED` | `PREP_PRECONDITION` |
+| 5 | `actual.transport` 为 `error` 或 `timeout` | `ERROR` | `TRANSPORT` |
+| 6 | 按第 6 节逐项检查，至少一项为 `fail` | `FAIL` | `CHECK_FAILED` |
+| 7 | 没有 `fail`，但至少一项因表达式问题为 `unknown` | `INCONCLUSIVE` | `EXPR_INVALID` |
+| 8 | 没有 `fail`，但至少一项因缺少观察量或变量取值为 `unknown` | `ERROR` | `BINDING_MISSING` 或 `OBSERVATION_MISSING`；两种都有时报 `BINDING_MISSING`（v0.3） |
+| 9 | 全部为 `pass` | `PASS` | `ALL_CHECKS_PASSED` |
 
 判定函数**不产生** `SKIPPED`。没有执行的用例由执行编排计为 `SKIPPED`（T13.2 第 3 项），不调用判定函数。
 
 **这个顺序的理由**：
 
 - **第 1 条最先**：没有预期，执行了也无从比较。这是需求的问题，要反馈给需求评审（ADR-005）。
-- **第 2–4 条在比较之前**：这时被测请求没有发出或没有拿到响应，系统并没有表现出"错误的行为"，不能计为缺陷。
-- **第 5 条先于第 6、7 条**：只要有一项明确不一致，被测系统就是错的，这是确定的证据；其他项查不了，不影响这个结论。反过来，错误的响应往往本来就缺少某些字段，例如该成功时被拒绝了，就读不到 `refund.fee`。如果先判 `ERROR`，真实的缺陷就会被当成执行问题漏掉。
-- **第 6 条先于第 7 条**：表达式写不出来是 Oracle 本身的缺陷，比"这次没读到某个值"更根本，应该先反馈给需求评审。
+- **第 2 条紧随第 1 条**（v0.3）：需求被标为"需澄清"，说明对应的预期本身有疑问，比较的结果不能作为缺陷的证据。这是需求分析报告第 3.1.3 节和 UC04 业务规则的要求。`message` 中列出是哪几条需求。
+- **第 3–5 条在比较之前**：这时被测请求没有发出或没有拿到响应，系统并没有表现出"错误的行为"，不能计为缺陷。
+- **第 6 条先于第 7、8 条**：只要有一项明确不一致，被测系统就是错的，这是确定的证据；其他项查不了，不影响这个结论。反过来，错误的响应往往本来就缺少某些字段，例如该成功时被拒绝了，就读不到 `refund.fee`。如果先判 `ERROR`，真实的缺陷就会被当成执行问题漏掉。
+- **第 7 条先于第 8 条**：表达式写不出来是 Oracle 本身的缺陷，比"这次没读到某个值"更根本，应该先反馈给需求评审。
+- **第 8 条中 `BINDING_MISSING` 优先**（v0.3）：变量取值来自夹具准备，缺了它连预期值都算不出来，问题出在执行编排这一侧，比被测系统少返回一个字段更靠前，应先排查。
 
 ## 6. 逐项检查
 
@@ -111,7 +121,7 @@ def judge(case: TestCase, model: ConstraintModel, prep: Prep, actual: Actual | N
 | `reject` | 错误码 | `actual.error_code = outcome.error_code` |
 | `accept` | 状态码 | `actual.http_status` 在 200–299 之间 |
 
-**被测系统返回 5xx，计为 `fail`，不计为 `ERROR`。** 被测系统能返回 5xx，说明请求已经到达并被处理，内部出错就是被测系统的缺陷。只有请求没有拿到响应（第 5 节第 4 条），才算环境问题。
+**被测系统返回 5xx，计为 `fail`，不计为 `ERROR`。** 被测系统能返回 5xx，说明请求已经到达并被处理，内部出错就是被测系统的缺陷。只有请求没有拿到响应（第 5 节第 5 条），才算环境问题。
 
 ### 6.2 断言
 
@@ -145,7 +155,7 @@ def judge(case: TestCase, model: ConstraintModel, prep: Prep, actual: Actual | N
 | `verdict` | `PASS` / `FAIL` / `ERROR` / `BLOCKED` / `INCONCLUSIVE` | 第 5 节的结论 |
 | `reason` | str | 第 5 节的原因码 |
 | `message` | str | 给人看的一句话，例如"退票手续费：预期 25，实际 24.5" |
-| `checks` | list[Check] | 第 6.1、6.2 节的每一项检查。第 5 节第 1–4 条命中时为空 |
+| `checks` | list[Check] | 第 6.1、6.2 节的每一项检查。第 5 节第 1–5 条命中时为空 |
 
 `Check` 的字段：
 
@@ -240,17 +250,19 @@ def judge(case: TestCase, model: ConstraintModel, prep: Prep, actual: Actual | N
 | 同上 | 状态码 201（订单被创建） | `FAIL` | `CHECK_FAILED` |
 | 乘车人数 3（ECP），预期 `out.order_created` | 状态码 201，四个观察量都与预期一致 | `PASS` | `ALL_CHECKS_PASSED` |
 | 同上 | 状态码 201，但 `observed` 中没有 `order.payment_window_minutes`，其余一致 | `ERROR` | `OBSERVATION_MISSING` |
-| 同上 | 状态码 422；`observed` 中没有任何订单观察量 | `FAIL` | `CHECK_FAILED`（第 5 条先于第 7 条） |
+| 同上 | 状态码 422；`observed` 中没有任何订单观察量 | `FAIL` | `CHECK_FAILED`（第 6 条先于第 8 条） |
 | 退票提前 720 分钟，预期 `out.refund_rate20` | `bindings` 中 `var.fare` = 124.80；`refund.fee` 实际为 24.5 | `FAIL` | `CHECK_FAILED` |
 | 同上 | `bindings` 中没有 `var.fare` | `ERROR` | `BINDING_MISSING` |
 | 同上 | 准备时下单被拒绝，没有拿到客票 | `BLOCKED` | `PREP_PRECONDITION` |
 | 同上 | 设置时钟时返回 404（测试模式未开启） | `ERROR` | `PREP_ENVIRONMENT` |
 | 任一用例 | 被测请求超时 | `ERROR` | `TRANSPORT` |
 | 任一用例，预期结果的断言中写了 `abs(...)` | 其余检查都通过 | `INCONCLUSIVE` | `EXPR_INVALID` |
+| 退票提前 720 分钟，`REQ-RFD-02` 处于"需澄清"（v0.3） | 各项检查都通过 | `INCONCLUSIVE` | `REQUIREMENT_UNCLEAR` |
+| 退票提前 720 分钟（v0.3） | `bindings` 中没有 `var.fare`，`observed` 中也没有 `seat.status`，其余观察值与预期一致 | `ERROR` | `BINDING_MISSING` |
 
 ## 10. 验收
 
-- 判定函数的测试覆盖：第 5 节的 8 条各至少一个用例；第 9 节的全部示例；第 7.2 节三种舍入方式的正数和负数。
+- 判定函数的测试覆盖：第 5 节的 9 条各至少一个用例（第 2 条于第 15 周实现）；第 9 节的全部示例；第 7.2 节三种舍入方式的正数和负数。
 - 第 7.3 节的四档手续费计算结果逐项一致。
 - 同一输入调用两次，输出完全相同。
 - `veriloop.oracle` 只依赖 `veriloop.model`，即 import-linter 契约通过。
@@ -261,3 +273,4 @@ def judge(case: TestCase, model: ConstraintModel, prep: Prep, actual: Actual | N
 |---|---|---|---|
 | v0.1 | 2026-11-11 | 初稿。负责人确认三项决定：5xx 计为 `FAIL`；`FAIL` 先于表达式问题、表达式问题先于缺值；判定函数不产生 `SKIPPED` | 负责人（2026-11-11，PR #49） |
 | v0.2 | 2026-11-26 | 审查 PR #50 时补充第 3 节：准备阶段业务接口返回 5xx 计为 `environment_error`；夹具值只来自基线，被测系统的数据只用于核对。与 PR #50 的实现一致，判定函数的规则不变 | 负责人（2026-11-27，PR #51） |
+| v0.3 | 2026-11-28 | 新增第 5 节第 2 条：用例涉及的需求处于"需澄清"时判为 `INCONCLUSIVE` / `REQUIREMENT_UNCLEAR`，判定函数增加参数 `unclear_requirements`，默认为空，第 15 周实现。第 5 节原第 2–8 条顺延为第 3–9 条，文中引用同步修改。明确第 8 条中缺少变量取值和缺少观察量同时出现时报 `BINDING_MISSING`，与 PR #56 的实现一致。第 9 节增加两个示例 | 负责人（2026-11-28，PR #66） |
