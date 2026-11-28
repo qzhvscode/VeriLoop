@@ -1,15 +1,13 @@
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from veriloop.model.codec import load_yaml
-from veriloop.model.trace import TraceEdge, TraceGraph, TraceNode
 from veriloop.trace.query import trace
-from veriloop_api.db.models import TestCaseRow as CaseRow
-from veriloop_api.db.models import TraceLinkRow
+from veriloop_api.db.models import BaselineRow, TraceLinkRow
 from veriloop_api.main import create_app
+from veriloop_api.trace_graph import load_trace_graph
 
 
 def approve_all(client, model_id, model):
@@ -22,7 +20,7 @@ def approve_all(client, model_id, model):
             assert response.status_code == 201
 
 
-def test_trace_reaches_refund_cases_from_persisted_derivation(tmp_path):
+def test_trace_reaches_refund_cases_and_deduplicates_edges(tmp_path, caplog):
     app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
     model_source = Path("core/tests/golden/trainlab/model.yaml")
     model = load_yaml(model_source.read_text(encoding="utf8"))
@@ -37,28 +35,27 @@ def test_trace_reaches_refund_cases_from_persisted_derivation(tmp_path):
         assert created.status_code == 201
         derived = client.post("/api/baselines/TL-B1/derivations")
         assert derived.status_code == 200
-        snapshot = created.json()["snapshot"]
-        nodes = [TraceNode(kind="requirement", id=req["id"]) for req in snapshot["requirements"]]
-        edges = []
-        for group in ("variables", "domains", "decision_tables", "state_machines"):
-            for item in snapshot[group]:
-                nodes.append(TraceNode(kind="constraint", id=item["id"]))
-                edges.extend(
-                    TraceEdge(kind="refines", source=req, target=item["id"])
-                    for req in item["refines"]
-                )
         with Session(app.state.engine) as session:
-            nodes.extend(
-                TraceNode(kind="test_case", id=row.case_id)
-                for row in session.scalars(select(CaseRow).where(CaseRow.baseline_id == "TL-B1"))
-            )
-            edges.extend(
-                TraceEdge(kind=row.kind, source=row.source, target=row.target)
-                for row in session.scalars(
-                    select(TraceLinkRow).where(TraceLinkRow.baseline_id == "TL-B1")
+            baseline = session.get(BaselineRow, "TL-B1")
+            domain = next(d for d in baseline.snapshot["domains"] if d["id"] == "dom.refund_lead")
+            domain["refines"].append("REQ-RFD-02")
+            session.add(
+                TraceLinkRow(
+                    baseline_id=baseline.id, source=domain["id"], target="absent", kind="derives"
                 )
             )
-        graph = TraceGraph(baseline="TL-B1", nodes=nodes, edges=edges)
+            graph, labels = load_trace_graph(session, baseline)
+        assert "端点不存在" in caplog.text and "absent" in caplog.text
+        assert (
+            sum(
+                edge.kind == "refines"
+                and edge.source == "REQ-RFD-02"
+                and edge.target == "dom.refund_lead"
+                for edge in graph.edges
+            )
+            == 1
+        )
+        assert labels["TC-dom.refund_lead-ECP-01"] == "out.reject_req_rfd_01"
         result = trace(graph, "REQ-RFD-02", "forward")
         refund_cases = [
             node.id

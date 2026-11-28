@@ -288,7 +288,8 @@ paths:
     post:
       summary: 推导并持久化用例
       description: >-
-        同一基线已推导过时直接返回已保存的结果，不再调用推导算法。replace 为 true 时，
+        新推导结果按 ECP/BVA、ST 的顺序保存。同一基线已推导过时直接返回已保存的结果，
+        不再调用推导算法。replace 为 true 且允许替换时，
         先删除该基线已保存的用例和 derives 追溯边再重新推导；推导失败时整体回滚，原结果保留。
       parameters:
       - name: replace
@@ -308,8 +309,10 @@ paths:
                   $ref: '#/components/schemas/DerivedCase'
         '404':
           description: 基线不存在
+        '409':
+          description: 基线已有执行记录或正在运行，不能替换用例
         '500':
-          description: 推导算法的输出不符合用例契约、引用无效、需求列表与字段域的 refines 或顺序不一致，或用例编号重复；detail 说明问题
+          description: 推导算法的输出不符合用例契约、来源引用无效、需求列表与来源 refines 或顺序不一致，或用例编号重复；detail 说明问题
         '501':
           description: 推导算法尚未实现
   /api/baselines/{id}/test-cases:
@@ -348,6 +351,44 @@ paths:
                   $ref: '#/components/schemas/DerivedCase'
         '404':
           description: 基线不存在
+  /api/baselines/{id}/trace:
+    get:
+      summary: 正向或反向查询基线追溯图
+      parameters:
+      - $ref: '#/components/parameters/BaselineId'
+      - name: node
+        in: query
+        required: true
+        schema: {type: string}
+      - name: direction
+        in: query
+        required: true
+        schema: {type: string, enum: [forward, backward]}
+      - name: max_depth
+        in: query
+        schema: {type: integer, minimum: 0}
+      responses:
+        '200':
+          description: 带显示标签的追溯节点与正向边
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TraceResult'}
+        '404': {description: 基线或起点不存在}
+        '422': {description: 查询参数不合法}
+        '501': {description: 追溯查询尚未实现}
+  /api/baselines/{id}/coverage-gaps:
+    get:
+      summary: 查询基线的三类覆盖缺口
+      parameters:
+      - $ref: '#/components/parameters/BaselineId'
+      responses:
+        '200':
+          description: 各类覆盖缺口编号
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CoverageGaps'}
+        '404': {description: 基线不存在}
+        '501': {description: 覆盖缺口查询尚未实现}
   /api/baselines/{id}/runs:
     post:
       summary: 同步执行基线用例
@@ -414,6 +455,79 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/Execution'}
         '404': {description: 运行不存在}
+  /api/executions/{id}/correction:
+    post:
+      summary: 追加一次执行结论更正
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [verdict, reason, corrected_by]
+              properties:
+                verdict: {$ref: '#/components/schemas/VerdictKind'}
+                reason: {type: string, minLength: 1}
+                corrected_by: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: 原始结论、更正及关联缺陷
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Execution'}
+        '404': {description: 执行记录不存在}
+        '409': {description: 已更正或当前没有可更正的结论}
+        '422': {description: 结论不合法、与原结论相同或必填文本为空}
+  /api/defects:
+    get:
+      summary: 查询缺陷
+      parameters:
+      - name: baseline_id
+        in: query
+        schema: {type: string}
+      - name: status
+        in: query
+        schema: {$ref: '#/components/schemas/DefectStatus'}
+      responses:
+        '200':
+          description: 缺陷列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Defect'}
+        '422': {description: 缺陷状态不合法}
+  /api/defects/{id}/confirm:
+    post:
+      summary: 确认待确认的缺陷
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              properties:
+                description: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: 已确认的缺陷
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Defect'}
+        '404': {description: 缺陷不存在}
+        '409': {description: 缺陷不在待确认状态}
+        '422': {description: 确认说明为空}
 components:
   parameters:
     BaselineId:
@@ -435,6 +549,63 @@ components:
       schema:
         type: string
   schemas:
+    VerdictKind:
+      type: string
+      enum: [PASS, FAIL, ERROR, BLOCKED, INCONCLUSIVE]
+    DefectStatus:
+      type: string
+      enum: [待确认, 已确认, 已撤销, 已关闭]
+    DefectRef:
+      type: object
+      required: [id, status]
+      properties:
+        id: {type: string}
+        status: {$ref: '#/components/schemas/DefectStatus'}
+    Defect:
+      allOf:
+      - $ref: '#/components/schemas/DefectRef'
+      - type: object
+        required: [execution_id, case_id, run_id, baseline_id, description, created_at, confirmed_at, closed_at, reason]
+        properties:
+          execution_id: {type: string}
+          case_id: {type: string}
+          run_id: {type: string}
+          baseline_id: {type: string}
+          description: {type: [string, 'null']}
+          created_at: {type: string}
+          confirmed_at: {type: [string, 'null']}
+          closed_at: {type: [string, 'null']}
+          reason: {type: [string, 'null']}
+    TraceEdge:
+      type: object
+      required: [kind, source, target]
+      properties:
+        kind: {type: string, enum: [refines, derives, verifies, detects]}
+        source: {type: string}
+        target: {type: string}
+    TraceNode:
+      type: object
+      required: [kind, id, depth, label]
+      properties:
+        kind: {type: string, enum: [requirement, constraint, test_case, execution, defect]}
+        id: {type: string}
+        depth: {type: integer, minimum: 0}
+        label: {type: [string, 'null'], description: 执行尚无有效结论时为 null}
+    TraceResult:
+      type: object
+      required: [start, direction, nodes, edges]
+      properties:
+        start: {type: string}
+        direction: {type: string, enum: [forward, backward]}
+        nodes: {type: array, items: {$ref: '#/components/schemas/TraceNode'}}
+        edges: {type: array, items: {$ref: '#/components/schemas/TraceEdge'}}
+    CoverageGaps:
+      type: object
+      required: [requirements_without_constraints, constraints_without_cases, cases_without_executions]
+      properties:
+        requirements_without_constraints: {type: array, items: {type: string}}
+        constraints_without_cases: {type: array, items: {type: string}}
+        cases_without_executions: {type: array, items: {type: string}}
     PrepStep:
       type: object
       required: [name, ok, detail]
@@ -499,7 +670,7 @@ components:
         checks: {type: array, items: {$ref: '#/components/schemas/Check'}}
     TestRun:
       type: object
-      required: [id, baseline_id, mode, target, started_at, finished_at, status, selected_case_ids, counts, skipped]
+      required: [id, baseline_id, mode, target, started_at, finished_at, status, selected_case_ids, counts, skipped, corrected_count]
       properties:
         id: {type: string}
         baseline_id: {type: string}
@@ -509,6 +680,7 @@ components:
         finished_at: {type: [string, 'null']}
         status: {type: string, enum: [running, finished, aborted]}
         selected_case_ids: {type: array, items: {type: string}}
+        corrected_count: {type: integer, minimum: 0}
         counts:
           type: object
           required: [PASS, FAIL, ERROR, BLOCKED, INCONCLUSIVE, SKIPPED, pending]
@@ -523,7 +695,7 @@ components:
               reason: {type: string}
     Execution:
       type: object
-      required: [id, run_id, case_id, started_at, finished_at, prep, actual, verdict, verdict_detail]
+      required: [id, run_id, case_id, started_at, finished_at, prep, actual, verdict, verdict_detail, corrected_verdict, correction_reason, corrected_by, corrected_at, defects]
       properties:
         id: {type: string}
         run_id: {type: string}
@@ -539,6 +711,14 @@ components:
           - {$ref: '#/components/schemas/Actual'}
           - {type: 'null'}
         verdict: {type: [string, 'null'], enum: [PASS, FAIL, ERROR, BLOCKED, INCONCLUSIVE, null]}
+        corrected_verdict:
+          anyOf:
+          - {$ref: '#/components/schemas/VerdictKind'}
+          - {type: 'null'}
+        correction_reason: {type: [string, 'null']}
+        corrected_by: {type: [string, 'null']}
+        corrected_at: {type: [string, 'null']}
+        defects: {type: array, items: {$ref: '#/components/schemas/DefectRef'}}
         verdict_detail:
           anyOf:
           - {$ref: '#/components/schemas/Verdict'}

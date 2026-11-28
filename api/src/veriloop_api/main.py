@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import veriloop
-from veriloop.design.ecp_bva import derive_ecp_bva
+from veriloop.design.derive import derive as derive_cases
 from veriloop.model.codec import baseline_diff, canonical_json, content_hash, load_yaml
 from veriloop.model.schema import ConstraintModel, TestCase
 from veriloop.model.validation import validate_model
@@ -41,7 +41,7 @@ logger = logging.getLogger("veriloop_api")
 
 
 def get_deriver():
-    return derive_ecp_bva
+    return derive_cases
 
 
 DERIVER_DEPENDENCY = Depends(get_deriver)
@@ -312,17 +312,19 @@ def create_app(db_url: str | None = None) -> FastAPI:
         snapshot = baseline.snapshot
         if case.baseline != baseline.id:
             return f"baseline 为 {case.baseline}，应为 {baseline.id}"
-        domains = {item["id"]: item for item in snapshot["domains"]}
-        if case.constraint not in domains:
-            return f"constraint {case.constraint} 不在基线的字段域中"
+        group = "state_machines" if case.method == "ST" else "domains"
+        source = next((item for item in snapshot[group] if item["id"] == case.constraint), None)
+        source_kind = "状态机" if case.method == "ST" else "字段域"
+        if source is None:
+            return f"constraint {case.constraint} 不在基线的{source_kind}中"
         if case.expected not in {item["id"] for item in snapshot["outcomes"]}:
             return f"expected {case.expected} 不在基线的预期结果中"
         requirements = {item["id"] for item in snapshot["requirements"]}
         missing = [req for req in case.requirements if req not in requirements]
         if missing:
             return f"requirements 中的 {', '.join(missing)} 不在基线中"
-        if case.requirements != domains[case.constraint]["refines"]:
-            return f"requirements 与字段域 {case.constraint} 的 refines 不一致或顺序不同"
+        if case.requirements != source["refines"]:
+            return f"requirements 与{source_kind} {case.constraint} 的 refines 不一致或顺序不同"
         if case.id in seen:
             return "用例编号重复"
         return None

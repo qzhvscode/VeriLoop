@@ -62,7 +62,9 @@ def _view(session, run):
         if case_id in done:
             continue
         item = cases.get(case_id)
-        if item and not TrainLabTarget.supports(item.content["constraint"]):
+        if item and item.content["method"] == "ST":
+            skipped.append({"case_id": case_id, "reason": "暂不支持状态转换用例"})
+        elif item and not TrainLabTarget.supports(item.content["constraint"]):
             skipped.append({"case_id": case_id, "reason": "暂不支持该字段域"})
         elif run.status != "running":
             reason = "运行中止，未执行" if run.status == "aborted" else "未执行，原用例已替换"
