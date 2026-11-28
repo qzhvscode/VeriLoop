@@ -43,6 +43,7 @@ DOCUMENTS = {
     "04_需求分析报告.md": ("需求分析报告", "report"),
     "05_概要设计说明书.md": ("概要设计说明书", "report"),
     "06_数据库设计说明书.md": ("数据库设计说明书", "report"),
+    "07_详细设计说明书.md": ("详细设计说明书", "report"),
 }
 FIGURE_MAX_CM = 15.0  # 版心宽度
 FIGURE_MAX_HEIGHT_CM = 21.0
