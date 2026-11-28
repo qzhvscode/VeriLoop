@@ -444,11 +444,11 @@ export const ExecutionPage: React.FC = () => {
         description="基于受控需求基线向隔离 TrainLab 靶场发起确定性执行，严格依据 SPEC-003 展示准备步骤、原始证据与六类结论。"
         tag="M2 证据判定引擎"
         actions={
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center xl:justify-end gap-2 flex-wrap w-full xl:w-auto">
             {/* 模型选择器 */}
             {models.length > 0 && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline bg-surface text-xs">
-                <Database className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline bg-surface text-xs min-w-0 max-w-full">
+                <Database className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
                 <label htmlFor="exec-model-select" className="sr-only">
                   选择约束模型
                 </label>
@@ -456,7 +456,7 @@ export const ExecutionPage: React.FC = () => {
                   id="exec-model-select"
                   value={selectedModelId || ""}
                   onChange={(e) => handleSelectModel(e.target.value)}
-                  className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer"
+                  className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer min-w-0 max-w-full truncate"
                 >
                   {models.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -470,8 +470,8 @@ export const ExecutionPage: React.FC = () => {
 
             {/* 基线选择器 */}
             {baselines.length > 0 && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline bg-surface text-xs">
-                <ShieldCheck className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline bg-surface text-xs min-w-0 max-w-full">
+                <ShieldCheck className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
                 <label htmlFor="exec-baseline-select" className="sr-only">
                   选择需求基线
                 </label>
@@ -479,7 +479,7 @@ export const ExecutionPage: React.FC = () => {
                   id="exec-baseline-select"
                   value={activeBaselineId || ""}
                   onChange={(e) => handleSelectBaseline(e.target.value)}
-                  className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer"
+                  className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer min-w-0 max-w-full truncate"
                 >
                   {baselines.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -497,9 +497,9 @@ export const ExecutionPage: React.FC = () => {
                 onClick={() => setShowScopePicker((prev) => !prev)}
                 aria-expanded={showScopePicker}
                 aria-label="选择本次执行的测试用例范围"
-                className="h-9 px-3 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium hover:bg-surface-card flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className="h-9 px-3 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium hover:bg-surface-card flex items-center gap-1.5 shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
-                <ListFilter className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                <ListFilter className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
                 <span>
                   {selectedCaseIds === null
                     ? `全部用例 (${baselineCases.length})`
@@ -518,7 +518,7 @@ export const ExecutionPage: React.FC = () => {
                   ? `对基线 ${activeBaselineId} 发起测试运行`
                   : "当前无可用已推导基线，无法发起运行"
               }
-              className="h-9 px-4 rounded-md bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              className="h-9 px-4 rounded-md bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
               {isStartingRun ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
