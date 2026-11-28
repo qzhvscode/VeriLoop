@@ -290,11 +290,11 @@ export const TestDesignPage: React.FC = () => {
         description="基于等价类、边界值、判定表与状态转换四种经典黑盒方法确定性推导测试用例，完整记录透明推导依据与 Oracle 预期。"
         tag="M1 测试设计引擎"
         actions={
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center xl:justify-end gap-2 flex-wrap w-full xl:w-auto">
             {/* 模型选择器 */}
             {models.length > 0 && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline bg-surface text-xs">
-                <Database className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline bg-surface text-xs min-w-0 max-w-full">
+                <Database className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
                 <label htmlFor="model-select" className="text-muted font-sans text-[11px] sr-only">
                   选择约束模型
                 </label>
@@ -302,7 +302,7 @@ export const TestDesignPage: React.FC = () => {
                   id="model-select"
                   value={selectedModelId || ""}
                   onChange={(e) => handleSelectModel(e.target.value)}
-                  className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer"
+                  className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer min-w-0 max-w-full truncate"
                 >
                   {models.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -315,8 +315,8 @@ export const TestDesignPage: React.FC = () => {
 
             {/* 基线选择器（对接 GET /api/models/{id}/baselines 列出模型全部基线） */}
             {baselines.length > 0 && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline bg-surface text-xs">
-                <ShieldCheck className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline bg-surface text-xs min-w-0 max-w-full">
+                <ShieldCheck className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
                 <label htmlFor="baseline-select" className="text-muted font-sans text-[11px] sr-only">
                   选择需求基线
                 </label>
@@ -324,7 +324,7 @@ export const TestDesignPage: React.FC = () => {
                   id="baseline-select"
                   value={activeBaselineId || ""}
                   onChange={(e) => handleSelectBaseline(e.target.value)}
-                  className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer"
+                  className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer min-w-0 max-w-full truncate"
                 >
                   {baselines.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -337,12 +337,12 @@ export const TestDesignPage: React.FC = () => {
 
             {/* 根据基线的 derived 字段决定显示「已完成推导」状态还是「执行黑盒推导」按钮 */}
             {activeBaseline?.derived ? (
-              <div className="flex items-center gap-1.5 h-9 px-3.5 rounded-md border border-hairline bg-surface text-xs font-mono text-ink">
-                <ShieldCheck className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+              <div className="flex items-center gap-1.5 h-9 px-3.5 rounded-md border border-hairline bg-surface text-xs font-mono text-ink shrink-0 whitespace-nowrap">
+                <ShieldCheck className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
                 <span>基线已完成推导 ({cases.length} 条用例)</span>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[11px] text-muted hidden lg:inline">
                   同一基线只能推导一次，结果会保存
                 </span>
@@ -356,7 +356,7 @@ export const TestDesignPage: React.FC = () => {
                       : "当前模型尚未建立需求基线，无法推导"
                   }
                   title="同一基线只能推导一次，结果会保存"
-                  className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                  className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 shrink-0 whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-focus-ring"
                 >
                   {isDeriving ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
