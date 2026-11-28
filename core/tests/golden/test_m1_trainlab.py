@@ -1,3 +1,4 @@
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -79,3 +80,22 @@ def test_rejects_ambiguous_numeric_partitions(model):
     domain["partitions"].append({**domain["partitions"][0], "name": "overlap", "valid": False})
     with pytest.raises(ValueError, match=r"dom\.passenger_count.*valid.*overlap"):
         derive_ecp_bva(ConstraintModel.model_validate(document), "TL-B1")
+
+
+def test_empty_valid_partition_raises_and_empty_invalid_partition_is_ignored(model):
+    original = derive_ecp_bva(model, "TL-B1")
+    domain = next(domain for domain in model.domains if domain.id == "dom.passenger_count")
+    empty = domain.partitions[0].model_copy(
+        update={
+            "name": "off_grid",
+            "valid": False,
+            "interval": domain.partitions[0].interval.model_copy(
+                update={"lower": Decimal("1.1"), "upper": Decimal("1.9")}
+            ),
+        }
+    )
+    domain.partitions.append(empty)
+    assert derive_ecp_bva(model, "TL-B1") == original
+    empty.valid = True
+    with pytest.raises(ValueError, match=r"dom\.passenger_count/off_grid.*离散化后为空"):
+        derive_ecp_bva(model, "TL-B1")
