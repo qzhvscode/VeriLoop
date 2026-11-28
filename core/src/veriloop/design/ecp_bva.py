@@ -119,6 +119,8 @@ def _numeric(domain: FieldDomain, variable: Variable):
             raise ValueError(f"{domain.id}/{part.name} 缺少数值区间")
         span = grid.span(part.interval)
         if span.empty:
+            if part.valid:
+                raise ValueError(f"{domain.id}/{part.name} 有效划分离散化后为空")
             continue
         classes.append(
             _Class(part.name, part.valid, _expected(domain, part.outcome, part.valid), span)
