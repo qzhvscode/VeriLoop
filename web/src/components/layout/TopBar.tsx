@@ -47,30 +47,30 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
 
   return (
     <>
-      <header className="h-14 border-b border-hairline bg-surface/90 backdrop-blur-xs sticky top-0 z-20 flex items-center justify-between px-4 sm:px-6 shrink-0">
+      <header className="h-14 border-b border-hairline bg-surface/90 backdrop-blur-xs sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-6 shrink-0">
         {/* 左侧：移动端菜单按钮 + 当前页面标题（DESIGN.md: 左侧为当前页面标题） */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onOpenSidebar}
             aria-label="打开侧边导航菜单"
-            className="md:hidden p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-card"
+            className="md:hidden p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-card shrink-0"
           >
             <Menu className="w-5 h-5" aria-hidden="true" />
           </button>
 
-          <div className="flex items-center gap-2">
-            <span className="font-serif font-semibold text-base text-ink">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="font-serif font-semibold text-base text-ink whitespace-nowrap truncate">
               {pageTitle}
             </span>
-            <span className="hidden sm:inline text-xs text-muted font-sans">
+            <span className="hidden xl:inline text-xs text-muted font-sans whitespace-nowrap">
               · 自动化测试与全程追溯
             </span>
           </div>
         </div>
 
         {/* 右侧：后端连接状态 + 在线/离线标识 + 图例速查 + 主题切换 */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           {/* 后端连接状态指示器（DESIGN.md: 连接异常时用 ERROR 的配色与图标显示"后端未连接"） */}
           <div
             role="status"
@@ -80,7 +80,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
                 : "后端未连接（环境异常）"
             }`}
             className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-sans font-medium border select-none transition-colors",
+              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-sans font-medium border select-none transition-colors whitespace-nowrap shrink-0",
               isConnected
                 ? "bg-[#e1eee3] text-[#2e7346] border-[#b8d7be] dark:bg-[#1f3326] dark:text-[#86d19f] dark:border-[#2d4d38]"
                 : "bg-[#ebe4f6] text-[#62479a] border-[#cbbeea] dark:bg-[#2d2540] dark:text-[#c3aef0] dark:border-[#443960]"
@@ -97,8 +97,8 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
                   className="w-3.5 h-3.5 shrink-0 stroke-[2] animate-pulse motion-reduce:animate-none"
                   aria-hidden="true"
                 />
-                <span className="tabular-nums">
-                  已连接 (v{health?.version ?? "0.1.0"})
+                <span className="tabular-nums whitespace-nowrap">
+                  已连接<span className="hidden sm:inline"> (v{health?.version ?? "0.1.0"})</span>
                 </span>
               </>
             ) : (
@@ -107,7 +107,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
                   className="w-3.5 h-3.5 shrink-0 stroke-[2]"
                   aria-hidden="true"
                 />
-                <span>后端未连接</span>
+                <span className="whitespace-nowrap">后端未连接</span>
               </>
             )}
 
@@ -117,7 +117,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
               disabled={isFetching}
               aria-label="重新检查后端连接状态"
               title="点击立即重试 GET /health"
-              className="p-0.5 hover:opacity-80 rounded active:scale-95 transition-transform"
+              className="p-0.5 hover:opacity-80 rounded active:scale-95 transition-transform shrink-0"
             >
               <RefreshCw
                 className={cn("w-3 h-3", isFetching && "animate-spin")}
@@ -131,7 +131,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
             role="status"
             aria-label={`运行模式: ${isConnected ? "在线模式" : "离线模式"}`}
             className={cn(
-              "hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-sans border select-none",
+              "hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-sans border select-none whitespace-nowrap shrink-0",
               isConnected
                 ? "bg-surface-card text-body border-hairline"
                 : "bg-surface-strong text-muted border-hairline"
@@ -144,12 +144,12 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
           >
             {isConnected ? (
               <>
-                <Wifi className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                <Wifi className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
                 <span>在线</span>
               </>
             ) : (
               <>
-                <WifiOff className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                <WifiOff className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
                 <span>离线</span>
               </>
             )}
@@ -160,9 +160,9 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
             type="button"
             onClick={() => setIsLegendOpen(true)}
             aria-label="打开六类判定图例速查面板"
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-hairline text-xs font-medium text-body bg-canvas hover:bg-surface-card transition-colors"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-hairline text-xs font-medium text-body bg-canvas hover:bg-surface-card transition-colors whitespace-nowrap shrink-0"
           >
-            <BookOpen className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+            <BookOpen className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
             <span className="hidden md:inline">图例速查</span>
           </button>
 
@@ -173,7 +173,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
             aria-label={
               resolvedTheme === "dark" ? "切换为浅色模式" : "切换为深色模式"
             }
-            className="p-1.5 rounded-md border border-hairline text-body bg-canvas hover:bg-surface-card transition-colors"
+            className="p-1.5 rounded-md border border-hairline text-body bg-canvas hover:bg-surface-card transition-colors shrink-0"
           >
             {resolvedTheme === "dark" ? (
               <Sun className="w-4 h-4 text-primary" aria-hidden="true" />

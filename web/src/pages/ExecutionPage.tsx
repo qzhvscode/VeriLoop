@@ -12,6 +12,8 @@ import {
   Loader2,
   RefreshCw,
   ServerOff,
+  AlertTriangle,
+  SearchX,
   ChevronRight,
   ListFilter,
   History,
@@ -49,6 +51,83 @@ import {
 } from "@/components/execution/RunVerdictSummary";
 import { ExecutionDetail } from "@/components/execution/ExecutionDetail";
 import { cn } from "@/lib/utils";
+
+interface RunErrorBanner {
+  status: 503 | 409 | 404;
+  kind: "target_unavailable" | "un_derived" | "busy" | "missing_cases" | "missing_baseline";
+  title: string;
+  description: string;
+  hint: string;
+  endpoint: string;
+  missingCaseIds?: string[];
+}
+
+function buildRunErrorBanner(
+  err: ApiError,
+  baselineId: string,
+  endpoint: string
+): RunErrorBanner | null {
+  if (err.status === 503) {
+    return {
+      status: 503,
+      kind: "target_unavailable",
+      title: "未配置靶场实例地址（HTTP 503）",
+      description: `接口返回：${err.message || "未配置靶场地址"}。后端尚未配置隔离靶场环境变量 VERILOOP_TRAINLAB_URL，因此无法连接被测系统发起确定性运行。`,
+      hint: "工程真实性准则：系统不会在未连接真实靶场时伪造执行进度、假装通过或模拟通信报文。请在后端启动环境中配置 VERILOOP_TRAINLAB_URL 后重试。",
+      endpoint,
+    };
+  }
+  if (err.status === 409) {
+    if (err.message.includes("推导")) {
+      return {
+        status: 409,
+        kind: "un_derived",
+        title: "基线尚未推导用例（HTTP 409）",
+        description: `基线 [${baselineId}] 尚未完成 M1 测试设计推导（接口返回：${err.message}），因此无法直接发起执行。`,
+        hint: "请先前往「测试设计」工作台触发用例推导并保存后，再返回本页发起测试运行。",
+        endpoint,
+      };
+    }
+    return {
+      status: 409,
+      kind: "busy",
+      title: "靶场实例正忙，存在进行中的运行（HTTP 409）",
+      description: `同一隔离 TrainLab 靶场同一时刻只允许执行一个运行任务（接口返回：${err.message || "靶场已有运行"}）。`,
+      hint: "请等待当前靶场运行结束后点击「刷新运行列表」，或稍后重试发起运行。",
+      endpoint,
+    };
+  }
+  if (err.status === 404) {
+    const detail = (err.data as { detail?: { missing_case_ids?: unknown } | string } | undefined)
+      ?.detail;
+    if (
+      detail &&
+      typeof detail === "object" &&
+      Array.isArray(detail.missing_case_ids) &&
+      detail.missing_case_ids.length > 0
+    ) {
+      const missingIds = detail.missing_case_ids.map(String);
+      return {
+        status: 404,
+        kind: "missing_cases",
+        title: "所选用例不存在或不属于当前基线（HTTP 404）",
+        description: `以下所选用例编号在基线 [${baselineId}] 中不存在：${missingIds.join("、")}。可能该基线用例已变更或所选子集已失效。`,
+        hint: "请点击「重置为全部用例」以重新同步当前基线的最新用例集合。",
+        endpoint,
+        missingCaseIds: missingIds,
+      };
+    }
+    return {
+      status: 404,
+      kind: "missing_baseline",
+      title: "目标需求基线或运行记录不存在（HTTP 404）",
+      description: `请求资源未找到（接口返回：${err.message}）。请确认基线 [${baselineId}] 是否仍然有效。`,
+      hint: "请刷新模型与基线列表后重新选择有效基线。",
+      endpoint,
+    };
+  }
+  return null;
+}
 
 /**
  * 执行与判定工作台（T13.3 第 2 项 / Issue #46，对齐 web/DESIGN.md 第 6 节）
@@ -95,7 +174,7 @@ export const ExecutionPage: React.FC = () => {
   const [isLoadingRuns, setIsLoadingRuns] = useState(false);
   const [isLoadingExecutions, setIsLoadingExecutions] = useState(false);
   const [isStartingRun, setIsStartingRun] = useState(false);
-  const [targetUnavailable503, setTargetUnavailable503] = useState<string | null>(null);
+  const [runErrorBanner, setRunErrorBanner] = useState<RunErrorBanner | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>("");
 
@@ -219,7 +298,7 @@ export const ExecutionPage: React.FC = () => {
       try {
         setIsLoadingRuns(true);
         setError(null);
-        setTargetUnavailable503(null);
+        setRunErrorBanner(null);
 
         const [runsData, casesData] = await Promise.all([
           listBaselineRuns(baselineId),
@@ -244,8 +323,17 @@ export const ExecutionPage: React.FC = () => {
           setSelectedSkipped(null);
         }
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : "查询运行历史失败";
-        setError(msg);
+        if (err instanceof ApiError && err.status === 404) {
+          const banner = buildRunErrorBanner(
+            err,
+            baselineId,
+            `GET /api/baselines/${baselineId}/runs`
+          );
+          if (banner) setRunErrorBanner(banner);
+        } else {
+          const msg = err instanceof Error ? err.message : "查询运行历史失败";
+          setError(msg);
+        }
         setRuns([]);
         setSelectedRunId(null);
       } finally {
@@ -271,29 +359,41 @@ export const ExecutionPage: React.FC = () => {
   }, [activeBaselineId, activeBaseline, baselines.length, loadBaselineData]);
 
   // 4. 加载单次运行详情及执行记录 (GET /api/runs/{id} & GET /api/runs/{id}/executions)
-  const loadRunDetailAndExecutions = useCallback(async (runId: string) => {
-    try {
-      setIsLoadingExecutions(true);
-      setError(null);
-      const [runDetail, execList] = await Promise.all([
-        getRun(runId),
-        getRunExecutions(runId),
-      ]);
-      setActiveRunDetail(runDetail);
-      setExecutions(execList);
-      setSelectedSkipped(null);
-      setSelectedExecutionId((prev) =>
-        prev && execList.some((e) => e.id === prev) ? prev : execList[0]?.id ?? null
-      );
-      setVerdictFilter(null);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "获取执行记录失败";
-      setError(msg);
-      setExecutions([]);
-    } finally {
-      setIsLoadingExecutions(false);
-    }
-  }, []);
+  const loadRunDetailAndExecutions = useCallback(
+    async (runId: string) => {
+      try {
+        setIsLoadingExecutions(true);
+        setError(null);
+        const [runDetail, execList] = await Promise.all([
+          getRun(runId),
+          getRunExecutions(runId),
+        ]);
+        setActiveRunDetail(runDetail);
+        setExecutions(execList);
+        setSelectedSkipped(null);
+        setSelectedExecutionId((prev) =>
+          prev && execList.some((e) => e.id === prev) ? prev : execList[0]?.id ?? null
+        );
+        setVerdictFilter(null);
+      } catch (err: unknown) {
+        if (err instanceof ApiError && err.status === 404 && activeBaselineId) {
+          const banner = buildRunErrorBanner(
+            err,
+            activeBaselineId,
+            `GET /api/runs/${runId}`
+          );
+          if (banner) setRunErrorBanner(banner);
+        } else {
+          const msg = err instanceof Error ? err.message : "获取执行记录失败";
+          setError(msg);
+        }
+        setExecutions([]);
+      } finally {
+        setIsLoadingExecutions(false);
+      }
+    },
+    [activeBaselineId]
+  );
 
   useEffect(() => {
     if (selectedRunId) {
@@ -306,18 +406,21 @@ export const ExecutionPage: React.FC = () => {
     }
   }, [selectedRunId, loadRunDetailAndExecutions]);
 
+  const hasEmptyCaseSelection =
+    selectedCaseIds !== null && selectedCaseIds.length === 0;
+
   // 5. 发起同步测试运行（仅用户点击触发 POST /api/baselines/{id}/runs）
   const handleStartRun = async () => {
-    if (!activeBaselineId || isStartingRun) return;
+    // 防御：执行范围全部取消勾选时绝不允许回落为「不限范围」，直接阻断发起
+    if (!activeBaselineId || isStartingRun || hasEmptyCaseSelection) return;
 
     try {
       setIsStartingRun(true);
       setError(null);
-      setTargetUnavailable503(null);
+      setRunErrorBanner(null);
       setLiveAnnouncement("正在对 TrainLab 靶场发起同步测试运行...");
 
-      const payloadCaseIds =
-        selectedCaseIds !== null && selectedCaseIds.length > 0 ? selectedCaseIds : undefined;
+      const payloadCaseIds = selectedCaseIds !== null ? selectedCaseIds : undefined;
 
       const createdRun = await startRun(activeBaselineId, payloadCaseIds);
 
@@ -331,14 +434,21 @@ export const ExecutionPage: React.FC = () => {
         `测试运行已完成，状态：${createdRun.status}，失败 ${createdRun.counts.FAIL} 条，通过 ${createdRun.counts.PASS} 条，待判定 ${createdRun.counts.pending} 条。`
       );
     } catch (err: unknown) {
-      if (err instanceof ApiError && err.status === 503) {
-        setTargetUnavailable503(err.message || "未配置靶场地址");
-        setLiveAnnouncement("测试运行无法启动：后端未配置靶场实例地址（HTTP 503）。");
-      } else {
-        const msg = err instanceof Error ? err.message : "发起测试运行失败";
-        setError(msg);
-        setLiveAnnouncement(`测试运行启动失败：${msg}`);
+      if (err instanceof ApiError) {
+        const banner = buildRunErrorBanner(
+          err,
+          activeBaselineId,
+          `POST /api/baselines/${activeBaselineId}/runs`
+        );
+        if (banner) {
+          setRunErrorBanner(banner);
+          setLiveAnnouncement(`${banner.title}：${banner.description}`);
+          return;
+        }
       }
+      const msg = err instanceof Error ? err.message : "发起测试运行失败";
+      setError(msg);
+      setLiveAnnouncement(`测试运行启动失败：${msg}`);
     } finally {
       setIsStartingRun(false);
     }
@@ -347,7 +457,7 @@ export const ExecutionPage: React.FC = () => {
   // 切换模型 / 基线 / 运行
   const handleSelectModel = async (modelId: string) => {
     setSelectedModelId(modelId);
-    setTargetUnavailable503(null);
+    setRunErrorBanner(null);
     setError(null);
     const targetModel = models.find((m) => m.id === modelId);
     const chosenBaseline = await loadBaselines(modelId, targetModel?.latest_baseline_id || null);
@@ -364,7 +474,7 @@ export const ExecutionPage: React.FC = () => {
 
   const handleSelectBaseline = (baselineId: string) => {
     setActiveBaselineId(baselineId);
-    setTargetUnavailable503(null);
+    setRunErrorBanner(null);
     setError(null);
 
     setSearchParams((prev) => {
@@ -512,11 +622,18 @@ export const ExecutionPage: React.FC = () => {
             <button
               type="button"
               onClick={handleStartRun}
-              disabled={!canStartRun || (selectedCaseIds !== null && selectedCaseIds.length === 0)}
+              disabled={!canStartRun || hasEmptyCaseSelection}
               aria-label={
-                activeBaselineId
+                hasEmptyCaseSelection
+                  ? "未勾选任何用例，已禁用发起测试运行"
+                  : activeBaselineId
                   ? `对基线 ${activeBaselineId} 发起测试运行`
                   : "当前无可用已推导基线，无法发起运行"
+              }
+              title={
+                hasEmptyCaseSelection
+                  ? "未勾选任何用例，请至少勾选 1 条用例后发起运行"
+                  : undefined
               }
               className="h-9 px-4 rounded-md bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
@@ -541,14 +658,17 @@ export const ExecutionPage: React.FC = () => {
           aria-label="挑选要执行的测试用例"
           className="rounded-xl border border-hairline bg-surface-card p-4 space-y-3"
         >
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-hairline">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-hairline flex-wrap">
             <div className="text-xs font-serif font-semibold text-ink">
-              挑选本次运行的用例范围（不勾选则默认执行全部 {baselineCases.length} 条）
+              挑选本次运行的用例范围（共 {baselineCases.length} 条，至少勾选 1 条方可发起运行）
             </div>
             <div className="flex items-center gap-2 text-xs">
               <button
                 type="button"
-                onClick={() => setSelectedCaseIds(null)}
+                onClick={() => {
+                  setSelectedCaseIds(null);
+                  setRunErrorBanner(null);
+                }}
                 className="text-ink hover:underline font-medium"
               >
                 全选
@@ -563,6 +683,16 @@ export const ExecutionPage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {hasEmptyCaseSelection && (
+            <div
+              role="status"
+              className="px-3 py-2 rounded-md border border-hairline bg-surface text-xs text-ink flex items-center gap-2"
+            >
+              <AlertTriangle className="w-3.5 h-3.5 text-body shrink-0" aria-hidden="true" />
+              <span>当前未勾选任何用例，「发起测试运行」已禁用；请至少勾选 1 条用例或点击「全选」。</span>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1">
             {baselineCases.map((item) => {
@@ -599,39 +729,107 @@ export const ExecutionPage: React.FC = () => {
         </div>
       )}
 
-      {/* HTTP 503 未配置靶场专属提示卡片 */}
-      {targetUnavailable503 && (
+      {/* 结构化异常说明卡片：HTTP 503（未配置靶场）/ 409（未推导或靶场正忙）/ 404（基线或用例不存在） */}
+      {runErrorBanner && (
         <div
           role="alert"
           className="rounded-xl border border-hairline bg-surface-card p-6 space-y-4"
         >
-          <div className="flex items-center justify-between pb-3 border-b border-hairline">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-hairline">
             <div className="flex items-center gap-2">
-              <ServerOff className="w-4 h-4 text-body" aria-hidden="true" />
+              {runErrorBanner.status === 503 ? (
+                <ServerOff className="w-4 h-4 text-body shrink-0" aria-hidden="true" />
+              ) : runErrorBanner.status === 409 ? (
+                <AlertTriangle className="w-4 h-4 text-body shrink-0" aria-hidden="true" />
+              ) : (
+                <SearchX className="w-4 h-4 text-body shrink-0" aria-hidden="true" />
+              )}
               <span className="text-xs font-mono font-semibold text-ink">
-                HTTP 503 · 靶场服务未配置或不可用
+                HTTP {runErrorBanner.status} · {runErrorBanner.title}
               </span>
             </div>
             <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface border border-hairline text-muted">
-              POST /api/baselines/{activeBaselineId}/runs
+              {runErrorBanner.endpoint}
             </span>
           </div>
 
           <EmptyState
-            icon={ServerOff}
-            title="未配置靶场实例地址（HTTP 503）"
-            description={`接口返回：${targetUnavailable503}。后端尚未配置隔离靶场环境变量 VERILOOP_TRAINLAB_URL，因此无法连接被测系统发起确定性运行。`}
-            hint="工程真实性准则：系统不会在未连接真实靶场时伪造执行进度、假装通过或模拟通信报文。请在后端启动环境中配置 VERILOOP_TRAINLAB_URL 后重试。"
+            icon={
+              runErrorBanner.status === 503
+                ? ServerOff
+                : runErrorBanner.status === 409
+                ? AlertTriangle
+                : SearchX
+            }
+            title={runErrorBanner.title}
+            description={runErrorBanner.description}
+            hint={runErrorBanner.hint}
             action={
-              <button
-                type="button"
-                onClick={handleStartRun}
-                disabled={isStartingRun}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md border border-hairline bg-surface text-ink text-xs font-semibold hover:bg-surface-strong"
-              >
-                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>重试发起运行</span>
-              </button>
+              runErrorBanner.kind === "un_derived" ? (
+                <Link
+                  to={`/test-design?model_id=${selectedModelId}&baseline=${activeBaselineId}`}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90"
+                >
+                  <span>前往测试设计页推导用例</span>
+                  <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </Link>
+              ) : runErrorBanner.kind === "busy" ? (
+                <div className="flex items-center gap-2 flex-wrap justify-center">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      activeBaselineId &&
+                      loadBaselineData(activeBaselineId, Boolean(activeBaseline?.derived))
+                    }
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md border border-hairline bg-surface text-ink text-xs font-semibold hover:bg-surface-strong"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>刷新运行列表</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleStartRun}
+                    disabled={isStartingRun || hasEmptyCaseSelection}
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md border border-hairline bg-canvas text-ink text-xs font-semibold hover:bg-surface-strong disabled:opacity-50"
+                  >
+                    <span>重试发起运行</span>
+                  </button>
+                </div>
+              ) : runErrorBanner.kind === "missing_cases" ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCaseIds(null);
+                    setRunErrorBanner(null);
+                    if (activeBaselineId) {
+                      loadBaselineData(activeBaselineId, Boolean(activeBaseline?.derived));
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md border border-hairline bg-surface text-ink text-xs font-semibold hover:bg-surface-strong"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>重置为全部用例并刷新</span>
+                </button>
+              ) : runErrorBanner.kind === "missing_baseline" ? (
+                <button
+                  type="button"
+                  onClick={() => loadModels()}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md border border-hairline bg-surface text-ink text-xs font-semibold hover:bg-surface-strong"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>刷新模型与基线</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleStartRun}
+                  disabled={isStartingRun || hasEmptyCaseSelection}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md border border-hairline bg-surface text-ink text-xs font-semibold hover:bg-surface-strong disabled:opacity-50"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>重试发起运行</span>
+                </button>
+              )
             }
           />
         </div>

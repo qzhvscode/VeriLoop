@@ -64,6 +64,13 @@ export async function apiFetch<T>(
         const jsonRecord = errorData as Record<string, unknown> | null;
         if (typeof jsonRecord?.detail === "string") {
           detailMsg = jsonRecord.detail;
+        } else if (
+          jsonRecord?.detail &&
+          typeof jsonRecord.detail === "object" &&
+          Array.isArray((jsonRecord.detail as Record<string, unknown>).missing_case_ids)
+        ) {
+          const missing = (jsonRecord.detail as { missing_case_ids: string[] }).missing_case_ids;
+          detailMsg = `缺失用例: ${missing.join(", ")}`;
         } else if (Array.isArray(jsonRecord?.errors)) {
           detailMsg = (jsonRecord.errors as Array<{ path?: string; message?: string }>)
             .map((e) => (e.path ? `${e.path}: ${e.message}` : e.message || JSON.stringify(e)))
