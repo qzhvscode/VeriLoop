@@ -1,6 +1,6 @@
 # SPEC-005 M1 状态转换推导规则
 
-> 版本：v0.1（2026-11-27）｜状态：**草案**（待负责人批准）｜起草：主控 AI
+> 版本：v0.1（2026-11-27）｜状态：**已批准**（负责人，2026-11-28，PR #65）｜起草：主控 AI
 > 依据：SPEC-001 v0.2 第 4.5 节（状态机）、第 4.6 节（预期结果）、第 7 节（测试用例契约）；SPEC-002 v0.2 第 6 节（输出字段的通用约定）。
 > 范围：第 14 周只规定**状态转换（ST）**。判定表（DT）是 P1，第 15 周另行规定。
 
@@ -20,6 +20,7 @@
 ```python
 # core/src/veriloop/design/state_transition.py（内环，负责人实现）
 def derive_state_transitions(model: ConstraintModel, baseline_id: str) -> list[TestCase]: ...
+
 
 # core/src/veriloop/design/derive.py（内环，负责人实现）
 def derive(model: ConstraintModel, baseline_id: str) -> list[TestCase]:
@@ -132,4 +133,4 @@ TrainLab 模型的四个状态机按本规格共推导出 39 条用例：
 
 | 版本 | 日期 | 内容 | 批准 |
 |---|---|---|---|
-| v0.1 | 2026-11-27 | 初稿 | |
+| v0.1 | 2026-11-27 | 初稿 | 负责人（2026-11-28，PR #65） |
