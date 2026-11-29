@@ -5,6 +5,9 @@ import {
   ModelResponse,
   ValidationResult,
   BaselineResponse,
+  BaselineSummary,
+  RequirementView,
+  ChangeRequest,
   FieldDomain,
   DecisionTable,
   StateMachine,
@@ -12,13 +15,21 @@ import {
   getModel,
   validateModel,
   listModels,
+  listRequirements,
+  listBaselines,
+  listChangeRequests,
 } from "@/api/models";
 import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ReviewStatusBadge } from "@/components/requirements/ReviewStatusBadge";
+import { RequirementStatusBadge } from "@/components/requirements/RequirementStatusBadge";
 import { ExcerptHighlight } from "@/components/requirements/ExcerptHighlight";
 import { ConstraintItemDetail } from "@/components/requirements/ConstraintItemDetail";
 import { ReviewDialog } from "@/components/requirements/ReviewDialog";
+import { EditItemDialog } from "@/components/requirements/EditItemDialog";
+import { ClarificationDialog } from "@/components/requirements/ClarificationDialog";
+import { EditRequirementDialog } from "@/components/requirements/EditRequirementDialog";
+import { ChangeRequestDialog } from "@/components/requirements/ChangeRequestDialog";
 import { ValidationPanel } from "@/components/requirements/ValidationPanel";
 import { CreateBaselineDialog } from "@/components/requirements/CreateBaselineDialog";
 import { BaselineDiffDialog } from "@/components/requirements/BaselineDiffDialog";
@@ -28,12 +39,17 @@ import {
   UploadCloud,
   ShieldCheck,
   GitCompare,
+  GitPullRequest,
   Search,
   CheckCircle2,
   Clock,
   Layers,
   AlertCircle,
   Hash,
+  HelpCircle,
+  FileEdit,
+  ChevronDown,
+  RefreshCw,
 } from "lucide-react";
 
 type ItemCategory = "variables" | "domains" | "decision_tables" | "state_machines";
@@ -53,14 +69,26 @@ export const RequirementsPage: React.FC = () => {
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
   const [isValidating, setIsValidating] = useState(false);
 
-  // 最近建立的基线信息
+  // 最近建立的基线与模型演化状态（T14.5 第 3 条）
   const [createdBaseline, setCreatedBaseline] = useState<BaselineResponse | null>(null);
+  const [requirementViews, setRequirementViews] = useState<RequirementView[]>([]);
+  const [requirementsError, setRequirementsError] = useState<string | null>(null);
+  const [modelBaselines, setModelBaselines] = useState<BaselineSummary[]>([]);
+  const [baselinesError, setBaselinesError] = useState<string | null>(null);
+  const [changeRequests, setChangeRequests] = useState<ChangeRequest[]>([]);
+  const [changeRequestsError, setChangeRequestsError] = useState<string | null>(null);
+  const [showChangeRequestsPanel, setShowChangeRequestsPanel] = useState(false);
 
-  // 弹窗状态
+  // 弹窗与提示状态
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isBaselineOpen, setIsBaselineOpen] = useState(false);
   const [isDiffOpen, setIsDiffOpen] = useState(false);
+  const [isChangeRequestOpen, setIsChangeRequestOpen] = useState(false);
   const [reviewTarget, setReviewTarget] = useState<{ item: AnyItem; category: ItemCategory } | null>(null);
+  const [editItemTarget, setEditItemTarget] = useState<{ item: AnyItem; category: ItemCategory } | null>(null);
+  const [clarifyTarget, setClarifyTarget] = useState<RequirementView | null>(null);
+  const [editReqTarget, setEditReqTarget] = useState<RequirementView | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   // 选中的需求与约束条目
   const [selectedReqId, setSelectedReqId] = useState<string | null>(null);
@@ -91,7 +119,50 @@ export const RequirementsPage: React.FC = () => {
     }
   }, []);
 
+  // 加载模型工作版本需求视图、基线与变更请求（全部只读 GET，出错保留错误状态）
+  const refreshWorkflowMetadata = useCallback(async (id: string) => {
+    setRequirementsError(null);
+    setBaselinesError(null);
+    setChangeRequestsError(null);
+
+    const [reqRes, baseRes, crRes] = await Promise.allSettled([
+      listRequirements(id),
+      listBaselines(id),
+      listChangeRequests(id),
+    ]);
+
+    if (reqRes.status === "fulfilled") {
+      setRequirementViews(reqRes.value);
+    } else {
+      setRequirementViews([]);
+      setRequirementsError(
+        reqRes.reason instanceof Error ? reqRes.reason.message : "加载需求状态失败"
+      );
+    }
+
+    if (baseRes.status === "fulfilled") {
+      setModelBaselines(baseRes.value);
+    } else {
+      setModelBaselines([]);
+      setBaselinesError(
+        baseRes.reason instanceof Error ? baseRes.reason.message : "加载基线列表失败"
+      );
+    }
+
+    if (crRes.status === "fulfilled") {
+      setChangeRequests(crRes.value);
+    } else {
+      setChangeRequests([]);
+      setChangeRequestsError(
+        crRes.reason instanceof Error ? crRes.reason.message : "加载变更请求失败"
+      );
+    }
+  }, []);
+
   // 加载模型数据
+  const selectedReqIdRef = React.useRef(selectedReqId);
+  selectedReqIdRef.current = selectedReqId;
+
   const loadModel = useCallback(async (id: string) => {
     try {
       setIsLoading(true);
@@ -101,12 +172,12 @@ export const RequirementsPage: React.FC = () => {
       setModelId(id);
 
       // 默认选中第一个需求
-      if (res.model.requirements && res.model.requirements.length > 0 && !selectedReqId) {
+      if (res.model.requirements && res.model.requirements.length > 0 && !selectedReqIdRef.current) {
         setSelectedReqId(res.model.requirements[0]?.id ?? null);
       }
 
-      // 执行一次模型完整性校验
-      await runValidation(id);
+      // 并行执行完整性校验与需求状态/基线/变更请求加载
+      await Promise.all([runValidation(id), refreshWorkflowMetadata(id)]);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "加载约束模型失败";
       setError(msg);
@@ -114,7 +185,7 @@ export const RequirementsPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [runValidation, selectedReqId]);
+  }, [runValidation, refreshWorkflowMetadata]);
 
   // 当 URL 中的 id 参数变化时加载模型；若未显式传参则通过 listModels 获取最近导入的模型
   useEffect(() => {
@@ -242,6 +313,33 @@ export const RequirementsPage: React.FC = () => {
     return "";
   }, [modelData, allItemsWithCategory, reviewStats, validationResult]);
 
+  // 需求视图索引（含 status 与 clarification_question）
+  const requirementViewMap = useMemo(() => {
+    const map = new Map<string, RequirementView>();
+    requirementViews.forEach((rv) => map.set(rv.id, rv));
+    return map;
+  }, [requirementViews]);
+
+  const currentRequirementView: RequirementView | null = useMemo(() => {
+    if (!currentRequirement) return null;
+    const matched = requirementViewMap.get(currentRequirement.id);
+    if (matched) return matched;
+    const isRefined = allItemsWithCategory.some(({ item }) =>
+      item.refines?.includes(currentRequirement.id)
+    );
+    return {
+      id: currentRequirement.id,
+      text: currentRequirement.text,
+      status: isRefined ? "已精化" : "未精化",
+      clarification_question: null,
+    };
+  }, [currentRequirement, requirementViewMap, allItemsWithCategory]);
+
+  const openChangeRequestsCount = useMemo(
+    () => changeRequests.filter((cr) => !cr.legacy && cr.to_baseline === null).length,
+    [changeRequests]
+  );
+
   // 导入成功回调：同步写入 URL query 参数以维持当前模型状态
   const handleImportSuccess = (res: ModelResponse) => {
     setModelId(res.id);
@@ -250,7 +348,8 @@ export const RequirementsPage: React.FC = () => {
     if (res.model.requirements && res.model.requirements.length > 0) {
       setSelectedReqId(res.model.requirements[0]?.id ?? null);
     }
-    runValidation(res.id);
+    void runValidation(res.id);
+    void refreshWorkflowMetadata(res.id);
   };
 
   // 评审成功刷新
@@ -287,29 +386,44 @@ export const RequirementsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsImportOpen(true)}
-              className="h-9 px-3.5 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium hover:bg-surface focus:outline-none focus:ring-2 focus:ring-focus-ring flex items-center gap-1.5 transition-colors"
+              className="h-9 px-3.5 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium hover:bg-surface focus:outline-none focus:ring-2 focus:ring-focus-ring flex items-center gap-1.5 transition-colors whitespace-nowrap"
             >
-              <UploadCloud className="w-4 h-4 text-primary" aria-hidden="true" />
+              <UploadCloud className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
               <span>导入约束模型</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsDiffOpen(true)}
-              className="h-9 px-3.5 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium hover:bg-surface focus:outline-none focus:ring-2 focus:ring-focus-ring flex items-center gap-1.5 transition-colors"
+              className="h-9 px-3.5 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium hover:bg-surface focus:outline-none focus:ring-2 focus:ring-focus-ring flex items-center gap-1.5 transition-colors whitespace-nowrap"
             >
-              <GitCompare className="w-4 h-4 text-muted" aria-hidden="true" />
+              <GitCompare className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
               <span>基线差异比对</span>
             </button>
+
+            {modelId && modelData && (
+              <button
+                type="button"
+                onClick={() => setIsChangeRequestOpen(true)}
+                className="h-9 px-3.5 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium hover:bg-surface focus:outline-none focus:ring-2 focus:ring-focus-ring flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <GitPullRequest className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+                <span>
+                  {changeRequestsError
+                    ? "变更请求"
+                    : `提交变更请求${openChangeRequestsCount > 0 ? ` (${openChangeRequestsCount} 待绑定)` : ""}`}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => setIsBaselineOpen(true)}
               disabled={!isBaselineEligible}
               title={!isBaselineEligible ? baselineDisabledReason : "所有条目已通过且校验合格，点击建立受控基线"}
-              className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-focus-ring flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
+              className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-focus-ring flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity whitespace-nowrap"
             >
-              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>建立需求基线</span>
             </button>
           </div>
@@ -330,6 +444,26 @@ export const RequirementsPage: React.FC = () => {
             type="button"
             onClick={() => setError(null)}
             className="text-rose-700 hover:text-rose-950 dark:text-rose-300 text-xs font-medium underline"
+          >
+            关闭
+          </button>
+        </div>
+      )}
+
+      {/* 操作结果提示横幅 */}
+      {actionNotice && (
+        <div
+          role="status"
+          className="p-3.5 rounded-xl border border-hairline bg-surface-card text-xs text-ink flex items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+            <span>{actionNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="text-muted hover:text-ink text-xs underline shrink-0"
           >
             关闭
           </button>
@@ -428,6 +562,154 @@ export const RequirementsPage: React.FC = () => {
             </div>
           </div>
 
+          {/* 基线与变更请求演进跟踪条 / 折叠详情 */}
+          <div className="rounded-xl border border-hairline bg-surface-card p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 flex-wrap text-xs">
+                <span className="inline-flex items-center gap-1.5 font-serif font-semibold text-ink">
+                  <GitPullRequest className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                  <span>基线与变更请求</span>
+                </span>
+                {baselinesError ? (
+                  <span className="text-[#a1202d] dark:text-[#ff9b9b]">
+                    基线列表加载失败（{baselinesError}）
+                  </span>
+                ) : (
+                  <span className="font-mono text-muted">
+                    已建基线 <strong className="text-ink">{modelBaselines.length}</strong> 份
+                    {modelBaselines.length > 0 && (
+                      <span className="ml-1.5 text-ink">
+                        （最新 {modelBaselines[modelBaselines.length - 1]?.id}）
+                      </span>
+                    )}
+                  </span>
+                )}
+                <span className="text-hairline">|</span>
+                {changeRequestsError ? (
+                  <span className="text-[#a1202d] dark:text-[#ff9b9b]">
+                    变更请求加载失败（{changeRequestsError}）
+                  </span>
+                ) : (
+                  <span className="font-mono text-muted">
+                    变更请求 <strong className="text-ink">{changeRequests.length}</strong> 条
+                    （未绑定目标基线 {openChangeRequestsCount} 条）
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {(baselinesError || changeRequestsError || requirementsError) && modelId && (
+                  <button
+                    type="button"
+                    onClick={() => refreshWorkflowMetadata(modelId)}
+                    className="h-7 px-2.5 rounded border border-hairline bg-canvas text-[11px] font-medium text-ink hover:bg-surface-strong inline-flex items-center gap-1"
+                  >
+                    <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                    <span>重试刷新</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowChangeRequestsPanel((prev) => !prev)}
+                  aria-expanded={showChangeRequestsPanel}
+                  className="h-7 px-2.5 rounded border border-hairline bg-canvas text-[11px] font-medium text-ink hover:bg-surface-strong inline-flex items-center gap-1"
+                >
+                  <span>{showChangeRequestsPanel ? "收起明细" : "展开查看变更请求"}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${
+                      showChangeRequestsPanel ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            </div>
+
+            {showChangeRequestsPanel && (
+              <div className="pt-3 border-t border-hairline space-y-3">
+                {changeRequestsError ? (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-lg border border-[#a1202d]/40 bg-[#f7dcdc]/50 text-xs text-[#a1202d] dark:text-[#ff9b9b]"
+                  >
+                    无法加载变更请求列表：{changeRequestsError}
+                  </div>
+                ) : changeRequests.length === 0 ? (
+                  <div className="p-4 rounded-lg border border-dashed border-hairline bg-surface text-xs text-muted flex flex-wrap items-center justify-between gap-2">
+                    <span>当前模型暂无变更请求记录。</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsChangeRequestOpen(true)}
+                      disabled={modelBaselines.length === 0}
+                      className="h-7 px-3 rounded border border-hairline bg-canvas text-[11px] font-medium text-ink hover:bg-surface-strong disabled:opacity-50"
+                    >
+                      {modelBaselines.length === 0 ? "建立首个基线后可提交" : "登记变更请求"}
+                    </button>
+                  </div>
+                ) : (
+                  <div role="list" aria-label="模型变更请求列表" className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                    {changeRequests.map((cr) => (
+                      <div
+                        key={cr.id}
+                        role="listitem"
+                        className="p-3 rounded-lg border border-hairline bg-canvas text-xs space-y-1.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono font-bold text-ink">{cr.id}</span>
+                            {cr.legacy ? (
+                              <span className="px-2 py-0.5 rounded border border-hairline bg-surface text-[10px] text-muted">
+                                历史占位记录
+                              </span>
+                            ) : cr.to_baseline ? (
+                              <span className="px-2 py-0.5 rounded border border-hairline bg-surface text-[10px] font-mono text-ink">
+                                已绑定目标基线 {cr.to_baseline}
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded border border-dashed border-accent bg-surface-strong text-[10px] font-medium text-ink">
+                                待绑定新基线
+                              </span>
+                            )}
+                          </div>
+                          <span className="font-mono text-[11px] text-muted">
+                            源基线: {cr.from_baseline || "—"} → 目标: {cr.to_baseline || "未封版"}
+                          </span>
+                        </div>
+                        {cr.problem && (
+                          <p className="text-body">
+                            <span className="text-muted">问题：</span>
+                            {cr.problem}
+                          </p>
+                        )}
+                        {cr.change && (
+                          <p className="text-body">
+                            <span className="text-muted">变更：</span>
+                            {cr.change}
+                          </p>
+                        )}
+                        {cr.affected.length > 0 && (
+                          <div className="flex items-center gap-1 flex-wrap pt-1">
+                            <span className="text-[11px] text-muted">涉及需求:</span>
+                            {cr.affected.map((reqId) => (
+                              <button
+                                key={reqId}
+                                type="button"
+                                onClick={() => setSelectedReqId(reqId)}
+                                className="px-1.5 py-0.5 rounded border border-hairline bg-surface font-mono text-[10px] text-ink hover:bg-surface-strong"
+                              >
+                                {reqId}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* 模型校验结果看板 */}
           <ValidationPanel
             result={validationResult}
@@ -463,12 +745,31 @@ export const RequirementsPage: React.FC = () => {
               </div>
 
               {/* 需求编号卡片滚动列表 */}
+              {requirementsError && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-lg border border-[#a1202d]/40 bg-[#f7dcdc]/40 text-[11px] text-[#a1202d] dark:text-[#ff9b9b] flex items-center justify-between gap-2"
+                >
+                  <span>需求澄清状态加载失败（{requirementsError}）</span>
+                  {modelId && (
+                    <button
+                      type="button"
+                      onClick={() => refreshWorkflowMetadata(modelId)}
+                      className="underline font-medium shrink-0"
+                    >
+                      重试
+                    </button>
+                  )}
+                </div>
+              )}
+
               <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
                 {filteredRequirements.map((req) => {
                   const isSelected = req.id === selectedReqId;
                   const refiningCount = allItemsWithCategory.filter(({ item }) =>
                     item.refines?.includes(req.id)
                   ).length;
+                  const reqView = requirementViewMap.get(req.id);
 
                   return (
                     <button
@@ -490,30 +791,92 @@ export const RequirementsPage: React.FC = () => {
                           {req.id}
                         </span>
                       </div>
-                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-canvas border border-hairline text-muted shrink-0">
-                        {refiningCount} 个约束
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {reqView && <RequirementStatusBadge status={reqView.status} />}
+                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-canvas border border-hairline text-muted">
+                          {refiningCount} 个约束
+                        </span>
+                      </div>
                     </button>
                   );
                 })}
               </div>
 
-              {/* 当前选中需求的详细原文展示与 excerpt 原文片段高亮 */}
-              {currentRequirement && (
-                <div className="pt-3 border-t border-hairline space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-ink font-mono">
-                      {currentRequirement.id} 需求条文
-                    </span>
-                    <span className="text-[10px] text-muted">支持逐字对照</span>
+              {/* 当前选中需求的详细原文展示、澄清标记与修订入口 */}
+              {currentRequirement && currentRequirementView && (
+                <div className="pt-3 border-t border-hairline space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-ink font-mono">
+                        {currentRequirement.id} 需求条文
+                      </span>
+                      {!requirementsError && (
+                        <RequirementStatusBadge status={currentRequirementView.status} />
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setClarifyTarget(currentRequirementView)}
+                        disabled={currentRequirementView.status === "需澄清"}
+                        aria-label={`标记需求 ${currentRequirement.id} 需澄清`}
+                        title={
+                          currentRequirementView.status === "需澄清"
+                            ? "当前需求已标记为需澄清，修订原文后将自动解除"
+                            : "标记此需求存在歧义或待确认问题"
+                        }
+                        className="h-7 px-2.5 rounded border border-hairline bg-canvas text-[11px] font-medium text-ink hover:bg-surface-strong inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <HelpCircle className="w-3 h-3 text-muted" aria-hidden="true" />
+                        <span>
+                          {currentRequirementView.status === "需澄清" ? "已需澄清" : "标记需澄清"}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setEditReqTarget(currentRequirementView)}
+                        aria-label={`修订需求 ${currentRequirement.id} 原文`}
+                        className="h-7 px-2.5 rounded border border-hairline bg-canvas text-[11px] font-medium text-ink hover:bg-surface-strong inline-flex items-center gap-1"
+                      >
+                        <FileEdit className="w-3 h-3 text-muted" aria-hidden="true" />
+                        <span>修订原文</span>
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="p-3.5 rounded-lg bg-surface border border-hairline min-h-[140px]">
+                  <div className="p-3.5 rounded-lg bg-surface border border-hairline min-h-[120px]">
                     <ExcerptHighlight
                       fullText={currentRequirement.text}
                       excerpt={activeItemEntry?.item.excerpt}
                     />
                   </div>
+
+                  {currentRequirementView.status === "需澄清" &&
+                    currentRequirementView.clarification_question && (
+                      <div
+                        role="note"
+                        aria-label="需求澄清问题"
+                        className="p-3 rounded-lg border border-dashed border-accent bg-surface-strong/50 text-xs space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-ink flex items-center gap-1.5">
+                            <HelpCircle className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                            <span>待澄清问题</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setEditReqTarget(currentRequirementView)}
+                            className="text-[11px] text-primary hover:underline font-medium"
+                          >
+                            修订原文并解除澄清
+                          </button>
+                        </div>
+                        <p className="text-body leading-relaxed">
+                          {currentRequirementView.clarification_question}
+                        </p>
+                      </div>
+                    )}
                 </div>
               )}
             </div>
@@ -631,6 +994,9 @@ export const RequirementsPage: React.FC = () => {
                   onOpenReview={(item) =>
                     setReviewTarget({ item, category: activeItemEntry.category })
                   }
+                  onOpenEdit={(item) =>
+                    setEditItemTarget({ item, category: activeItemEntry.category })
+                  }
                   onSelectRequirement={(reqId) => {
                     setSelectedReqId(reqId);
                   }}
@@ -659,6 +1025,71 @@ export const RequirementsPage: React.FC = () => {
         />
       )}
 
+      {modelId && editItemTarget && modelData && (
+        <EditItemDialog
+          isOpen={Boolean(editItemTarget)}
+          onClose={() => setEditItemTarget(null)}
+          modelId={modelId}
+          item={editItemTarget.item}
+          category={editItemTarget.category}
+          requirements={modelData.requirements}
+          onSuccess={(res) => {
+            setActionNotice(
+              `条目 ${res.content.id} 已保存并退回「草稿 (${res.review_status})」，已有基线快照保持不变。`
+            );
+            void loadModel(modelId);
+          }}
+        />
+      )}
+
+      {modelId && clarifyTarget && (
+        <ClarificationDialog
+          isOpen={Boolean(clarifyTarget)}
+          onClose={() => setClarifyTarget(null)}
+          modelId={modelId}
+          requirement={clarifyTarget}
+          onSuccess={(updated) => {
+            setRequirementViews((prev) =>
+              prev.some((r) => r.id === updated.id)
+                ? prev.map((r) => (r.id === updated.id ? updated : r))
+                : [...prev, updated]
+            );
+            setActionNotice(`已将需求 ${updated.id} 标记为「需澄清」。`);
+          }}
+        />
+      )}
+
+      {modelId && editReqTarget && (
+        <EditRequirementDialog
+          isOpen={Boolean(editReqTarget)}
+          onClose={() => setEditReqTarget(null)}
+          modelId={modelId}
+          requirement={editReqTarget}
+          hasBaselines={modelBaselines.length > 0}
+          changeRequests={changeRequests}
+          onSuccess={(updated) => {
+            setActionNotice(`需求 ${updated.id} 原文已修订，状态已更新为「${updated.status}」。`);
+            void loadModel(modelId);
+          }}
+        />
+      )}
+
+      {modelId && modelData && (
+        <ChangeRequestDialog
+          isOpen={isChangeRequestOpen}
+          onClose={() => setIsChangeRequestOpen(false)}
+          modelId={modelId}
+          baselines={modelBaselines}
+          requirements={modelData.requirements}
+          defaultSelectedReqIds={selectedReqId ? [selectedReqId] : []}
+          onSuccess={(created) => {
+            setChangeRequests((prev) => [created, ...prev]);
+            setShowChangeRequestsPanel(true);
+            setActionNotice(`已登记变更请求 ${created.id}，可在修订已入基线需求或建立下一代基线时关联。`);
+          }}
+        />
+      )}
+
       {modelId && (
         <CreateBaselineDialog
           isOpen={isBaselineOpen}
@@ -666,6 +1097,10 @@ export const RequirementsPage: React.FC = () => {
           modelId={modelId}
           isEligible={isBaselineEligible}
           ineligibilityReason={baselineDisabledReason}
+          baselines={modelBaselines}
+          changeRequests={changeRequests}
+          changeRequestsError={changeRequestsError}
+          onOpenCreateChangeRequest={() => setIsChangeRequestOpen(true)}
           onSuccess={(b) => {
             setCreatedBaseline(b);
             loadModel(modelId);

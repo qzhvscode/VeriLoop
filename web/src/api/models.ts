@@ -25,6 +25,39 @@ export interface Requirement {
   text: string;
 }
 
+export type RequirementStatus = "未精化" | "已精化" | "需澄清";
+
+export interface RequirementView {
+  id: string;
+  text: string;
+  status: RequirementStatus;
+  clarification_question: string | null;
+}
+
+export interface ChangeRequestInput {
+  problem: string;
+  change: string;
+  affected: string[];
+  from_baseline?: string | null;
+}
+
+export interface ChangeRequest {
+  id: string;
+  legacy: boolean;
+  problem: string | null;
+  change: string | null;
+  affected: string[];
+  created_at: string | null;
+  from_baseline: string | null;
+  to_baseline: string | null;
+}
+
+export interface EditItemResponse {
+  category: "variables" | "domains" | "decision_tables" | "state_machines";
+  content: Variable | FieldDomain | DecisionTable | StateMachine;
+  review_status: "draft";
+}
+
 export interface Interval {
   lower: number | string | null;
   lower_closed: boolean;
@@ -342,4 +375,94 @@ export async function listModels(): Promise<ModelSummary[]> {
  */
 export async function listBaselines(modelId: string): Promise<BaselineSummary[]> {
   return apiFetch<BaselineSummary[]>(`/api/models/${encodeURIComponent(modelId)}/baselines`);
+}
+
+/**
+ * 替换一条现有约束条目的工作版本（PUT /api/models/{id}/items/{item_id}）
+ * - 保存后服务端校验整份模型，不通过返回 422 { errors: ValidationError[] }
+ * - 通过后评审状态退回 draft，已有基线快照保持不变
+ */
+export async function updateConstraintItem(
+  modelId: string,
+  itemId: string,
+  content: Variable | FieldDomain | DecisionTable | StateMachine
+): Promise<EditItemResponse> {
+  return apiFetch<EditItemResponse>(
+    `/api/models/${encodeURIComponent(modelId)}/items/${encodeURIComponent(itemId)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(content),
+    }
+  );
+}
+
+/**
+ * 列出当前工作版本需求及澄清状态（GET /api/models/{id}/requirements）
+ */
+export async function listRequirements(modelId: string): Promise<RequirementView[]> {
+  return apiFetch<RequirementView[]>(
+    `/api/models/${encodeURIComponent(modelId)}/requirements`
+  );
+}
+
+/**
+ * 标记需求需澄清并记录澄清问题（POST /api/models/{id}/requirements/{req_id}/clarification）
+ */
+export async function markRequirementClarification(
+  modelId: string,
+  reqId: string,
+  question: string
+): Promise<RequirementView> {
+  return apiFetch<RequirementView>(
+    `/api/models/${encodeURIComponent(modelId)}/requirements/${encodeURIComponent(
+      reqId
+    )}/clarification`,
+    {
+      method: "POST",
+      body: JSON.stringify({ question }),
+    }
+  );
+}
+
+/**
+ * 修订当前工作版本的需求原文（PUT /api/models/{id}/requirements/{req_id}）
+ * - 已进入过任一基线的需求必须关联当前模型尚未绑定目标基线的非历史变更请求
+ */
+export async function updateRequirementText(
+  modelId: string,
+  reqId: string,
+  payload: { text: string; change_request?: string | null }
+): Promise<RequirementView> {
+  return apiFetch<RequirementView>(
+    `/api/models/${encodeURIComponent(modelId)}/requirements/${encodeURIComponent(reqId)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+/**
+ * 列出该模型的变更请求列表（GET /api/models/{id}/change-requests）
+ */
+export async function listChangeRequests(modelId: string): Promise<ChangeRequest[]> {
+  return apiFetch<ChangeRequest[]>(
+    `/api/models/${encodeURIComponent(modelId)}/change-requests`
+  );
+}
+
+/**
+ * 为已有基线的模型提交变更请求（POST /api/models/{id}/change-requests）
+ */
+export async function createChangeRequest(
+  modelId: string,
+  payload: ChangeRequestInput
+): Promise<ChangeRequest> {
+  return apiFetch<ChangeRequest>(
+    `/api/models/${encodeURIComponent(modelId)}/change-requests`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
 }

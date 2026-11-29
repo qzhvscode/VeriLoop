@@ -16,6 +16,7 @@ import {
   MessageSquare,
   Sparkles,
   UserCheck,
+  Edit3,
 } from "lucide-react";
 
 type AnyConstraintItem = Variable | FieldDomain | DecisionTable | StateMachine;
@@ -24,6 +25,7 @@ interface ConstraintItemDetailProps {
   item: AnyConstraintItem;
   category: "variables" | "domains" | "decision_tables" | "state_machines";
   onOpenReview: (item: AnyConstraintItem) => void;
+  onOpenEdit?: (item: AnyConstraintItem) => void;
   onSelectRequirement?: (reqId: string) => void;
 }
 
@@ -31,6 +33,7 @@ export const ConstraintItemDetail: React.FC<ConstraintItemDetailProps> = ({
   item,
   category,
   onOpenReview,
+  onOpenEdit,
   onSelectRequirement,
 }) => {
   const isFieldDomain = (_x: AnyConstraintItem): _x is FieldDomain => category === "domains";
@@ -67,12 +70,23 @@ export const ConstraintItemDetail: React.FC<ConstraintItemDetailProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <ReviewStatusBadge
               status={item.review?.status || "draft"}
               reviewer={item.review?.reviewer}
               showReviewer
             />
+            {onOpenEdit && (
+              <button
+                type="button"
+                onClick={() => onOpenEdit(item)}
+                aria-label={`编辑条目 ${item.id}`}
+                className="h-8 px-3 rounded-md bg-canvas border border-hairline text-ink text-xs font-medium hover:bg-surface-strong focus:outline-none focus:ring-2 focus:ring-focus-ring flex items-center gap-1.5 transition-colors"
+              >
+                <Edit3 className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                <span>编辑此项</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onOpenReview(item)}
