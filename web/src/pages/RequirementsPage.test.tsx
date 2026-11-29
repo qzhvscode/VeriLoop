@@ -522,4 +522,147 @@ describe("RequirementsPage 组件测试 (T14.5 第 3 条)", () => {
       change_request: "CR-002",
     });
   });
+
+  it("基线快照加载失败时展示错误与重试，且在成功前所有需求按已进入基线从严拦截原文修订", async () => {
+    const req02Cr: modelsApi.ChangeRequest = {
+      id: "CR-003",
+      legacy: false,
+      problem: "退票手续费描述需微调",
+      change: "补充 REQ-02 梯次说明",
+      affected: ["REQ-02"],
+      created_at: "2026-11-29T09:20:00Z",
+      from_baseline: "TL-B1",
+      to_baseline: null,
+    };
+
+    const snapshotOnlyReq01: modelsApi.ConstraintModel = {
+      ...sampleModel,
+      requirements: sampleModel.requirements.slice(0, 1),
+    };
+
+    vi.spyOn(modelsApi, "getModel").mockResolvedValue({
+      id: "m-snap-err-1",
+      model: sampleModel,
+    });
+    vi.spyOn(modelsApi, "validateModel").mockResolvedValue({ valid: true, errors: [] });
+    vi.spyOn(modelsApi, "listRequirements").mockResolvedValue(sampleReqViews);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([sampleBaselineSummary]);
+    const getBaselineSpy = vi
+      .spyOn(modelsApi, "getBaseline")
+      .mockRejectedValueOnce(new ApiError("快照服务暂时不可用", 503))
+      .mockResolvedValueOnce({
+        id: "TL-B1",
+        parent: null,
+        created_at: "2026-11-28T10:00:00Z",
+        approved_by: "演示数据",
+        change_request: null,
+        content_hash: "hash-b1",
+        snapshot: snapshotOnlyReq01,
+      });
+    vi.spyOn(modelsApi, "listChangeRequests").mockResolvedValue([req02Cr]);
+    const updateReqSpy = vi
+      .spyOn(modelsApi, "updateRequirementText")
+      .mockResolvedValue({
+        id: "REQ-02",
+        text: "退票手续费按距发车时间梯次计算",
+        status: "未精化",
+        clarification_question: null,
+      });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/requirements?id=m-snap-err-1"]}>
+          <RequirementsPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 1. 页面展示基线快照加载失败提示与「重试加载快照」按钮
+    expect(container.textContent).toContain("基线快照加载失败");
+    expect(container.textContent).toContain("按「已进入基线」处理");
+    const retrySnapshotBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("重试加载快照")
+    ) as HTMLButtonElement;
+    expect(retrySnapshotBtn).not.toBeUndefined();
+
+    // 2. 切换到 REQ-02，在快照失败状态下尝试修订未包含在 TL-B1 的 REQ-02：仍必须选择变更请求，否则本地拦截
+    const selectReq02Btn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("REQ-02")
+    ) as HTMLButtonElement;
+    expect(selectReq02Btn).not.toBeUndefined();
+    await act(async () => {
+      selectReq02Btn.click();
+    });
+
+    const editReq02Btn = container.querySelector(
+      "button[aria-label='修订需求 REQ-02 原文']"
+    ) as HTMLButtonElement;
+    expect(editReq02Btn).not.toBeNull();
+    await act(async () => {
+      editReq02Btn.click();
+    });
+
+    expect(container.textContent).toContain("所有需求均按已进入基线处理，修订原文必须先选择变更请求");
+    const textArea1 = container.querySelector("#edit-req-text-input") as HTMLTextAreaElement;
+    const crSelect1 = container.querySelector("#edit-req-cr-select") as HTMLSelectElement;
+    const saveReqBtn1 = Array.from(container.querySelectorAll("button[type='submit']")).find((b) =>
+      b.textContent?.includes("保存需求原文")
+    ) as HTMLButtonElement;
+
+    await act(async () => {
+      setNativeValue(textArea1, "退票手续费按距发车时间梯次计算");
+      setNativeValue(crSelect1, "");
+    });
+    await act(async () => {
+      saveReqBtn1.click();
+    });
+    expect(updateReqSpy).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("修订基线内的需求原文时必须先选择一个变更请求");
+
+    // 关闭对话框并点击「重试加载快照」
+    const cancelBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "取消"
+    ) as HTMLButtonElement;
+    await act(async () => {
+      cancelBtn.click();
+    });
+
+    await act(async () => {
+      retrySnapshotBtn.click();
+    });
+    await flushPromises();
+
+    expect(getBaselineSpy).toHaveBeenCalledTimes(2);
+    expect(container.textContent).not.toContain("基线快照加载失败");
+
+    // 3. 重试加载全部快照成功后，确认 REQ-02 不在任何基线内，不选变更请求即可保存
+    const editReq02BtnAfter = container.querySelector(
+      "button[aria-label='修订需求 REQ-02 原文']"
+    ) as HTMLButtonElement;
+    await act(async () => {
+      editReq02BtnAfter.click();
+    });
+
+    expect(container.textContent).not.toContain("基线快照加载失败");
+    const textArea2 = container.querySelector("#edit-req-text-input") as HTMLTextAreaElement;
+    const crSelect2 = container.querySelector("#edit-req-cr-select") as HTMLSelectElement;
+    const saveReqBtn2 = Array.from(container.querySelectorAll("button[type='submit']")).find((b) =>
+      b.textContent?.includes("保存需求原文")
+    ) as HTMLButtonElement;
+
+    await act(async () => {
+      setNativeValue(textArea2, "退票手续费按距发车时间梯次计算");
+      setNativeValue(crSelect2, "");
+    });
+    await act(async () => {
+      saveReqBtn2.click();
+    });
+    await flushPromises();
+
+    expect(updateReqSpy).toHaveBeenCalledWith("m-snap-err-1", "REQ-02", {
+      text: "退票手续费按距发车时间梯次计算",
+      change_request: null,
+    });
+  });
 });

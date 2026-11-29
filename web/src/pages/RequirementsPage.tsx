@@ -77,6 +77,8 @@ export const RequirementsPage: React.FC = () => {
   const [modelBaselines, setModelBaselines] = useState<BaselineSummary[]>([]);
   const [baselinesError, setBaselinesError] = useState<string | null>(null);
   const [baselinedReqIds, setBaselinedReqIds] = useState<Set<string>>(() => new Set());
+  const [snapshotsStatus, setSnapshotsStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [snapshotsError, setSnapshotsError] = useState<string | null>(null);
   const [changeRequests, setChangeRequests] = useState<ChangeRequest[]>([]);
   const [changeRequestsError, setChangeRequestsError] = useState<string | null>(null);
   const [showChangeRequestsPanel, setShowChangeRequestsPanel] = useState(false);
@@ -121,60 +123,93 @@ export const RequirementsPage: React.FC = () => {
     }
   }, []);
 
-  // 加载模型工作版本需求视图、基线与变更请求（全部只读 GET，出错保留错误状态）
-  const refreshWorkflowMetadata = useCallback(async (id: string) => {
-    setRequirementsError(null);
-    setBaselinesError(null);
-    setChangeRequestsError(null);
-
-    const [reqRes, baseRes, crRes] = await Promise.allSettled([
-      listRequirements(id),
-      listBaselines(id),
-      listChangeRequests(id),
-    ]);
-
-    if (reqRes.status === "fulfilled") {
-      setRequirementViews(reqRes.value);
-    } else {
-      setRequirementViews([]);
-      setRequirementsError(
-        reqRes.reason instanceof Error ? reqRes.reason.message : "加载需求状态失败"
-      );
-    }
-
-    if (baseRes.status === "fulfilled") {
-      setModelBaselines(baseRes.value);
-      if (baseRes.value.length > 0) {
-        const snapResults = await Promise.allSettled(
-          baseRes.value.map((b) => getBaseline(b.id))
-        );
-        const ids = new Set<string>();
-        snapResults.forEach((snapRes) => {
-          if (snapRes.status === "fulfilled") {
-            snapRes.value.snapshot.requirements?.forEach((req) => ids.add(req.id));
-          }
-        });
-        setBaselinedReqIds(ids);
-      } else {
-        setBaselinedReqIds(new Set());
-      }
-    } else {
-      setModelBaselines([]);
+  // 加载指定基线集合的全部快照，任一失败均保留错误且在就绪前按「全部已入基线」处理
+  const loadBaselineSnapshots = useCallback(async (baselines: BaselineSummary[]) => {
+    if (baselines.length === 0) {
       setBaselinedReqIds(new Set());
-      setBaselinesError(
-        baseRes.reason instanceof Error ? baseRes.reason.message : "加载基线列表失败"
-      );
+      setSnapshotsStatus("ready");
+      setSnapshotsError(null);
+      return;
     }
 
-    if (crRes.status === "fulfilled") {
-      setChangeRequests(crRes.value);
+    setSnapshotsStatus("loading");
+    setSnapshotsError(null);
+
+    const snapResults = await Promise.allSettled(
+      baselines.map((b) => getBaseline(b.id))
+    );
+    const ids = new Set<string>();
+    const failures: string[] = [];
+
+    snapResults.forEach((snapRes, idx) => {
+      const bId = baselines[idx]?.id ?? `#${idx + 1}`;
+      if (snapRes.status === "fulfilled") {
+        snapRes.value.snapshot.requirements?.forEach((req) => ids.add(req.id));
+      } else {
+        const reason =
+          snapRes.reason instanceof Error ? snapRes.reason.message : "快照读取失败";
+        failures.push(`${bId}（${reason}）`);
+      }
+    });
+
+    setBaselinedReqIds(ids);
+    if (failures.length > 0) {
+      setSnapshotsStatus("error");
+      setSnapshotsError(failures.join("；"));
     } else {
-      setChangeRequests([]);
-      setChangeRequestsError(
-        crRes.reason instanceof Error ? crRes.reason.message : "加载变更请求失败"
-      );
+      setSnapshotsStatus("ready");
+      setSnapshotsError(null);
     }
   }, []);
+
+  // 加载模型工作版本需求视图、基线与变更请求（全部只读 GET，出错保留错误状态）
+  const refreshWorkflowMetadata = useCallback(
+    async (id: string) => {
+      setRequirementsError(null);
+      setBaselinesError(null);
+      setChangeRequestsError(null);
+      setSnapshotsStatus("loading");
+      setSnapshotsError(null);
+
+      const [reqRes, baseRes, crRes] = await Promise.allSettled([
+        listRequirements(id),
+        listBaselines(id),
+        listChangeRequests(id),
+      ]);
+
+      if (reqRes.status === "fulfilled") {
+        setRequirementViews(reqRes.value);
+      } else {
+        setRequirementViews([]);
+        setRequirementsError(
+          reqRes.reason instanceof Error ? reqRes.reason.message : "加载需求状态失败"
+        );
+      }
+
+      if (baseRes.status === "fulfilled") {
+        setModelBaselines(baseRes.value);
+        await loadBaselineSnapshots(baseRes.value);
+      } else {
+        setModelBaselines([]);
+        setBaselinedReqIds(new Set());
+        setSnapshotsStatus("error");
+        setSnapshotsError(null);
+        setBaselinesError(
+          baseRes.reason instanceof Error ? baseRes.reason.message : "加载基线列表失败"
+        );
+      }
+
+      if (crRes.status === "fulfilled") {
+        setChangeRequests(crRes.value);
+      } else {
+        setChangeRequests([]);
+        setChangeRequestsError(
+          crRes.reason instanceof Error ? crRes.reason.message : "加载变更请求失败"
+        );
+      }
+    },
+    [loadBaselineSnapshots]
+  );
 
   // 加载模型数据
   const selectedReqIdRef = React.useRef(selectedReqId);
@@ -615,16 +650,24 @@ export const RequirementsPage: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-2">
-                {(baselinesError || changeRequestsError || requirementsError) && modelId && (
-                  <button
-                    type="button"
-                    onClick={() => refreshWorkflowMetadata(modelId)}
-                    className="h-7 px-2.5 rounded border border-hairline bg-canvas text-[11px] font-medium text-ink hover:bg-surface-strong inline-flex items-center gap-1"
-                  >
-                    <RefreshCw className="w-3 h-3" aria-hidden="true" />
-                    <span>重试刷新</span>
-                  </button>
-                )}
+                {(baselinesError ||
+                  snapshotsError ||
+                  changeRequestsError ||
+                  requirementsError) &&
+                  modelId && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        snapshotsError && !baselinesError
+                          ? loadBaselineSnapshots(modelBaselines)
+                          : refreshWorkflowMetadata(modelId)
+                      }
+                      className="h-7 px-2.5 rounded border border-hairline bg-canvas text-[11px] font-medium text-ink hover:bg-surface-strong inline-flex items-center gap-1"
+                    >
+                      <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                      <span>重试刷新</span>
+                    </button>
+                  )}
                 <button
                   type="button"
                   onClick={() => setShowChangeRequestsPanel((prev) => !prev)}
@@ -641,6 +684,28 @@ export const RequirementsPage: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            {snapshotsError && (
+              <div
+                role="alert"
+                className="p-3 rounded-lg border border-[#a1202d]/40 dark:border-[#ff9b9b]/40 bg-[#f7dcdc]/50 dark:bg-[#45191d]/50 text-xs text-[#a1202d] dark:text-[#ff9b9b] flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    基线快照加载失败（{snapshotsError}）；加载完整前所有需求均按「已进入基线」处理，修订原文须先选择变更请求。
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => loadBaselineSnapshots(modelBaselines)}
+                  className="h-7 px-2.5 rounded border border-[#a1202d]/40 bg-canvas text-[11px] font-medium text-ink hover:bg-surface-strong inline-flex items-center gap-1 shrink-0"
+                >
+                  <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                  <span>重试加载快照</span>
+                </button>
+              </div>
+            )}
 
             {showChangeRequestsPanel && (
               <div className="pt-3 border-t border-hairline space-y-3">
@@ -1082,8 +1147,19 @@ export const RequirementsPage: React.FC = () => {
           onClose={() => setEditReqTarget(null)}
           modelId={modelId}
           requirement={editReqTarget}
-          hasBaselines={modelBaselines.length > 0}
-          isInBaseline={baselinedReqIds.has(editReqTarget.id)}
+          hasBaselines={modelBaselines.length > 0 || snapshotsStatus !== "ready"}
+          isInBaseline={
+            snapshotsStatus !== "ready" || baselinedReqIds.has(editReqTarget.id)
+          }
+          snapshotWarning={
+            snapshotsError
+              ? `基线快照加载失败（${snapshotsError}），在重试加载成功前所有需求均按已进入基线处理，修订原文必须先选择变更请求。`
+              : snapshotsStatus === "loading"
+              ? "正在加载基线快照核验需求归属，完成前暂按已进入基线处理，修订原文须先选择变更请求。"
+              : snapshotsStatus !== "ready"
+              ? "尚未核验全部基线快照，目前按已进入基线处理，修订原文须先选择变更请求。"
+              : null
+          }
           changeRequests={changeRequests}
           onOpenCreateChangeRequest={() => {
             setSelectedReqId(editReqTarget.id);

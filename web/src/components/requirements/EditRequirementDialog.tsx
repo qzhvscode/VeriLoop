@@ -14,6 +14,7 @@ export interface EditRequirementDialogProps {
   requirement: RequirementView;
   hasBaselines: boolean;
   isInBaseline?: boolean;
+  snapshotWarning?: string | null;
   changeRequests: ChangeRequest[];
   onOpenCreateChangeRequest?: () => void;
   onSuccess: (updated: RequirementView) => void;
@@ -22,7 +23,7 @@ export interface EditRequirementDialogProps {
 /**
  * 修订工作版本需求原文对话框（PUT /api/models/{id}/requirements/{req_id}）
  * - 原文修改后自动清除「需澄清」状态，并按当前精化情况恢复为「已精化」或「未精化」
- * - 修订已进入任一基线的需求原文时，必须先选择一个同模型未绑定且涉及当前需求的变更请求
+ * - 修订已进入任一基线的需求原文（或在快照未核验就绪时）必须先选择一个涉及当前需求的变更请求
  */
 export const EditRequirementDialog: React.FC<EditRequirementDialogProps> = ({
   isOpen,
@@ -31,6 +32,7 @@ export const EditRequirementDialog: React.FC<EditRequirementDialogProps> = ({
   requirement,
   hasBaselines,
   isInBaseline = false,
+  snapshotWarning = null,
   changeRequests,
   onOpenCreateChangeRequest,
   onSuccess,
@@ -137,7 +139,9 @@ export const EditRequirementDialog: React.FC<EditRequirementDialogProps> = ({
           <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" aria-hidden="true" />
           <p className="leading-relaxed">
             修订原文会同步清除「需澄清」标记（既有基线快照保持不变）。
-            {isInBaseline
+            {snapshotWarning
+              ? snapshotWarning
+              : isInBaseline
               ? "当前需求已进入既有基线，修订前必须关联一个涉及该需求的未绑定变更请求。"
               : "若该需求已进入某份基线，须先登记涉及它的变更请求。"}
           </p>
