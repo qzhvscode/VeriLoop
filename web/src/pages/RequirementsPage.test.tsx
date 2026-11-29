@@ -275,6 +275,15 @@ describe("RequirementsPage 组件测试 (T14.5 第 3 条)", () => {
     vi.spyOn(modelsApi, "validateModel").mockResolvedValue({ valid: true, errors: [] });
     vi.spyOn(modelsApi, "listRequirements").mockResolvedValue(sampleReqViews);
     vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([sampleBaselineSummary]);
+    vi.spyOn(modelsApi, "getBaseline").mockResolvedValue({
+      id: "TL-B1",
+      parent: null,
+      created_at: "2026-11-28T10:00:00Z",
+      approved_by: "演示数据",
+      change_request: null,
+      content_hash: "hash-b1",
+      snapshot: sampleModel,
+    });
     vi.spyOn(modelsApi, "listChangeRequests").mockResolvedValue([]);
 
     const createCrSpy = vi
@@ -354,13 +363,32 @@ describe("RequirementsPage 组件测试 (T14.5 第 3 条)", () => {
     expect(crSelect.value).toBe("CR-001");
 
     const approvedByInput = container.querySelector("#approved-by-input") as HTMLInputElement;
-    await act(async () => {
-      setNativeValue(approvedByInput, "测试负责人");
-    });
-
     const confirmBaselineBtn = Array.from(
       container.querySelectorAll("button[type='submit']")
     ).find((b) => b.textContent?.includes("确认封版并建立基线")) as HTMLButtonElement;
+
+    // 校验 1：批准人为空时拦截提交
+    await act(async () => {
+      confirmBaselineBtn.click();
+    });
+    expect(createBaselineSpy).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("请填写批准人姓名（approved_by）");
+
+    // 校验 2：填上批准人但清空变更请求选择时拦截提交
+    await act(async () => {
+      setNativeValue(approvedByInput, "测试负责人");
+      setNativeValue(crSelect, "");
+    });
+    await act(async () => {
+      confirmBaselineBtn.click();
+    });
+    expect(createBaselineSpy).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("非首个基线必须选择一个源基线一致且尚未绑定目标基线的变更请求");
+
+    // 选中 CR-001 后提交成功
+    await act(async () => {
+      setNativeValue(crSelect, "CR-001");
+    });
     await act(async () => {
       confirmBaselineBtn.click();
     });
@@ -371,6 +399,127 @@ describe("RequirementsPage 组件测试 (T14.5 第 3 条)", () => {
       approved_by: "测试负责人",
       parent: "TL-B1",
       change_request: "CR-001",
+    });
+  });
+
+  it("修订基线内需求原文前校验需选择变更请求，且 legacy 变更请求显示为「历史引用」", async () => {
+    const legacyCr: modelsApi.ChangeRequest = {
+      id: "CR-LEGACY-99",
+      legacy: true,
+      problem: null,
+      change: null,
+      affected: [],
+      created_at: null,
+      from_baseline: null,
+      to_baseline: "TL-B1",
+    };
+
+    const activeCr: modelsApi.ChangeRequest = {
+      id: "CR-002",
+      legacy: false,
+      problem: "乘客上限需说明特殊购票渠道",
+      change: "补充 REQ-01 描述",
+      affected: ["REQ-01"],
+      created_at: "2026-11-29T09:10:00Z",
+      from_baseline: "TL-B1",
+      to_baseline: null,
+    };
+
+    vi.spyOn(modelsApi, "getModel").mockResolvedValue({
+      id: "m-edit-req-1",
+      model: sampleModel,
+    });
+    vi.spyOn(modelsApi, "validateModel").mockResolvedValue({ valid: true, errors: [] });
+    vi.spyOn(modelsApi, "listRequirements").mockResolvedValue(sampleReqViews);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([sampleBaselineSummary]);
+    vi.spyOn(modelsApi, "getBaseline").mockResolvedValue({
+      id: "TL-B1",
+      parent: null,
+      created_at: "2026-11-28T10:00:00Z",
+      approved_by: "演示数据",
+      change_request: null,
+      content_hash: "hash-b1",
+      snapshot: sampleModel,
+    });
+    vi.spyOn(modelsApi, "listChangeRequests").mockResolvedValue([activeCr, legacyCr]);
+
+    const updateReqSpy = vi
+      .spyOn(modelsApi, "updateRequirementText")
+      .mockResolvedValue({
+        id: "REQ-01",
+        text: "订单人数必须在 1 至 5 人之间（含儿童票）",
+        status: "已精化",
+        clarification_question: null,
+      });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/requirements?id=m-edit-req-1"]}>
+          <RequirementsPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 1. 展开变更请求列表，校验 legacy 显示为「历史引用」
+    const toggleCrBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("展开查看变更请求")
+    ) as HTMLButtonElement;
+    expect(toggleCrBtn).not.toBeUndefined();
+    await act(async () => {
+      toggleCrBtn.click();
+    });
+    expect(container.textContent).toContain("CR-LEGACY-99");
+    expect(container.textContent).toContain("历史引用");
+
+    // 2. 点击「修订需求 REQ-01 原文」
+    const editReqBtn = container.querySelector(
+      "button[aria-label='修订需求 REQ-01 原文']"
+    ) as HTMLButtonElement;
+    expect(editReqBtn).not.toBeNull();
+    await act(async () => {
+      editReqBtn.click();
+    });
+
+    const textArea = container.querySelector("#edit-req-text-input") as HTMLTextAreaElement;
+    const reqCrSelect = container.querySelector("#edit-req-cr-select") as HTMLSelectElement;
+    const saveReqBtn = Array.from(container.querySelectorAll("button[type='submit']")).find(
+      (b) => b.textContent?.includes("保存需求原文")
+    ) as HTMLButtonElement;
+
+    // 校验 1：原文为空被拦截
+    await act(async () => {
+      setNativeValue(textArea, "   ");
+    });
+    await act(async () => {
+      saveReqBtn.click();
+    });
+    expect(updateReqSpy).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("需求原文不能为空");
+
+    // 校验 2：已入基线需求修改原文但未选变更请求时被拦截
+    await act(async () => {
+      setNativeValue(textArea, "订单人数必须在 1 至 5 人之间（含儿童票）");
+      setNativeValue(reqCrSelect, "");
+    });
+    await act(async () => {
+      saveReqBtn.click();
+    });
+    expect(updateReqSpy).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("修订基线内的需求原文时必须先选择一个变更请求");
+
+    // 选中 CR-002 后成功提交
+    await act(async () => {
+      setNativeValue(reqCrSelect, "CR-002");
+    });
+    await act(async () => {
+      saveReqBtn.click();
+    });
+    await flushPromises();
+
+    expect(updateReqSpy).toHaveBeenCalledWith("m-edit-req-1", "REQ-01", {
+      text: "订单人数必须在 1 至 5 人之间（含儿童票）",
+      change_request: "CR-002",
     });
   });
 });

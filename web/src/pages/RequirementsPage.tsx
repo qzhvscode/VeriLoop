@@ -18,6 +18,7 @@ import {
   listRequirements,
   listBaselines,
   listChangeRequests,
+  getBaseline,
 } from "@/api/models";
 import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -75,6 +76,7 @@ export const RequirementsPage: React.FC = () => {
   const [requirementsError, setRequirementsError] = useState<string | null>(null);
   const [modelBaselines, setModelBaselines] = useState<BaselineSummary[]>([]);
   const [baselinesError, setBaselinesError] = useState<string | null>(null);
+  const [baselinedReqIds, setBaselinedReqIds] = useState<Set<string>>(() => new Set());
   const [changeRequests, setChangeRequests] = useState<ChangeRequest[]>([]);
   const [changeRequestsError, setChangeRequestsError] = useState<string | null>(null);
   const [showChangeRequestsPanel, setShowChangeRequestsPanel] = useState(false);
@@ -142,8 +144,23 @@ export const RequirementsPage: React.FC = () => {
 
     if (baseRes.status === "fulfilled") {
       setModelBaselines(baseRes.value);
+      if (baseRes.value.length > 0) {
+        const snapResults = await Promise.allSettled(
+          baseRes.value.map((b) => getBaseline(b.id))
+        );
+        const ids = new Set<string>();
+        snapResults.forEach((snapRes) => {
+          if (snapRes.status === "fulfilled") {
+            snapRes.value.snapshot.requirements?.forEach((req) => ids.add(req.id));
+          }
+        });
+        setBaselinedReqIds(ids);
+      } else {
+        setBaselinedReqIds(new Set());
+      }
     } else {
       setModelBaselines([]);
+      setBaselinedReqIds(new Set());
       setBaselinesError(
         baseRes.reason instanceof Error ? baseRes.reason.message : "加载基线列表失败"
       );
@@ -659,7 +676,7 @@ export const RequirementsPage: React.FC = () => {
                             <span className="font-mono font-bold text-ink">{cr.id}</span>
                             {cr.legacy ? (
                               <span className="px-2 py-0.5 rounded border border-hairline bg-surface text-[10px] text-muted">
-                                历史占位记录
+                                历史引用
                               </span>
                             ) : cr.to_baseline ? (
                               <span className="px-2 py-0.5 rounded border border-hairline bg-surface text-[10px] font-mono text-ink">
@@ -1066,7 +1083,12 @@ export const RequirementsPage: React.FC = () => {
           modelId={modelId}
           requirement={editReqTarget}
           hasBaselines={modelBaselines.length > 0}
+          isInBaseline={baselinedReqIds.has(editReqTarget.id)}
           changeRequests={changeRequests}
+          onOpenCreateChangeRequest={() => {
+            setSelectedReqId(editReqTarget.id);
+            setIsChangeRequestOpen(true);
+          }}
           onSuccess={(updated) => {
             setActionNotice(`需求 ${updated.id} 原文已修订，状态已更新为「${updated.status}」。`);
             void loadModel(modelId);

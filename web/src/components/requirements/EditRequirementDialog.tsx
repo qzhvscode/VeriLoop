@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { FileEdit, X, Loader2, Info } from "lucide-react";
+import { FileEdit, X, Loader2, Info, GitPullRequest } from "lucide-react";
 import {
   type RequirementView,
   type ChangeRequest,
@@ -13,14 +13,16 @@ export interface EditRequirementDialogProps {
   modelId: string;
   requirement: RequirementView;
   hasBaselines: boolean;
+  isInBaseline?: boolean;
   changeRequests: ChangeRequest[];
+  onOpenCreateChangeRequest?: () => void;
   onSuccess: (updated: RequirementView) => void;
 }
 
 /**
  * 修订工作版本需求原文对话框（PUT /api/models/{id}/requirements/{req_id}）
  * - 原文修改后自动清除「需澄清」状态，并按当前精化情况恢复为「已精化」或「未精化」
- * - 若模型已有基线，支持关联同模型未绑定且涉及当前需求的变更请求
+ * - 修订已进入任一基线的需求原文时，必须先选择一个同模型未绑定且涉及当前需求的变更请求
  */
 export const EditRequirementDialog: React.FC<EditRequirementDialogProps> = ({
   isOpen,
@@ -28,7 +30,9 @@ export const EditRequirementDialog: React.FC<EditRequirementDialogProps> = ({
   modelId,
   requirement,
   hasBaselines,
+  isInBaseline = false,
   changeRequests,
+  onOpenCreateChangeRequest,
   onSuccess,
 }) => {
   const [text, setText] = useState(requirement.text);
@@ -42,7 +46,7 @@ export const EditRequirementDialog: React.FC<EditRequirementDialogProps> = ({
     onClose,
   });
 
-  // 过滤可用变更请求：非历史占位、尚未绑定目标基线、且涉及当前需求
+  // 过滤可用变更请求：非历史引用、尚未绑定目标基线、且涉及当前需求
   const eligibleChangeRequests = useMemo(
     () =>
       changeRequests.filter(
@@ -65,10 +69,17 @@ export const EditRequirementDialog: React.FC<EditRequirementDialogProps> = ({
 
   if (!isOpen) return null;
 
+  const isTextModified = text !== requirement.text;
+  const requiresChangeRequest = isInBaseline && isTextModified;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) {
       setValidationError("需求原文不能为空");
+      return;
+    }
+    if (requiresChangeRequest && !selectedCr.trim()) {
+      setValidationError("修订基线内的需求原文时必须先选择一个变更请求");
       return;
     }
 
@@ -125,7 +136,10 @@ export const EditRequirementDialog: React.FC<EditRequirementDialogProps> = ({
         <div className="p-3 rounded-lg border border-hairline bg-surface text-xs text-body flex items-start gap-2">
           <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" aria-hidden="true" />
           <p className="leading-relaxed">
-            修订原文会同步清除「需澄清」标记（既有基线快照保持不变）。若该需求已进入某份基线，须先登记涉及它的变更请求。
+            修订原文会同步清除「需澄清」标记（既有基线快照保持不变）。
+            {isInBaseline
+              ? "当前需求已进入既有基线，修订前必须关联一个涉及该需求的未绑定变更请求。"
+              : "若该需求已进入某份基线，须先登记涉及它的变更请求。"}
           </p>
         </div>
 
@@ -156,29 +170,50 @@ export const EditRequirementDialog: React.FC<EditRequirementDialogProps> = ({
               }}
               className="w-full px-3 py-2 rounded-md border border-hairline bg-canvas text-xs text-ink focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
-            {validationError && (
-              <p role="alert" className="text-[11px] text-[#a1202d] dark:text-[#ff9b9b]">
-                {validationError}
-              </p>
-            )}
           </div>
 
-          {hasBaselines && (
+          {(hasBaselines || isInBaseline) && (
             <div className="space-y-1.5">
-              <label
-                htmlFor="edit-req-cr-select"
-                className="block text-xs font-medium text-ink"
-              >
-                关联变更请求（已入基线需求必填）
-              </label>
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="edit-req-cr-select"
+                  className="block text-xs font-medium text-ink"
+                >
+                  关联变更请求
+                  {isInBaseline ? (
+                    <span className="text-primary ml-1">* (已入基线必填)</span>
+                  ) : (
+                    <span className="text-muted ml-1">(已入基线需求必填)</span>
+                  )}
+                </label>
+                {onOpenCreateChangeRequest && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenCreateChangeRequest();
+                    }}
+                    className="text-[11px] font-medium text-primary hover:underline inline-flex items-center gap-1"
+                  >
+                    <GitPullRequest className="w-3 h-3" aria-hidden="true" />
+                    <span>提交新变更请求</span>
+                  </button>
+                )}
+              </div>
+
               {eligibleChangeRequests.length > 0 ? (
                 <select
                   id="edit-req-cr-select"
                   value={selectedCr}
-                  onChange={(e) => setSelectedCr(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedCr(e.target.value);
+                    if (validationError) setValidationError(null);
+                  }}
                   className="w-full h-9 px-2.5 rounded-md border border-hairline bg-canvas text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-focus-ring"
                 >
-                  <option value="">不关联（仅未进入任何基线的需求可用）</option>
+                  <option value="">
+                    {isInBaseline ? "请选择关联的变更请求..." : "不关联（仅未入基线需求可用）"}
+                  </option>
                   {eligibleChangeRequests.map((cr) => (
                     <option key={cr.id} value={cr.id}>
                       {cr.id} · {(cr.problem || "").slice(0, 36)}
@@ -186,11 +221,35 @@ export const EditRequirementDialog: React.FC<EditRequirementDialogProps> = ({
                   ))}
                 </select>
               ) : (
-                <p className="text-[11px] text-muted">
-                  当前尚无涉及 {requirement.id} 的未绑定变更请求；若该需求尚未进入基线可直接保存，否则请先提交变更请求。
-                </p>
+                <div className="p-3 rounded-lg border border-dashed border-hairline bg-surface text-[11px] text-muted space-y-2">
+                  <p>
+                    当前尚无涉及 <code className="font-mono text-ink">{requirement.id}</code> 的未绑定变更请求
+                    {isInBaseline
+                      ? "；修订基线内需求前请先提交变更请求。"
+                      : "；若该需求尚未进入基线可直接保存，否则请先提交变更请求。"}
+                  </p>
+                  {onOpenCreateChangeRequest && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenCreateChangeRequest();
+                      }}
+                      className="h-7 px-3 rounded border border-hairline bg-canvas text-[11px] font-medium text-ink hover:bg-surface-strong inline-flex items-center gap-1"
+                    >
+                      <GitPullRequest className="w-3 h-3" aria-hidden="true" />
+                      <span>先登记变更请求</span>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
+          )}
+
+          {validationError && (
+            <p role="alert" className="text-[11px] text-[#a1202d] dark:text-[#ff9b9b]">
+              {validationError}
+            </p>
           )}
 
           <div className="pt-3 flex items-center justify-end gap-2 border-t border-hairline">
