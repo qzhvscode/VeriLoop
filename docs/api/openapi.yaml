@@ -128,6 +128,135 @@ paths:
                 $ref: '#/components/schemas/ValidationResult'
         '404':
           description: 模型不存在
+  /api/models/{id}/items/{item_id}:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    - name: item_id
+      in: path
+      required: true
+      schema: {type: string}
+    put:
+      summary: 替换一条现有约束条目的工作版本
+      description: >-
+        以条目原分类校验提交内容及整个模型。条目 ID 和分类固定，服务端将评审状态重置为草稿，
+        既有评审记录和不可变基线快照保留。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - $ref: '#/components/schemas/Variable'
+              - $ref: '#/components/schemas/FieldDomain'
+              - $ref: '#/components/schemas/DecisionTable'
+              - $ref: '#/components/schemas/StateMachine'
+      responses:
+        '200':
+          description: 修改后的条目
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [category, content]
+                properties:
+                  category: {type: string}
+                  content: {type: object}
+        '404': {description: 模型或条目不存在}
+        '422':
+          description: 内容未通过校验，返回错误规则及路径
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelErrors'}
+  /api/models/{id}/requirements:
+    get:
+      summary: 列出当前工作版本需求及澄清状态
+      parameters:
+      - $ref: '#/components/parameters/ModelId'
+      responses:
+        '200':
+          description: 按需求编号排列
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/RequirementView'}}
+        '404': {description: 模型不存在}
+  /api/models/{id}/requirements/{req_id}:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    - $ref: '#/components/parameters/RequirementId'
+    put:
+      summary: 修订当前工作版本的需求原文
+      description: >-
+        原文发生修改时清除澄清问题，并按当前是否有约束条目精化恢复需求状态。
+        已进入基线的需求必须提供同模型且涉及该需求的变更请求，既有基线快照保留。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, minLength: 1}
+                change_request: {type: [string, 'null']}
+      responses:
+        '200':
+          description: 修订后的当前需求
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RequirementView'}
+        '404': {description: 模型或需求不存在}
+        '422': {description: 原文为空、变更请求无效或模型校验失败}
+  /api/models/{id}/requirements/{req_id}/clarification:
+    post:
+      summary: 标记需求需澄清
+      parameters:
+      - $ref: '#/components/parameters/ModelId'
+      - $ref: '#/components/parameters/RequirementId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: 当前需求及澄清问题
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RequirementView'}
+        '404': {description: 模型或需求不存在}
+        '422': {description: 澄清问题为空}
+  /api/models/{id}/change-requests:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    post:
+      summary: 为已有基线的模型提交变更请求
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangeRequestInput'}
+      responses:
+        '201':
+          description: 变更请求已保存
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChangeRequest'}
+        '404': {description: 模型不存在}
+        '409': {description: 模型尚无基线}
+        '422': {description: 提交内容为空或涉及的需求不属于当前模型}
+    get:
+      summary: 列出该模型的变更请求
+      responses:
+        '200':
+          description: 按提出时间倒序
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/ChangeRequest'}}
+        '404': {description: 模型不存在}
   /api/models/{id}/items/{item_id}/reviews:
     parameters:
     - $ref: '#/components/parameters/ModelId'
@@ -182,7 +311,7 @@ paths:
           description: 模型不存在
     post:
       summary: 验证并创建不可变基线
-      description: 同一模型的非首个基线须提供同一模型的父基线和非空变更请求编号。
+      description: 同一模型的非首个基线须提供同一模型的父基线和已存在的同模型变更请求编号。
       requestBody:
         required: true
         content:
@@ -216,6 +345,8 @@ paths:
           description: 校验或评审未通过，基线关联不符合要求或编号已存在
         '404':
           description: 父基线不存在
+        '422':
+          description: 未提供必需的变更请求，或变更请求不存在、不属于当前模型或不适用于所选父基线
   /api/baselines/{id}:
     parameters:
     - name: id
@@ -534,6 +665,11 @@ paths:
         '422': {description: 确认说明为空}
 components:
   parameters:
+    RequirementId:
+      name: req_id
+      in: path
+      required: true
+      schema: {type: string}
     BaselineId:
       name: id
       in: path
@@ -553,6 +689,43 @@ components:
       schema:
         type: string
   schemas:
+    ModelErrors:
+      type: object
+      required: [errors]
+      properties:
+        errors: {type: array, items: {$ref: '#/components/schemas/ValidationError'}}
+    RequirementView:
+      type: object
+      required: [id, text, status, clarification_question]
+      properties:
+        id: {type: string}
+        text: {type: string}
+        status: {type: string, enum: [未精化, 已精化, 需澄清]}
+        clarification_question: {type: [string, 'null']}
+    ChangeRequestInput:
+      type: object
+      required: [problem, change, affected]
+      properties:
+        problem: {type: string, minLength: 1}
+        change: {type: string, minLength: 1}
+        affected:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {type: string}
+        from_baseline:
+          type: [string, 'null']
+          description: 省略时使用该模型最近建立的基线
+    ChangeRequest:
+      allOf:
+      - $ref: '#/components/schemas/ChangeRequestInput'
+      - type: object
+        required: [id, created_at, from_baseline, to_baseline]
+        properties:
+          id: {type: string, pattern: '^CR-[0-9]+$'}
+          created_at: {type: string, format: date-time}
+          from_baseline: {type: string}
+          to_baseline: {type: [string, 'null'], description: 建立目标基线前为 null}
     VerdictKind:
       type: string
       enum: [PASS, FAIL, ERROR, BLOCKED, INCONCLUSIVE]
