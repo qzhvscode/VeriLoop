@@ -35,8 +35,13 @@ from veriloop_api.db.models import (
     TraceLinkRow,
 )
 from veriloop_api.db.session import make_engine, migrate
+from veriloop_api.model_changes import (
+    GROUPS,
+    install_model_change_routes,
+    refined_requirements,
+    usable_change_request,
+)
 
-GROUPS = ("variables", "domains", "decision_tables", "state_machines")
 logger = logging.getLogger("veriloop_api")
 
 
@@ -110,6 +115,7 @@ def create_app(db_url: str | None = None) -> FastAPI:
                 if item.review.status != "draft":
                     raise HTTPException(422, detail="导入条目必须为草稿，评审需通过接口追加")
         doc = json.loads(canonical_json(model))
+        refined = refined_requirements(doc)
         model_id = str(uuid4())
         with Session(engine) as session, session.begin():
             session.add(
@@ -118,7 +124,12 @@ def create_app(db_url: str | None = None) -> FastAPI:
             session.flush()
             for item in doc["requirements"]:
                 session.add(
-                    RequirementRow(model_id=model_id, item_id=item["id"], text=item["text"])
+                    RequirementRow(
+                        model_id=model_id,
+                        item_id=item["id"],
+                        text=item["text"],
+                        status="已精化" if item["id"] in refined else "未精化",
+                    )
                 )
             for group in GROUPS:
                 for item in doc[group]:
@@ -241,16 +252,19 @@ def create_app(db_url: str | None = None) -> FastAPI:
             previous = session.scalar(
                 select(BaselineRow.id).where(BaselineRow.model_id == id).limit(1)
             )
-            if previous and (
-                not data.parent or not data.change_request or not data.change_request.strip()
-            ):
-                raise HTTPException(409, detail="非首个基线须指定父基线和变更请求")
             if data.parent:
                 parent = session.get(BaselineRow, data.parent)
                 if parent is None:
                     raise HTTPException(404, detail="父基线不存在")
                 if parent.model_id != id:
                     raise HTTPException(409, detail="父基线不属于当前模型")
+            change = None
+            if previous or data.change_request is not None:
+                change = usable_change_request(session, data.change_request, id)
+                if not data.parent:
+                    raise HTTPException(409, detail="非首个基线须指定父基线")
+                if change.content["from_baseline"] != data.parent:
+                    raise HTTPException(422, detail="变更请求的源基线必须与父基线一致")
             errors = validate_model(model.document, for_baseline=True)
             if errors:
                 return JSONResponse(status_code=409, content={"errors": errors})
@@ -261,11 +275,13 @@ def create_app(db_url: str | None = None) -> FastAPI:
                 parent=data.parent,
                 created_at=datetime.now(UTC).isoformat(),
                 approved_by=data.approved_by,
-                change_request=data.change_request,
+                change_request=change.id if change else None,
                 content_hash=content_hash(snapshot),
                 snapshot=snapshot,
             )
             session.add(row)
+            if change is not None:
+                change.content = {**change.content, "to_baseline": row.id}
             try:
                 session.flush()
             except IntegrityError as exc:
@@ -453,6 +469,7 @@ def create_app(db_url: str | None = None) -> FastAPI:
     install_run_routes(app, engine)
     install_defect_routes(app, engine)
     install_trace_routes(app, engine)
+    install_model_change_routes(app, engine, get_model)
     return app
 
 

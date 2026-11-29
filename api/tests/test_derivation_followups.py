@@ -52,12 +52,13 @@ def stored(app):
     return cases, edges
 
 
-def test_list_baselines_reports_derivation_state(tmp_path):
+def test_list_baselines_reports_derivation_state(tmp_path, register_change):
     app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
     app.dependency_overrides[get_deriver] = lambda: lambda snapshot, baseline: [case(baseline, 1)]
     with TestClient(app) as client:
         assert client.get("/api/models/missing/baselines").status_code == 404
         model_id = setup_baseline(client)
+        assert register_change(client, model_id).status_code == 201
         response = client.post(
             f"/api/models/{model_id}/baselines",
             json={

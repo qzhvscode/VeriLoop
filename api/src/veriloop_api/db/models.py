@@ -21,6 +21,8 @@ class RequirementRow(Base):
     model_id: Mapped[str] = mapped_column(ForeignKey("constraint_model.id"), index=True)
     item_id: Mapped[str] = mapped_column(String(128))
     text: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(32), server_default="未精化")
+    clarification_question: Mapped[str | None] = mapped_column(Text, nullable=True)
     __table_args__ = (UniqueConstraint("model_id", "item_id"),)
 
 
@@ -53,7 +55,9 @@ class BaselineRow(Base):
     )
     created_at: Mapped[str] = mapped_column(String(64))
     approved_by: Mapped[str] = mapped_column(String(255))
-    change_request: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    change_request: Mapped[str | None] = mapped_column(
+        ForeignKey("change_request.id", name="fk_baseline_change_request"), nullable=True
+    )
     content_hash: Mapped[str] = mapped_column(String(64))
     snapshot: Mapped[dict] = mapped_column(JSON)
 
@@ -62,6 +66,9 @@ class ChangeRequestRow(Base):
     __tablename__ = "change_request"
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     content: Mapped[dict] = mapped_column(JSON)
+    model_id: Mapped[str | None] = mapped_column(
+        ForeignKey("constraint_model.id", name="fk_change_request_model"), nullable=True
+    )
 
 
 class TraceLinkRow(Base):
