@@ -99,6 +99,25 @@ export interface SkippedCaseInfo {
 }
 
 /**
+ * 可用于更正结论的有效判定枚举（EXCLUDING SKIPPED）
+ */
+export type CorrectableVerdict = Exclude<VerdictCode, "SKIPPED">;
+
+/**
+ * 缺陷生命周期状态（来自需求分析报告图 3.6）
+ * 注意：与六类判定结论、运行进度状态完全分离，不复用判定颜色
+ */
+export type DefectStatus = "待确认" | "已确认" | "已撤销" | "已关闭";
+
+/**
+ * 关联缺陷简明引用（Execution.defects）
+ */
+export interface DefectRef {
+  id: string;
+  status: DefectStatus;
+}
+
+/**
  * 测试运行记录（对齐 docs/api/openapi.yaml TestRun）
  */
 export interface TestRun {
@@ -110,6 +129,7 @@ export interface TestRun {
   finished_at: string | null;
   status: RunStatus;
   selected_case_ids: string[];
+  corrected_count?: number;
   counts: RunCounts;
   skipped: SkippedCaseInfo[];
 }
@@ -126,8 +146,13 @@ export interface ExecutionRecord {
   finished_at: string | null;
   prep: Prep | null;
   actual: Actual | null;
-  verdict: Exclude<VerdictCode, "SKIPPED"> | null;
+  verdict: CorrectableVerdict | null;
   verdict_detail: VerdictDetail | null;
+  corrected_verdict?: CorrectableVerdict | null;
+  correction_reason?: string | null;
+  corrected_by?: string | null;
+  corrected_at?: string | null;
+  defects?: DefectRef[];
 }
 
 /**

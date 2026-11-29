@@ -20,6 +20,9 @@ import {
   CheckSquare,
   Square,
   ExternalLink,
+  Bug,
+  ArrowRight,
+  GitBranch,
 } from "lucide-react";
 import {
   listModels,
@@ -38,6 +41,13 @@ import {
   type BaselineTestCaseItem,
   type SkippedCaseInfo,
 } from "@/api/runs";
+import {
+  listDefects,
+  correctExecutionVerdict,
+  confirmDefect,
+  type Defect,
+  type CorrectExecutionPayload,
+} from "@/api/defects";
 import { ApiError } from "@/api/client";
 import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -45,6 +55,8 @@ import { VerdictBadge } from "@/components/common/VerdictBadge";
 import { VerdictLegend } from "@/components/common/VerdictLegend";
 import { RunStatusBadge } from "@/components/execution/RunStatusBadge";
 import { PendingVerdictBadge } from "@/components/execution/PendingVerdictBadge";
+import { DefectStatusBadge } from "@/components/execution/DefectStatusBadge";
+import { RunDefectsPanel } from "@/components/execution/RunDefectsPanel";
 import {
   RunVerdictSummary,
   type VerdictFilterKey,
@@ -160,13 +172,18 @@ export const ExecutionPage: React.FC = () => {
   const [activeRunDetail, setActiveRunDetail] = useState<TestRun | null>(null);
   const [executions, setExecutions] = useState<ExecutionRecord[]>([]);
 
+  // 缺陷与人工更正状态（T14.5 第 1 条）
+  const [defects, setDefects] = useState<Defect[]>([]);
+  const [isLoadingDefects, setIsLoadingDefects] = useState(false);
+  const [lastCorrectedBy, setLastCorrectedBy] = useState<string>("");
+
   // 选中执行记录与跳过记录
   const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null);
   const [selectedSkipped, setSelectedSkipped] = useState<SkippedCaseInfo | null>(null);
   const [verdictFilter, setVerdictFilter] = useState<VerdictFilterKey>(null);
 
-  // 右侧视图模式（执行证据 / 靶场画面预览）
-  const [rightTab, setRightTab] = useState<"evidence" | "target">("evidence");
+  // 右侧视图模式（执行证据 / 本次运行缺陷 / 靶场画面预览）
+  const [rightTab, setRightTab] = useState<"evidence" | "defects" | "target">("evidence");
   const [embedTargetFrame, setEmbedTargetFrame] = useState(false);
 
   // 加载与错误状态
@@ -292,6 +309,20 @@ export const ExecutionPage: React.FC = () => {
     [models, selectedModelId]
   );
 
+  // 加载指定基线下的全部缺陷（GET /api/defects?baseline_id=）
+  const loadBaselineDefects = useCallback(async (baselineId: string) => {
+    try {
+      setIsLoadingDefects(true);
+      const data = await listDefects({ baseline_id: baselineId });
+      setDefects(data);
+    } catch {
+      // 若缺陷接口暂不可用或单测未拦截，不阻断运行查看主流程
+      setDefects([]);
+    } finally {
+      setIsLoadingDefects(false);
+    }
+  }, []);
+
   // 3. 加载选中基线的运行记录与基线用例列表（纯 GET 只读）
   const loadBaselineData = useCallback(
     async (baselineId: string, derived: boolean) => {
@@ -308,6 +339,7 @@ export const ExecutionPage: React.FC = () => {
         setRuns(runsData);
         setBaselineCases(casesData);
         setSelectedCaseIds(null);
+        void loadBaselineDefects(baselineId);
 
         if (runsData.length > 0) {
           setSelectedRunId((prev) => {
@@ -340,7 +372,7 @@ export const ExecutionPage: React.FC = () => {
         setIsLoadingRuns(false);
       }
     },
-    [queryRunId]
+    [queryRunId, loadBaselineDefects]
   );
 
   useEffect(() => {
@@ -429,6 +461,7 @@ export const ExecutionPage: React.FC = () => {
       setSelectedRunId(createdRun.id);
       setActiveRunDetail(createdRun);
       await loadRunDetailAndExecutions(createdRun.id);
+      void loadBaselineDefects(activeBaselineId);
 
       setLiveAnnouncement(
         `测试运行已完成，状态：${createdRun.status}，失败 ${createdRun.counts.FAIL} 条，通过 ${createdRun.counts.PASS} 条，待判定 ${createdRun.counts.pending} 条。`
@@ -452,6 +485,59 @@ export const ExecutionPage: React.FC = () => {
     } finally {
       setIsStartingRun(false);
     }
+  };
+
+  // 6. 提交结论更正（POST /api/executions/{id}/correction）并刷新运行计数与缺陷列表
+  const handleCorrectVerdict = async (
+    executionId: string,
+    payload: CorrectExecutionPayload
+  ) => {
+    const updatedExec = await correctExecutionVerdict(executionId, payload);
+    setLastCorrectedBy(payload.corrected_by);
+
+    setExecutions((prev) =>
+      prev.map((item) => (item.id === executionId ? updatedExec : item))
+    );
+
+    if (selectedRunId) {
+      try {
+        const refreshedRun = await getRun(selectedRunId);
+        setActiveRunDetail(refreshedRun);
+        setRuns((prev) =>
+          prev.map((r) => (r.id === refreshedRun.id ? refreshedRun : r))
+        );
+      } catch {
+        // 运行汇总刷新失败不影响已完成的更正返回结果
+      }
+    }
+
+    if (activeBaselineId) {
+      await loadBaselineDefects(activeBaselineId);
+    }
+
+    setLiveAnnouncement(
+      `已将用例 ${updatedExec.case_id} 结论从 ${updatedExec.verdict} 更正为 ${updatedExec.corrected_verdict}，原结论已保留。`
+    );
+  };
+
+  // 7. 确认待确认缺陷（POST /api/defects/{id}/confirm）并同步关联执行记录状态
+  const handleConfirmDefect = async (defectId: string, description: string) => {
+    const confirmed = await confirmDefect(defectId, { description });
+
+    setDefects((prev) =>
+      prev.map((d) => (d.id === defectId ? confirmed : d))
+    );
+
+    setExecutions((prev) =>
+      prev.map((exec) => ({
+        ...exec,
+        defects: exec.defects?.map((ref) =>
+          ref.id === defectId ? { ...ref, status: confirmed.status } : ref
+        ),
+      }))
+    );
+
+    setLiveAnnouncement(`缺陷 #${confirmed.id.slice(0, 8)} 已确认为「${confirmed.status}」。`);
   };
 
   // 切换模型 / 基线 / 运行
@@ -515,15 +601,27 @@ export const ExecutionPage: React.FC = () => {
     }
   };
 
-  // 筛选后的执行记录与跳过记录
+  // 筛选后的执行记录与跳过记录（汇总计数按有效结论统计：优先取 corrected_verdict）
   const filteredExecutions = useMemo(() => {
     if (verdictFilter === null) return executions;
     if (verdictFilter === "SKIPPED") return [];
     if (verdictFilter === "PENDING") {
-      return executions.filter((e) => e.verdict === null);
+      return executions.filter((e) => (e.corrected_verdict ?? e.verdict) === null);
     }
-    return executions.filter((e) => e.verdict === verdictFilter);
+    return executions.filter(
+      (e) => (e.corrected_verdict ?? e.verdict) === verdictFilter
+    );
   }, [executions, verdictFilter]);
+
+  const currentRunDefects = useMemo(() => {
+    if (!selectedRunId) return [];
+    return defects.filter((d) => d.run_id === selectedRunId);
+  }, [defects, selectedRunId]);
+
+  const pendingConfirmDefectsCount = useMemo(
+    () => currentRunDefects.filter((d) => d.status === "待确认").length,
+    [currentRunDefects]
+  );
 
   const filteredSkipped = useMemo(() => {
     if (!activeRunDetail) return [];
@@ -1028,6 +1126,9 @@ export const ExecutionPage: React.FC = () => {
                           {run.counts.SKIPPED > 0 && (
                             <span>未执行 {run.counts.SKIPPED}</span>
                           )}
+                          {Boolean(run.corrected_count && run.corrected_count > 0) && (
+                            <span className="text-ink">已更正 {run.corrected_count}</span>
+                          )}
                         </div>
                       </button>
                     );
@@ -1040,17 +1141,45 @@ export const ExecutionPage: React.FC = () => {
             {activeRun && (
               <div className="space-y-4 flex-1 flex flex-col min-h-0">
                 <div className="p-3.5 rounded-lg border border-hairline bg-canvas space-y-3">
-                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-hairline">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-hairline flex-wrap">
                     <span className="text-xs font-serif font-semibold text-ink">
                       本次运行结论汇总
                     </span>
-                    <RunStatusBadge status={activeRun.status} />
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {Boolean(activeRun.corrected_count && activeRun.corrected_count > 0) && (
+                        <span className="px-2 py-0.5 rounded border border-hairline bg-surface text-[11px] font-mono text-ink">
+                          已更正 {activeRun.corrected_count} 条
+                        </span>
+                      )}
+                      <RunStatusBadge status={activeRun.status} />
+                    </div>
                   </div>
                   <RunVerdictSummary
                     counts={activeRun.counts}
                     activeFilter={verdictFilter}
                     onSelectFilter={setVerdictFilter}
                   />
+                  {/* 本次运行缺陷快速查看入口 */}
+                  <div className="pt-2 border-t border-hairline flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 text-muted">
+                      <Bug className="w-3.5 h-3.5 text-ink shrink-0" aria-hidden="true" />
+                      <span>
+                        本次运行缺陷 <strong className="font-mono text-ink">{currentRunDefects.length}</strong> 条
+                        {pendingConfirmDefectsCount > 0 && (
+                          <span className="ml-1 text-ink">
+                            （待确认 {pendingConfirmDefectsCount}）
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRightTab("defects")}
+                      className="text-[11px] font-medium text-ink hover:underline shrink-0"
+                    >
+                      查看缺陷列表 →
+                    </button>
+                  </div>
                 </div>
 
                 {/* C. 执行记录与跳过记录明细列表 */}
@@ -1079,7 +1208,8 @@ export const ExecutionPage: React.FC = () => {
                     >
                       {filteredExecutions.map((exec) => {
                         const isSelected = exec.id === selectedExecutionId && !selectedSkipped;
-                        const isFail = exec.verdict === "FAIL";
+                        const effectiveVerdict = exec.corrected_verdict ?? exec.verdict;
+                        const isFail = effectiveVerdict === "FAIL";
                         return (
                           <button
                             key={exec.id}
@@ -1101,24 +1231,41 @@ export const ExecutionPage: React.FC = () => {
                                 : "bg-canvas border-hairline hover:bg-surface"
                             )}
                           >
-                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <div className="flex items-start justify-between gap-2 mb-1.5 flex-wrap">
                               <span className="font-mono text-xs font-bold text-ink truncate">
                                 {exec.case_id}
                               </span>
-                              {exec.verdict ? (
-                                <VerdictBadge code={exec.verdict} size="sm" />
-                              ) : (
-                                <PendingVerdictBadge size="sm" />
-                              )}
-                            </div>
-                            <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-muted">
-                              <span className="truncate">预期: {exec.expected}</span>
-                              {exec.actual?.http_status !== undefined &&
-                                exec.actual?.http_status !== null && (
-                                  <span className="shrink-0">
-                                    HTTP {exec.actual.http_status}
-                                  </span>
+                              <div className="flex items-center gap-1 flex-wrap justify-end">
+                                {exec.verdict ? (
+                                  exec.corrected_verdict ? (
+                                    <span className="inline-flex items-center gap-1 flex-wrap">
+                                      <VerdictBadge code={exec.verdict} size="sm" />
+                                      <ArrowRight
+                                        className="w-3 h-3 text-muted shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <VerdictBadge code={exec.corrected_verdict} size="sm" />
+                                    </span>
+                                  ) : (
+                                    <VerdictBadge code={exec.verdict} size="sm" />
+                                  )
+                                ) : (
+                                  <PendingVerdictBadge size="sm" />
                                 )}
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-muted flex-wrap">
+                              <span className="truncate">预期: {exec.expected}</span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {exec.defects &&
+                                  exec.defects.map((defRef) => (
+                                    <DefectStatusBadge key={defRef.id} status={defRef.status} />
+                                  ))}
+                                {exec.actual?.http_status !== undefined &&
+                                  exec.actual?.http_status !== null && (
+                                    <span>HTTP {exec.actual.http_status}</span>
+                                  )}
+                              </div>
                             </div>
                             {exec.verdict_detail?.message && (
                               <p className="mt-1.5 text-[11px] text-body line-clamp-2">
@@ -1195,7 +1342,7 @@ export const ExecutionPage: React.FC = () => {
           >
             {/* 右侧面板切换顶栏 */}
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-hairline">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
                   onClick={() => setRightTab("evidence")}
@@ -1208,6 +1355,20 @@ export const ExecutionPage: React.FC = () => {
                   )}
                 >
                   执行证据 (SPEC-003)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRightTab("defects")}
+                  aria-pressed={rightTab === "defects"}
+                  className={cn(
+                    "px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+                    rightTab === "defects"
+                      ? "bg-surface-strong text-ink font-semibold"
+                      : "text-muted hover:text-ink hover:bg-surface"
+                  )}
+                >
+                  <Bug className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>本次运行缺陷 ({currentRunDefects.length})</span>
                 </button>
                 <button
                   type="button"
@@ -1225,11 +1386,27 @@ export const ExecutionPage: React.FC = () => {
                 </button>
               </div>
 
-              {activeRun && (
-                <div className="text-[11px] font-mono text-muted">
-                  靶场地址: <span className="text-ink">{activeRun.target}</span>
-                </div>
-              )}
+              <div className="flex items-center gap-3 flex-wrap">
+                {activeBaselineId && selectedExecution && (
+                  <Link
+                    to={`/traceability?${new URLSearchParams({
+                      ...(selectedModelId ? { model_id: selectedModelId } : {}),
+                      baseline: activeBaselineId,
+                      node: selectedExecution.id,
+                      direction: "backward",
+                    }).toString()}`}
+                    className="text-[11px] font-medium text-ink hover:underline inline-flex items-center gap-1"
+                  >
+                    <GitBranch className="w-3 h-3" aria-hidden="true" />
+                    <span>追溯该执行记录</span>
+                  </Link>
+                )}
+                {activeRun && (
+                  <div className="text-[11px] font-mono text-muted">
+                    靶场地址: <span className="text-ink">{activeRun.target}</span>
+                  </div>
+                )}
+              </div>
             </div>
 
             {rightTab === "evidence" ? (
@@ -1250,7 +1427,35 @@ export const ExecutionPage: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <ExecutionDetail execution={selectedExecution} />
+                <ExecutionDetail
+                  execution={selectedExecution}
+                  relatedDefects={defects}
+                  defaultCorrectedBy={lastCorrectedBy}
+                  onCorrectVerdict={handleCorrectVerdict}
+                  onConfirmDefect={handleConfirmDefect}
+                />
+              )
+            ) : rightTab === "defects" ? (
+              activeRun && activeBaselineId ? (
+                <RunDefectsPanel
+                  runId={activeRun.id}
+                  baselineId={activeBaselineId}
+                  modelId={selectedModelId}
+                  defects={defects}
+                  isLoading={isLoadingDefects}
+                  onConfirmDefect={handleConfirmDefect}
+                  onSelectExecution={(executionId) => {
+                    setSelectedSkipped(null);
+                    setSelectedExecutionId(executionId);
+                    setRightTab("evidence");
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  icon={Bug}
+                  title="请先选择一次测试运行"
+                  description="选择左侧历史运行或发起新运行后，即可查看并确认本次运行产生的缺陷。"
+                />
               )
             ) : (
               <div className="space-y-4 flex-1 flex flex-col">
