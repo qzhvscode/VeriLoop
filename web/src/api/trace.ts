@@ -79,7 +79,9 @@ export async function getBaselineTrace(
   if (params.max_depth !== undefined && params.max_depth !== null) {
     query.set("max_depth", String(params.max_depth));
   }
-  return apiFetch<TraceResult>(`/api/baselines/${baselineId}/trace?${query.toString()}`);
+  return apiFetch<TraceResult>(
+    `/api/baselines/${encodeURIComponent(baselineId)}/trace?${query.toString()}`
+  );
 }
 
 /**
@@ -89,5 +91,7 @@ export async function getBaselineTrace(
 export async function getBaselineCoverageGaps(
   baselineId: string
 ): Promise<CoverageGaps> {
-  return apiFetch<CoverageGaps>(`/api/baselines/${baselineId}/coverage-gaps`);
+  return apiFetch<CoverageGaps>(
+    `/api/baselines/${encodeURIComponent(baselineId)}/coverage-gaps`
+  );
 }

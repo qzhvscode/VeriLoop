@@ -44,6 +44,11 @@ describe("ExecutionDetail 组件测试 (SPEC-003 执行证据与待判定呈现)
       },
       verdict: null,
       verdict_detail: null,
+      corrected_verdict: null,
+      correction_reason: null,
+      corrected_by: null,
+      corrected_at: null,
+      defects: [],
     };
 
     const html = ReactDOMServer.renderToString(<ExecutionDetail execution={pendingExec} />);
@@ -87,6 +92,11 @@ describe("ExecutionDetail 组件测试 (SPEC-003 执行证据与待判定呈现)
         message: "前置准备失败于步骤 下单：HTTP 422",
         checks: [],
       },
+      corrected_verdict: null,
+      correction_reason: null,
+      corrected_by: null,
+      corrected_at: null,
+      defects: [],
     };
 
     const html = ReactDOMServer.renderToString(<ExecutionDetail execution={failedPrepExec} />);
@@ -135,6 +145,11 @@ describe("ExecutionDetail 组件测试 (SPEC-003 执行证据与待判定呈现)
           },
         ],
       },
+      corrected_verdict: null,
+      correction_reason: null,
+      corrected_by: null,
+      corrected_at: null,
+      defects: [],
     };
 
     const html = ReactDOMServer.renderToString(<ExecutionDetail execution={failExec} />);

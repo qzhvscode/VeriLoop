@@ -175,6 +175,7 @@ export const ExecutionPage: React.FC = () => {
   // 缺陷与人工更正状态（T14.5 第 1 条）
   const [defects, setDefects] = useState<Defect[]>([]);
   const [isLoadingDefects, setIsLoadingDefects] = useState(false);
+  const [defectsError, setDefectsError] = useState<string | null>(null);
   const [lastCorrectedBy, setLastCorrectedBy] = useState<string>("");
 
   // 选中执行记录与跳过记录
@@ -313,10 +314,12 @@ export const ExecutionPage: React.FC = () => {
   const loadBaselineDefects = useCallback(async (baselineId: string) => {
     try {
       setIsLoadingDefects(true);
+      setDefectsError(null);
       const data = await listDefects({ baseline_id: baselineId });
       setDefects(data);
-    } catch {
-      // 若缺陷接口暂不可用或单测未拦截，不阻断运行查看主流程
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "加载缺陷列表失败";
+      setDefectsError(msg);
       setDefects([]);
     } finally {
       setIsLoadingDefects(false);
@@ -1161,24 +1164,56 @@ export const ExecutionPage: React.FC = () => {
                   />
                   {/* 本次运行缺陷快速查看入口 */}
                   <div className="pt-2 border-t border-hairline flex items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-1.5 text-muted">
-                      <Bug className="w-3.5 h-3.5 text-ink shrink-0" aria-hidden="true" />
-                      <span>
-                        本次运行缺陷 <strong className="font-mono text-ink">{currentRunDefects.length}</strong> 条
-                        {pendingConfirmDefectsCount > 0 && (
-                          <span className="ml-1 text-ink">
-                            （待确认 {pendingConfirmDefectsCount}）
+                    {defectsError ? (
+                      <>
+                        <div className="flex items-center gap-1.5 text-[#a1202d] dark:text-[#ff9b9b]">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>缺陷列表加载失败</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => activeBaselineId && loadBaselineDefects(activeBaselineId)}
+                            className="text-[11px] font-medium text-ink hover:underline"
+                          >
+                            重试
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRightTab("defects")}
+                            className="text-[11px] font-medium text-muted hover:text-ink hover:underline"
+                          >
+                            查看详情 →
+                          </button>
+                        </div>
+                      </>
+                    ) : isLoadingDefects ? (
+                      <div className="flex items-center gap-1.5 text-muted">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                        <span>正在加载缺陷列表...</span>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-1.5 text-muted">
+                          <Bug className="w-3.5 h-3.5 text-ink shrink-0" aria-hidden="true" />
+                          <span>
+                            本次运行缺陷 <strong className="font-mono text-ink">{currentRunDefects.length}</strong> 条
+                            {pendingConfirmDefectsCount > 0 && (
+                              <span className="ml-1 text-ink">
+                                （待确认 {pendingConfirmDefectsCount}）
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setRightTab("defects")}
-                      className="text-[11px] font-medium text-ink hover:underline shrink-0"
-                    >
-                      查看缺陷列表 →
-                    </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setRightTab("defects")}
+                          className="text-[11px] font-medium text-ink hover:underline shrink-0"
+                        >
+                          查看缺陷列表 →
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -1368,7 +1403,13 @@ export const ExecutionPage: React.FC = () => {
                   )}
                 >
                   <Bug className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>本次运行缺陷 ({currentRunDefects.length})</span>
+                  <span>
+                    {defectsError
+                      ? "本次运行缺陷（加载失败）"
+                      : isLoadingDefects
+                      ? "本次运行缺陷（加载中）"
+                      : `本次运行缺陷 (${currentRunDefects.length})`}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1443,6 +1484,8 @@ export const ExecutionPage: React.FC = () => {
                   modelId={selectedModelId}
                   defects={defects}
                   isLoading={isLoadingDefects}
+                  errorMessage={defectsError}
+                  onRetry={() => loadBaselineDefects(activeBaselineId)}
                   onConfirmDefect={handleConfirmDefect}
                   onSelectExecution={(executionId) => {
                     setSelectedSkipped(null);

@@ -252,7 +252,7 @@ export async function importModel(yamlContent: string): Promise<ModelResponse> {
  * 获取模型详情
  */
 export async function getModel(id: string): Promise<ModelResponse> {
-  return apiFetch<ModelResponse>(`/api/models/${id}`);
+  return apiFetch<ModelResponse>(`/api/models/${encodeURIComponent(id)}`);
 }
 
 /**
@@ -262,15 +262,15 @@ export async function getModelItems(
   id: string,
   category?: "variables" | "domains" | "decision_tables" | "state_machines"
 ): Promise<ConstraintItemEntry[]> {
-  const query = category ? `?category=${category}` : "";
-  return apiFetch<ConstraintItemEntry[]>(`/api/models/${id}/items${query}`);
+  const query = category ? `?category=${encodeURIComponent(category)}` : "";
+  return apiFetch<ConstraintItemEntry[]>(`/api/models/${encodeURIComponent(id)}/items${query}`);
 }
 
 /**
  * 校验模型完整性 (V1–V10)
  */
 export async function validateModel(id: string): Promise<ValidationResult> {
-  return apiFetch<ValidationResult>(`/api/models/${id}/validate`, {
+  return apiFetch<ValidationResult>(`/api/models/${encodeURIComponent(id)}/validate`, {
     method: "POST",
   });
 }
@@ -289,10 +289,13 @@ export async function submitReview(
   at: string;
   comment: string;
 }> {
-  return apiFetch(`/api/models/${modelId}/items/${itemId}/reviews`, {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+  return apiFetch(
+    `/api/models/${encodeURIComponent(modelId)}/items/${encodeURIComponent(itemId)}/reviews`,
+    {
+      method: "POST",
+      body: JSON.stringify(data),
+    }
+  );
 }
 
 /**
@@ -302,24 +305,29 @@ export async function createBaseline(
   modelId: string,
   data: CreateBaselinePayload
 ): Promise<BaselineResponse> {
-  return apiFetch<BaselineResponse>(`/api/models/${modelId}/baselines`, {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+  return apiFetch<BaselineResponse>(
+    `/api/models/${encodeURIComponent(modelId)}/baselines`,
+    {
+      method: "POST",
+      body: JSON.stringify(data),
+    }
+  );
 }
 
 /**
  * 获取基线快照详情
  */
 export async function getBaseline(id: string): Promise<BaselineResponse> {
-  return apiFetch<BaselineResponse>(`/api/baselines/${id}`);
+  return apiFetch<BaselineResponse>(`/api/baselines/${encodeURIComponent(id)}`);
 }
 
 /**
  * 获取两份基线的对比差异 (added, removed, modified, review_changed)
  */
 export async function getBaselineDiff(a: string, b: string): Promise<DiffResponse> {
-  return apiFetch<DiffResponse>(`/api/baselines/${a}/diff/${b}`);
+  return apiFetch<DiffResponse>(
+    `/api/baselines/${encodeURIComponent(a)}/diff/${encodeURIComponent(b)}`
+  );
 }
 
 /**
@@ -333,5 +341,5 @@ export async function listModels(): Promise<ModelSummary[]> {
  * 列出指定模型的全部基线（按建立时间从早到晚排列）
  */
 export async function listBaselines(modelId: string): Promise<BaselineSummary[]> {
-  return apiFetch<BaselineSummary[]>(`/api/models/${modelId}/baselines`);
+  return apiFetch<BaselineSummary[]>(`/api/models/${encodeURIComponent(modelId)}/baselines`);
 }

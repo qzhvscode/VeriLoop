@@ -71,6 +71,10 @@ export const TraceabilityPage: React.FC = () => {
   const [baselineSnapshot, setBaselineSnapshot] = useState<BaselineResponse | null>(null);
   const [derivedCases, setDerivedCases] = useState<DerivedCase[]>([]);
   const [baselineDefects, setBaselineDefects] = useState<Defect[]>([]);
+  const [casesError, setCasesError] = useState<string | null>(null);
+  const [defectsError, setDefectsError] = useState<string | null>(null);
+  const [isRetryingCases, setIsRetryingCases] = useState(false);
+  const [isRetryingDefects, setIsRetryingDefects] = useState(false);
 
   // 查询条件状态
   const [startCategory, setStartCategory] = useState<StartCategory>("requirement");
@@ -251,23 +255,77 @@ export const TraceabilityPage: React.FC = () => {
     maxDepth: queryMaxDepth,
   };
 
+  // 单独重试加载候选用例列表
+  const reloadCandidateCases = useCallback(async (baselineId: string) => {
+    try {
+      setIsRetryingCases(true);
+      setCasesError(null);
+      const data = await getTestCases(baselineId);
+      setDerivedCases(data);
+    } catch (err: unknown) {
+      setCasesError(err instanceof Error ? err.message : "加载测试用例列表失败");
+      setDerivedCases([]);
+    } finally {
+      setIsRetryingCases(false);
+    }
+  }, []);
+
+  // 单独重试加载候选缺陷列表
+  const reloadCandidateDefects = useCallback(async (baselineId: string) => {
+    try {
+      setIsRetryingDefects(true);
+      setDefectsError(null);
+      const data = await listDefects({ baseline_id: baselineId });
+      setBaselineDefects(data);
+    } catch (err: unknown) {
+      setDefectsError(err instanceof Error ? err.message : "加载缺陷列表失败");
+      setBaselineDefects([]);
+    } finally {
+      setIsRetryingDefects(false);
+    }
+  }, []);
+
   // 5. 加载基线上下文节点（快照需求与约束条目、已推导用例、缺陷）并触发初始查询（全部 GET）
   const loadBaselineContext = useCallback(
     async (baselineId: string) => {
       try {
         setIsLoadingContext(true);
         setPageError(null);
+        setCasesError(null);
+        setDefectsError(null);
         setTraceResult(null);
         setSelectedGraphNode(null);
 
-        const [snap, cases, defects] = await Promise.all([
+        const [snapRes, casesRes, defectsRes] = await Promise.allSettled([
           getBaseline(baselineId),
-          getTestCases(baselineId).catch(() => [] as DerivedCase[]),
-          listDefects({ baseline_id: baselineId }).catch(() => [] as Defect[]),
+          getTestCases(baselineId),
+          listDefects({ baseline_id: baselineId }),
         ]);
 
+        if (snapRes.status === "rejected") {
+          throw snapRes.reason;
+        }
+        const snap = snapRes.value;
         setBaselineSnapshot(snap);
+
+        const cases = casesRes.status === "fulfilled" ? casesRes.value : [];
+        if (casesRes.status === "rejected") {
+          setCasesError(
+            casesRes.reason instanceof Error
+              ? casesRes.reason.message
+              : "加载测试用例列表失败"
+          );
+        }
         setDerivedCases(cases);
+
+        const defects = defectsRes.status === "fulfilled" ? defectsRes.value : [];
+        if (defectsRes.status === "rejected") {
+          setDefectsError(
+            defectsRes.reason instanceof Error
+              ? defectsRes.reason.message
+              : "加载缺陷列表失败"
+          );
+        }
         setBaselineDefects(defects);
 
         const {
@@ -599,8 +657,22 @@ export const TraceabilityPage: React.FC = () => {
                   [
                     { key: "requirement", label: `需求 (${startOptionsByCategory.requirement.length})` },
                     { key: "constraint", label: `约束条目 (${startOptionsByCategory.constraint.length})` },
-                    { key: "test_case", label: `测试用例 (${startOptionsByCategory.test_case.length})` },
-                    { key: "defect", label: `缺陷 (${startOptionsByCategory.defect.length})` },
+                    {
+                      key: "test_case",
+                      label: casesError
+                        ? "测试用例（加载失败）"
+                        : isLoadingContext || isRetryingCases
+                        ? "测试用例（加载中）"
+                        : `测试用例 (${startOptionsByCategory.test_case.length})`,
+                    },
+                    {
+                      key: "defect",
+                      label: defectsError
+                        ? "缺陷（加载失败）"
+                        : isLoadingContext || isRetryingDefects
+                        ? "缺陷（加载中）"
+                        : `缺陷 (${startOptionsByCategory.defect.length})`,
+                    },
                     { key: "custom", label: "手动输入编号" },
                   ] as const
                 ).map((cat) => (
@@ -732,6 +804,54 @@ export const TraceabilityPage: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            {(casesError || defectsError) && (
+              <div
+                role="alert"
+                className="p-3 rounded-lg border border-hairline bg-surface flex flex-wrap items-center justify-between gap-2 text-xs"
+              >
+                <div className="flex items-center gap-2 text-[#a1202d] dark:text-[#ff9b9b]">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {casesError && defectsError
+                      ? `候选测试用例加载失败（${casesError}）；候选缺陷加载失败（${defectsError}）`
+                      : casesError
+                      ? `候选测试用例加载失败（${casesError}）`
+                      : `候选缺陷加载失败（${defectsError}）`}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {casesError && (
+                    <button
+                      type="button"
+                      onClick={() => reloadCandidateCases(activeBaselineId)}
+                      disabled={isRetryingCases}
+                      className="h-7 px-2.5 rounded border border-hairline bg-canvas text-[11px] font-medium text-ink hover:bg-surface-strong inline-flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={cn("w-3 h-3", isRetryingCases && "animate-spin")}
+                        aria-hidden="true"
+                      />
+                      <span>重试加载用例</span>
+                    </button>
+                  )}
+                  {defectsError && (
+                    <button
+                      type="button"
+                      onClick={() => reloadCandidateDefects(activeBaselineId)}
+                      disabled={isRetryingDefects}
+                      className="h-7 px-2.5 rounded border border-hairline bg-canvas text-[11px] font-medium text-ink hover:bg-surface-strong inline-flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={cn("w-3 h-3", isRetryingDefects && "animate-spin")}
+                        aria-hidden="true"
+                      />
+                      <span>重试加载缺陷</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </form>
 
           {/* 追溯图谱主体（支持 501 空状态、404 报错与正常五层视图） */}

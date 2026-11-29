@@ -47,9 +47,12 @@ export interface TestCaseQueryParams {
  * 若 M1 算法尚未实现，后端返回 HTTP 501 (Not Implemented)
  */
 export async function deriveTestCases(baselineId: string): Promise<DerivedCase[]> {
-  return apiFetch<DerivedCase[]>(`/api/baselines/${baselineId}/derivations`, {
-    method: "POST",
-  });
+  return apiFetch<DerivedCase[]>(
+    `/api/baselines/${encodeURIComponent(baselineId)}/derivations`,
+    {
+      method: "POST",
+    }
+  );
 }
 
 /**
@@ -70,6 +73,8 @@ export async function getTestCases(
     query.set("requirement", params.requirement.trim());
   }
   const queryString = query.toString();
-  const path = `/api/baselines/${baselineId}/test-cases${queryString ? `?${queryString}` : ""}`;
+  const path = `/api/baselines/${encodeURIComponent(baselineId)}/test-cases${
+    queryString ? `?${queryString}` : ""
+  }`;
   return apiFetch<DerivedCase[]>(path);
 }

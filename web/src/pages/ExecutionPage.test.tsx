@@ -141,6 +141,7 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
         "TC-dom.refund_lead-ECP-02",
         "TC-dom.other-ECP-01",
       ],
+      corrected_count: 0,
       counts: {
         PASS: 0,
         FAIL: 1,
@@ -171,6 +172,11 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
         },
         verdict: null,
         verdict_detail: null,
+        corrected_verdict: null,
+        correction_reason: null,
+        corrected_by: null,
+        corrected_at: null,
+        defects: [],
       },
       {
         id: "exec-2",
@@ -194,6 +200,11 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
           message: "退票手续费不一致",
           checks: [],
         },
+        corrected_verdict: null,
+        correction_reason: null,
+        corrected_by: null,
+        corrected_at: null,
+        defects: [],
       },
     ];
 
@@ -203,6 +214,7 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
     vi.spyOn(runsApi, "listBaselineTestCases").mockResolvedValue([]);
     vi.spyOn(runsApi, "getRun").mockResolvedValue(mockRun);
     vi.spyOn(runsApi, "getRunExecutions").mockResolvedValue(mockExecutions);
+    vi.spyOn(defectsApi, "listDefects").mockResolvedValue([]);
 
     await act(async () => {
       root.render(
@@ -644,5 +656,81 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
     });
     expect(container.textContent).toContain("已确认");
     expect(container.textContent).toContain("经复核确认 TrainLab 退票费率取整存在错误");
+  });
+
+  it("listDefects 被拒绝时不显示「(0)」或「暂无缺陷」，而是展示加载失败提示并提供重试", async () => {
+    const mockRun: runsApi.TestRun = {
+      id: "run-err-defects-1",
+      baseline_id: "TL-B1",
+      mode: "deterministic",
+      target: "http://127.0.0.1:8100",
+      started_at: "2026-11-28T08:00:00Z",
+      finished_at: "2026-11-28T08:00:03Z",
+      status: "finished",
+      selected_case_ids: ["TC-dom.refund_lead-ECP-02"],
+      corrected_count: 0,
+      counts: {
+        PASS: 0,
+        FAIL: 1,
+        ERROR: 0,
+        BLOCKED: 0,
+        INCONCLUSIVE: 0,
+        SKIPPED: 0,
+        pending: 0,
+      },
+      skipped: [],
+    };
+
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
+    vi.spyOn(runsApi, "listBaselineRuns").mockResolvedValue([mockRun]);
+    vi.spyOn(runsApi, "listBaselineTestCases").mockResolvedValue([]);
+    vi.spyOn(runsApi, "getRun").mockResolvedValue(mockRun);
+    vi.spyOn(runsApi, "getRunExecutions").mockResolvedValue([]);
+    const listDefectsSpy = vi
+      .spyOn(defectsApi, "listDefects")
+      .mockRejectedValueOnce(new ApiError("服务器内部错误", 500))
+      .mockResolvedValueOnce([]);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/execution"]}>
+          <ExecutionPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 不得出现误导性的 (0) 或 0 条
+    expect(container.textContent).not.toContain("本次运行缺陷 (0)");
+    expect(container.textContent).not.toContain("本次运行缺陷 0 条");
+    expect(container.textContent).toContain("本次运行缺陷（加载失败）");
+    expect(container.textContent).toContain("缺陷列表加载失败");
+
+    // 切换到缺陷页签，应看到错误提示与重试按钮而非「暂无符合条件的缺陷」
+    const defectsTabBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("本次运行缺陷（加载失败）")
+    ) as HTMLButtonElement;
+    expect(defectsTabBtn).not.toBeUndefined();
+    await act(async () => {
+      defectsTabBtn.click();
+    });
+
+    expect(container.textContent).not.toContain("本次运行暂无符合条件的缺陷");
+    expect(container.textContent).toContain("服务器内部错误");
+
+    // 点击「重试加载缺陷」成功后恢复正常 (0) 与空状态
+    const retryBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("重试加载缺陷")
+    ) as HTMLButtonElement;
+    expect(retryBtn).not.toBeUndefined();
+    await act(async () => {
+      retryBtn.click();
+    });
+    await flushPromises();
+
+    expect(listDefectsSpy).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("本次运行缺陷 (0)");
+    expect(container.textContent).toContain("本次运行暂无符合条件的缺陷");
   });
 });

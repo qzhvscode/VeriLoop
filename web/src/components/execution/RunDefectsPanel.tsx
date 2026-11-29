@@ -7,6 +7,8 @@ import {
   Loader2,
   FileText,
   ArrowUpRight,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { type Defect } from "@/api/defects";
 import { type DefectStatus } from "@/api/runs";
@@ -19,6 +21,8 @@ export interface RunDefectsPanelProps {
   modelId?: string | null;
   defects: Defect[];
   isLoading?: boolean;
+  errorMessage?: string | null;
+  onRetry?: () => void;
   onConfirmDefect: (defectId: string, description: string) => Promise<void>;
   onSelectExecution?: (executionId: string) => void;
 }
@@ -43,6 +47,8 @@ export const RunDefectsPanel: React.FC<RunDefectsPanelProps> = ({
   modelId,
   defects,
   isLoading = false,
+  errorMessage = null,
+  onRetry,
   onConfirmDefect,
   onSelectExecution,
 }) => {
@@ -110,7 +116,7 @@ export const RunDefectsPanel: React.FC<RunDefectsPanelProps> = ({
                 : "bg-canvas border-hairline text-muted hover:text-ink"
             )}
           >
-            本次运行缺陷 ({runDefects.length})
+            {errorMessage || isLoading ? "本次运行缺陷" : `本次运行缺陷 (${runDefects.length})`}
           </button>
           <button
             type="button"
@@ -123,7 +129,9 @@ export const RunDefectsPanel: React.FC<RunDefectsPanelProps> = ({
                 : "bg-canvas border-hairline text-muted hover:text-ink"
             )}
           >
-            基线 {baselineId} 全部缺陷 ({defects.length})
+            {errorMessage || isLoading
+              ? `基线 ${baselineId} 全部缺陷`
+              : `基线 ${baselineId} 全部缺陷 (${defects.length})`}
           </button>
         </div>
 
@@ -156,6 +164,35 @@ export const RunDefectsPanel: React.FC<RunDefectsPanelProps> = ({
         <div className="p-6 text-xs text-muted font-mono flex items-center gap-2">
           <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
           <span>正在加载缺陷列表...</span>
+        </div>
+      ) : errorMessage ? (
+        <div
+          role="alert"
+          className="p-6 rounded-xl border border-hairline bg-surface/60 text-center space-y-3"
+        >
+          <AlertCircle
+            className="w-7 h-7 text-[#a1202d] dark:text-[#ff9b9b] mx-auto"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <div className="space-y-1">
+            <p className="font-serif text-sm font-semibold text-ink">
+              缺陷列表加载失败
+            </p>
+            <p className="text-xs text-body max-w-md mx-auto leading-relaxed">
+              未能从后端取得基线 [{baselineId}] 的缺陷列表（{errorMessage}）。系统不会将接口失败误显示为「无缺陷」。
+            </p>
+          </div>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-md border border-hairline bg-canvas text-xs font-semibold text-ink hover:bg-surface-strong"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>重试加载缺陷</span>
+            </button>
+          )}
         </div>
       ) : filteredDefects.length === 0 ? (
         <div className="p-8 rounded-xl border border-dashed border-hairline bg-surface/40 text-center space-y-2">

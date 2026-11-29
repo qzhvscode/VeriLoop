@@ -46,10 +46,13 @@ export async function correctExecutionVerdict(
   executionId: string,
   payload: CorrectExecutionPayload
 ): Promise<ExecutionRecord> {
-  return apiFetch<ExecutionRecord>(`/api/executions/${executionId}/correction`, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return apiFetch<ExecutionRecord>(
+    `/api/executions/${encodeURIComponent(executionId)}/correction`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 /**
@@ -75,7 +78,7 @@ export async function confirmDefect(
   defectId: string,
   payload: ConfirmDefectPayload
 ): Promise<Defect> {
-  return apiFetch<Defect>(`/api/defects/${defectId}/confirm`, {
+  return apiFetch<Defect>(`/api/defects/${encodeURIComponent(defectId)}/confirm`, {
     method: "POST",
     body: JSON.stringify(payload),
   });

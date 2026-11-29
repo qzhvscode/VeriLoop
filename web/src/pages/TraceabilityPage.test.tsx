@@ -233,4 +233,53 @@ describe("TraceabilityPage 页面测试 (T14.5 第 2 条 / SPEC-004)", () => {
     });
     expect(container.textContent).toContain("反向溯源：缺陷 → 需求");
   });
+
+  it("listDefects 或 getTestCases 被拒绝时不显示「(0)」，而是提示加载失败并提供重试", async () => {
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaselineSummary]);
+    vi.spyOn(modelsApi, "getBaseline").mockResolvedValue(mockBaselineSnapshot);
+    vi.spyOn(traceApi, "getBaselineTrace").mockRejectedValue(
+      new ApiError("追溯查询尚未实现", 501)
+    );
+    vi.spyOn(traceApi, "getBaselineCoverageGaps").mockRejectedValue(
+      new ApiError("覆盖缺口查询尚未实现", 501)
+    );
+    vi.spyOn(casesApi, "getTestCases")
+      .mockRejectedValueOnce(new ApiError("查询用例超时", 504))
+      .mockResolvedValueOnce([]);
+    const defectsSpy = vi
+      .spyOn(defectsApi, "listDefects")
+      .mockRejectedValueOnce(new ApiError("缺陷库连接异常", 500))
+      .mockResolvedValueOnce([]);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/traceability"]}>
+          <TraceabilityPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 出错时不得以 (0) 冒充空数据
+    expect(container.textContent).not.toContain("测试用例 (0)");
+    expect(container.textContent).not.toContain("缺陷 (0)");
+    expect(container.textContent).toContain("测试用例（加载失败）");
+    expect(container.textContent).toContain("缺陷（加载失败）");
+    expect(container.textContent).toContain("查询用例超时");
+    expect(container.textContent).toContain("缺陷库连接异常");
+
+    // 点击重试加载缺陷后恢复正常数量展示
+    const retryDefectsBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("重试加载缺陷")
+    ) as HTMLButtonElement;
+    expect(retryDefectsBtn).not.toBeUndefined();
+    await act(async () => {
+      retryDefectsBtn.click();
+    });
+    await flushPromises();
+
+    expect(defectsSpy).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("缺陷 (0)");
+  });
 });
