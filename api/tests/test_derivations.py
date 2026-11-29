@@ -34,7 +34,11 @@ def test_trainlab_baseline_derives_and_executes_all_supported_cases(tmp_path, mo
         )
         assert baseline.status_code == 201
         derived = client.post("/api/baselines/TL-B1/derivations")
-        assert derived.status_code == 200 and len(derived.json()) == 79
+        assert derived.status_code == 200
+        cases = [row["test_case"] for row in derived.json()]
+        assert len(cases) == 118
+        assert all(case["method"] in {"ECP", "BVA"} for case in cases[:79])
+        assert all(case["method"] == "ST" for case in cases[79:])
         response = client.post("/api/baselines/TL-B1/runs")
         assert response.status_code == 201
         run = response.json()
@@ -45,9 +49,10 @@ def test_trainlab_baseline_derives_and_executes_all_supported_cases(tmp_path, mo
             "ERROR": 0,
             "BLOCKED": 0,
             "INCONCLUSIVE": 0,
-            "SKIPPED": 53,
+            "SKIPPED": 92,
             "pending": 0,
         }
+        assert sum(case["reason"] == "暂不支持状态转换用例" for case in run["skipped"]) == 39
         executions = client.get(f"/api/runs/{run['id']}/executions")
         assert executions.status_code == 200 and len(executions.json()) == 26
 

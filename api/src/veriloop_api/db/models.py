@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import JSON, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -48,7 +48,9 @@ class BaselineRow(Base):
     __tablename__ = "baseline"
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     model_id: Mapped[str] = mapped_column(ForeignKey("constraint_model.id"))
-    parent: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    parent: Mapped[str | None] = mapped_column(
+        ForeignKey("baseline.id", name="fk_baseline_parent"), nullable=True
+    )
     created_at: Mapped[str] = mapped_column(String(64))
     approved_by: Mapped[str] = mapped_column(String(255))
     change_request: Mapped[str | None] = mapped_column(String(128), nullable=True)
@@ -69,7 +71,11 @@ class TraceLinkRow(Base):
     target: Mapped[str] = mapped_column(String(128))
     kind: Mapped[str] = mapped_column(String(32))
     baseline_id: Mapped[str | None] = mapped_column(ForeignKey("baseline.id"), nullable=True)
-    __table_args__ = (UniqueConstraint("baseline_id", "source", "target", "kind"),)
+    __table_args__ = (
+        UniqueConstraint("baseline_id", "source", "target", "kind"),
+        Index("ix_trace_link_source", "source"),
+        Index("ix_trace_link_target", "target"),
+    )
 
 
 class DerivationRow(Base):
@@ -118,3 +124,17 @@ class ExecutionRow(Base):
     corrected_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     corrected_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
     __table_args__ = (UniqueConstraint("run_id", "case_pk", name="uq_execution_run_case"),)
+
+
+class DefectRow(Base):
+    __tablename__ = "defect"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    execution_id: Mapped[str] = mapped_column(
+        ForeignKey("execution.id", ondelete="RESTRICT"), index=True
+    )
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[str] = mapped_column(String(64))
+    confirmed_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    closed_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)

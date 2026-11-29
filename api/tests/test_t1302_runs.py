@@ -18,6 +18,7 @@ from veriloop_api.db.models import BaselineRow, DerivationRow, ExecutionRow, Mod
 from veriloop_api.db.models import TestCaseRow as CaseRow
 from veriloop_api.main import create_app
 from veriloop_api.runs import get_judge, get_transport_factory
+from veriloop_api.trace_routes import get_coverage_gaps, get_trace
 
 
 def content(case_id, domain, variable, value, expected):
@@ -253,3 +254,168 @@ def test_concurrent_target_rejected(env):
         finally:
             release.set()
         assert future.result(timeout=30).json()["status"] == "finished"
+
+
+def _run_result(env, verdict, case_id="p1"):
+    app, client, _ = env
+    app.dependency_overrides[get_judge] = lambda: (
+        lambda *_: Verdict(verdict=verdict, reason="test", message="test", checks=[])
+    )
+    response = client.post("/api/baselines/TL-B1/runs", json={"case_ids": [case_id]})
+    assert response.status_code == 201
+    run = response.json()
+    assert run["status"] == "finished"
+    records = client.get(f"/api/runs/{run['id']}/executions")
+    assert records.status_code == 200
+    return run, records.json()[0]
+
+
+def _correct(client, execution, verdict, reason="环境异常"):
+    return client.post(
+        f"/api/executions/{execution['id']}/correction",
+        json={"verdict": verdict, "reason": reason, "corrected_by": "reviewer"},
+    )
+
+
+def test_defect_dedup_confirmation_regression_and_new_detection_after_correction(env):
+    _, client, _ = env
+    first, execution = _run_result(env, "FAIL")
+    defect = execution["defects"][0]
+    assert defect["status"] == "待确认"
+    listed = client.get("/api/defects", params={"baseline_id": "TL-B1", "status": "待确认"})
+    assert listed.json()[0]["execution_id"] == execution["id"]
+    assert listed.json()[0]["run_id"] == first["id"] and listed.json()[0]["case_id"] == "p1"
+
+    _, duplicate = _run_result(env, "FAIL")
+    assert duplicate["defects"] == []
+    assert len(client.get("/api/defects").json()) == 1
+    confirm = f"/api/defects/{defect['id']}/confirm"
+    assert client.post(confirm, json={"description": " "}).status_code == 422
+    confirmed = client.post(confirm, json={"description": "确认后复测"})
+    assert confirmed.status_code == 200 and confirmed.json()["status"] == "已确认"
+    assert client.post(confirm, json={"description": "重复确认"}).status_code == 409
+
+    corrected = _correct(client, execution, "ERROR")
+    assert corrected.status_code == 200
+    assert corrected.json()["defects"] == [{"id": defect["id"], "status": "已确认"}]
+    summary = client.get(f"/api/runs/{first['id']}").json()
+    assert (summary["counts"]["FAIL"], summary["counts"]["ERROR"], summary["corrected_count"]) == (
+        0,
+        1,
+        1,
+    )
+
+    rerun, passing = _run_result(env, "PASS")
+    assert client.get("/api/defects", params={"status": "已关闭"}).json()[0]["id"] == defect["id"]
+    corrected_pass = _correct(client, passing, "FAIL")
+    assert corrected_pass.status_code == 200
+    new_defect = corrected_pass.json()["defects"][0]
+    assert new_defect["id"] != defect["id"] and new_defect["status"] == "待确认"
+    summary = client.get(f"/api/runs/{rerun['id']}").json()
+    assert summary["counts"]["FAIL"] == 1 and summary["corrected_count"] == 1
+    assert {row["id"]: row["status"] for row in client.get("/api/defects").json()} == {
+        defect["id"]: "已关闭",
+        new_defect["id"]: "待确认",
+    }
+
+
+def test_correct_fail_revokes_pending_defect_and_preserves_original_verdict(env):
+    _, client, _ = env
+    _, execution = _run_result(env, "FAIL")
+    assert _correct(client, execution, "SKIPPED").status_code == 422
+    assert _correct(client, execution, "FAIL").status_code == 422
+    assert _correct(client, execution, "ERROR", " ").status_code == 422
+    response = _correct(client, execution, "ERROR")
+    assert response.status_code == 200
+    updated = response.json()
+    assert (updated["verdict"], updated["corrected_verdict"]) == ("FAIL", "ERROR")
+    assert updated["verdict_detail"] == execution["verdict_detail"]
+    assert updated["defects"][0]["status"] == "已撤销"
+    revoked = client.get("/api/defects", params={"status": "已撤销"}).json()
+    assert revoked[0]["reason"] == "环境异常"
+    assert _correct(client, execution, "PASS").status_code == 409
+    assert client.get("/api/defects", params={"baseline_id": "other"}).status_code == 404
+
+
+def test_trace_covers_execution_defect_and_effective_verdict(env):
+    _, client, _ = env
+    _, execution = _run_result(env, "FAIL")
+    defect_id = execution["defects"][0]["id"]
+    assert _correct(client, execution, "ERROR").status_code == 200
+    response = client.get(
+        "/api/baselines/TL-B1/trace", params={"node": defect_id, "direction": "backward"}
+    )
+    assert response.status_code == 200
+    data = response.json()
+    labels = {node["id"]: node["label"] for node in data["nodes"]}
+    assert labels[execution["id"]] == "ERROR"
+    assert labels[defect_id] == "已撤销" and labels["p1"] == "out.order_created"
+    assert {"kind": "verifies", "source": "p1", "target": execution["id"]} in data["edges"]
+    assert {"kind": "detects", "source": execution["id"], "target": defect_id} in data["edges"]
+    gaps = client.get("/api/baselines/TL-B1/coverage-gaps")
+    assert gaps.status_code == 200
+    assert "p1" not in gaps.json()["cases_without_executions"]
+    assert "p6" in gaps.json()["cases_without_executions"]
+
+
+def test_pending_execution_has_null_trace_label_and_cannot_be_corrected(env):
+    app, client, _ = env
+
+    def unavailable(*_):
+        raise NotImplementedError
+
+    app.dependency_overrides[get_judge] = lambda: unavailable
+    response = client.post("/api/baselines/TL-B1/runs", json={"case_ids": ["p1"]})
+    assert response.status_code == 201
+    run = response.json()
+    execution = client.get(f"/api/runs/{run['id']}/executions").json()[0]
+    assert execution["verdict"] is None
+    assert _correct(client, execution, "FAIL").status_code == 409
+    response = client.get(
+        "/api/baselines/TL-B1/trace", params={"node": execution["id"], "direction": "backward"}
+    )
+    assert response.status_code == 200 and response.json()["nodes"][0]["label"] is None
+
+
+def test_trace_and_coverage_status_codes(env, caplog):
+    app, client, _ = env
+    path = "/api/baselines/TL-B1"
+    not_found = client.get(f"{path}/trace", params={"node": "missing", "direction": "forward"})
+    assert not_found.status_code == 404 and not_found.json()["detail"] == "追溯起点不存在"
+    missing = client.get(
+        "/api/baselines/absent/trace", params={"node": "p1", "direction": "forward"}
+    )
+    assert missing.status_code == 404 and missing.json()["detail"] == "基线不存在"
+    assert (
+        client.get(f"{path}/trace", params={"node": "p1", "direction": "forwards"}).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            f"{path}/trace", params={"node": "p1", "direction": "forward", "max_depth": -1}
+        ).status_code
+        == 422
+    )
+
+    def unavailable(*_):
+        raise NotImplementedError
+
+    app.dependency_overrides[get_trace] = lambda: unavailable
+    app.dependency_overrides[get_coverage_gaps] = lambda: unavailable
+    assert (
+        client.get(f"{path}/trace", params={"node": "p1", "direction": "forward"}).status_code
+        == 501
+    )
+    assert client.get(f"{path}/coverage-gaps").status_code == 501
+
+    def invalid(*_):
+        raise ValueError("测试数据不一致")
+
+    app.dependency_overrides[get_trace] = lambda: invalid
+    app.dependency_overrides[get_coverage_gaps] = lambda: invalid
+    assert (
+        client.get(f"{path}/trace", params={"node": "p1", "direction": "forward"}).status_code
+        == 500
+    )
+    assert client.get(f"{path}/coverage-gaps").status_code == 500
+    assert "TL-B1 追溯数据不一致" in caplog.text
