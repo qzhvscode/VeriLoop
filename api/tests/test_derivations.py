@@ -73,7 +73,7 @@ def approve_all(client, model_id, model):
             assert response.status_code == 201
 
 
-def test_derivation_and_model_listing(tmp_path):
+def test_derivation_and_model_listing(tmp_path, register_change):
     app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
     model = load_yaml(Path("core/tests/golden/trainlab/model.yaml").read_text(encoding="utf8"))
     calls = []
@@ -138,6 +138,7 @@ def test_derivation_and_model_listing(tmp_path):
                 client.get("/api/baselines/TL-B1/test-cases", params={key: "missing"}).json() == []
             )
         assert client.get("/api/baselines/missing/test-cases").status_code == 404
+        assert register_change(client, mid).status_code == 201
         assert (
             client.post(
                 f"/api/models/{mid}/baselines",

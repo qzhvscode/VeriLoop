@@ -11,29 +11,10 @@ from sqlalchemy.orm import Session
 from veriloop.model.codec import load_yaml
 from veriloop_api.db.models import ReviewRecordRow
 from veriloop_api.main import create_app
-
-GROUPS = ("variables", "domains", "decision_tables", "state_machines")
-
-
-def submit(client, model):
-    return client.post(
-        "/api/models",
-        content=yaml.safe_dump(model, allow_unicode=True, sort_keys=False).encode("utf-8"),
-        headers={"Content-Type": "application/yaml"},
-    )
+from veriloop_api.model_changes import GROUPS
 
 
-def approve_all(client, model_id, model):
-    for group in GROUPS:
-        for item in model[group]:
-            response = client.post(
-                f"/api/models/{model_id}/items/{item['id']}/reviews",
-                json={"decision": "approved", "reviewer": "负责人", "comment": "核对通过"},
-            )
-            assert response.status_code == 201, response.text
-
-
-def test_import_validate_review_baseline_and_diff(tmp_path):
+def test_import_validate_review_baseline_and_diff(tmp_path, submit, approve_all, register_change):
     app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
     model = load_yaml(Path("core/tests/golden/trainlab/model.yaml").read_text(encoding="utf-8"))
     with TestClient(app) as client:
@@ -110,7 +91,8 @@ def test_import_validate_review_baseline_and_diff(tmp_path):
             {"id": "TL-B2", "approved_by": "负责人", "change_request": "CR-001"},
             {"id": "TL-B2", "approved_by": "负责人", "parent": "TL-B1", "change_request": " "},
         ):
-            assert client.post(f"/api/models/{model_id}/baselines", json=data).status_code == 409
+            assert client.post(f"/api/models/{model_id}/baselines", json=data).status_code == 422
+        assert register_change(client, model_id).json()["id"] == "CR-001"
         original = deepcopy(client.get("/api/baselines/TL-B1").json())
         item = model["variables"][0]
         assert (
@@ -164,7 +146,7 @@ def test_import_validate_review_baseline_and_diff(tmp_path):
             )
 
 
-def test_import_rejects_forged_approval_and_invalid_yaml(tmp_path):
+def test_import_rejects_forged_approval_and_invalid_yaml(tmp_path, submit):
     app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
     model = load_yaml(Path("core/tests/golden/trainlab/model.yaml").read_text(encoding="utf-8"))
     with TestClient(app) as client:

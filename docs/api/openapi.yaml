@@ -139,7 +139,8 @@ paths:
       summary: 替换一条现有约束条目的工作版本
       description: >-
         以条目原分类校验提交内容及整个模型。条目 ID 和分类固定，服务端将评审状态重置为草稿，
-        既有评审记录和不可变基线快照保留。
+        并保留既有评审记录和不可变基线快照。修改精化关系时，按当前模型中的引用更新受影响需求的
+        未精化或已精化状态，需澄清状态保留。此操作无需提供变更请求。
       requestBody:
         required: true
         content:
@@ -157,10 +158,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [category, content]
+                required: [category, content, review_status]
                 properties:
                   category: {type: string}
                   content: {type: object}
+                  review_status: {type: string, const: draft}
         '404': {description: 模型或条目不存在}
         '422':
           description: 内容未通过校验，返回错误规则及路径
@@ -187,7 +189,8 @@ paths:
       summary: 修订当前工作版本的需求原文
       description: >-
         原文发生修改时清除澄清问题，并按当前是否有约束条目精化恢复需求状态。
-        已进入基线的需求必须提供同模型且涉及该需求的变更请求，既有基线快照保留。
+        原文相同时直接返回当前需求。已进入任一基线的需求必须先登记同模型且涉及该需求的
+        变更请求。变更请求须为非历史占位记录且尚未绑定目标基线。既有基线快照保留。
       requestBody:
         required: true
         content:
@@ -209,6 +212,7 @@ paths:
   /api/models/{id}/requirements/{req_id}/clarification:
     post:
       summary: 标记需求需澄清
+      description: 仅未精化或已精化的需求可标记；重复标记保留原澄清问题。
       parameters:
       - $ref: '#/components/parameters/ModelId'
       - $ref: '#/components/parameters/RequirementId'
@@ -228,12 +232,14 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/RequirementView'}
         '404': {description: 模型或需求不存在}
+        '409': {description: 当前状态已是需澄清}
         '422': {description: 澄清问题为空}
   /api/models/{id}/change-requests:
     parameters:
     - $ref: '#/components/parameters/ModelId'
     post:
       summary: 为已有基线的模型提交变更请求
+      description: 保存后分配全局编号（例如 CR-001），建立对应基线时写入目标基线 ID。
       requestBody:
         required: true
         content:
@@ -247,12 +253,13 @@ paths:
               schema: {$ref: '#/components/schemas/ChangeRequest'}
         '404': {description: 模型不存在}
         '409': {description: 模型尚无基线}
-        '422': {description: 提交内容为空或涉及的需求不属于当前模型}
+        '422': {description: 提交内容无效、涉及需求重复或源基线或涉及需求不属于当前模型}
+        '503': {description: 并发分配变更编号暂未成功，可重试}
     get:
       summary: 列出该模型的变更请求
       responses:
         '200':
-          description: 按提出时间倒序
+          description: 按提出时间倒序，历史占位记录列在末尾
           content:
             application/json:
               schema: {type: array, items: {$ref: '#/components/schemas/ChangeRequest'}}
@@ -342,11 +349,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/BaselineResponse'
         '409':
-          description: 校验或评审未通过，基线关联不符合要求或编号已存在
+          description: 校验或评审未通过、编号已存在，或非首个基线缺少父基线、父基线属于其他模型
         '404':
-          description: 父基线不存在
+          description: 模型或父基线不存在
         '422':
-          description: 未提供必需的变更请求，或变更请求不存在、不属于当前模型或不适用于所选父基线
+          description: 未提供必需的变更请求，或其不存在、属于其他模型、为历史占位、已绑定目标或源基线与父基线不一致
   /api/baselines/{id}:
     parameters:
     - name: id
@@ -717,15 +724,36 @@ components:
           type: [string, 'null']
           description: 省略时使用该模型最近建立的基线
     ChangeRequest:
-      allOf:
-      - $ref: '#/components/schemas/ChangeRequestInput'
-      - type: object
-        required: [id, created_at, from_baseline, to_baseline]
+      type: object
+      required: [id, legacy, problem, change, affected, created_at, from_baseline, to_baseline]
+      properties:
+        id: {type: string, description: 新变更使用 CR- 加数字，历史编号保留原值}
+        legacy: {type: boolean, description: 历史占位记录不可绑定新基线或用于修订需求}
+        problem: {type: [string, 'null'], description: 历史占位记录为 null}
+        change: {type: [string, 'null'], description: 历史占位记录为 null}
+        affected:
+          type: array
+          items: {type: string}
+          description: 历史占位记录为空数组
+        created_at: {type: [string, 'null'], format: date-time, description: 历史占位记录为 null}
+        from_baseline: {type: [string, 'null'], description: 历史记录无法确定源基线时为 null}
+        to_baseline: {type: [string, 'null'], description: 建立目标基线前或无法确定历史目标时为 null}
+      if:
         properties:
-          id: {type: string, pattern: '^CR-[0-9]+$'}
-          created_at: {type: string, format: date-time}
+          legacy: {const: false}
+      then:
+        properties:
+          id: {pattern: '^CR-[0-9]+$'}
+          problem: {type: string, minLength: 1}
+          change: {type: string, minLength: 1}
+          affected: {minItems: 1, uniqueItems: true}
+          created_at: {type: string}
           from_baseline: {type: string}
-          to_baseline: {type: [string, 'null'], description: 建立目标基线前为 null}
+      else:
+        properties:
+          problem: {type: 'null'}
+          change: {type: 'null'}
+          affected: {maxItems: 0}
     VerdictKind:
       type: string
       enum: [PASS, FAIL, ERROR, BLOCKED, INCONCLUSIVE]
