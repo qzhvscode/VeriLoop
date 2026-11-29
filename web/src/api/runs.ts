@@ -99,6 +99,25 @@ export interface SkippedCaseInfo {
 }
 
 /**
+ * 可用于更正结论的有效判定枚举（EXCLUDING SKIPPED）
+ */
+export type CorrectableVerdict = Exclude<VerdictCode, "SKIPPED">;
+
+/**
+ * 缺陷生命周期状态（来自需求分析报告图 3.6）
+ * 注意：与六类判定结论、运行进度状态完全分离，不复用判定颜色
+ */
+export type DefectStatus = "待确认" | "已确认" | "已撤销" | "已关闭";
+
+/**
+ * 关联缺陷简明引用（Execution.defects）
+ */
+export interface DefectRef {
+  id: string;
+  status: DefectStatus;
+}
+
+/**
  * 测试运行记录（对齐 docs/api/openapi.yaml TestRun）
  */
 export interface TestRun {
@@ -110,6 +129,7 @@ export interface TestRun {
   finished_at: string | null;
   status: RunStatus;
   selected_case_ids: string[];
+  corrected_count: number;
   counts: RunCounts;
   skipped: SkippedCaseInfo[];
 }
@@ -126,8 +146,13 @@ export interface ExecutionRecord {
   finished_at: string | null;
   prep: Prep | null;
   actual: Actual | null;
-  verdict: Exclude<VerdictCode, "SKIPPED"> | null;
+  verdict: CorrectableVerdict | null;
   verdict_detail: VerdictDetail | null;
+  corrected_verdict: CorrectableVerdict | null;
+  correction_reason: string | null;
+  corrected_by: string | null;
+  corrected_at: string | null;
+  defects: DefectRef[];
 }
 
 /**
@@ -155,7 +180,7 @@ export async function startRun(
   caseIds?: string[]
 ): Promise<TestRun> {
   const body = caseIds !== undefined ? JSON.stringify({ case_ids: caseIds }) : JSON.stringify({});
-  return apiFetch<TestRun>(`/api/baselines/${baselineId}/runs`, {
+  return apiFetch<TestRun>(`/api/baselines/${encodeURIComponent(baselineId)}/runs`, {
     method: "POST",
     body,
   });
@@ -165,21 +190,21 @@ export async function startRun(
  * 列出指定基线的历史运行记录（按开始时间倒序）
  */
 export async function listBaselineRuns(baselineId: string): Promise<TestRun[]> {
-  return apiFetch<TestRun[]>(`/api/baselines/${baselineId}/runs`);
+  return apiFetch<TestRun[]>(`/api/baselines/${encodeURIComponent(baselineId)}/runs`);
 }
 
 /**
  * 获取单次运行的概要信息与六类结论计数
  */
 export async function getRun(runId: string): Promise<TestRun> {
-  return apiFetch<TestRun>(`/api/runs/${runId}`);
+  return apiFetch<TestRun>(`/api/runs/${encodeURIComponent(runId)}`);
 }
 
 /**
  * 获取指定运行的全部执行记录（含 prep、actual、verdict 与 verdict_detail）
  */
 export async function getRunExecutions(runId: string): Promise<ExecutionRecord[]> {
-  return apiFetch<ExecutionRecord[]>(`/api/runs/${runId}/executions`);
+  return apiFetch<ExecutionRecord[]>(`/api/runs/${encodeURIComponent(runId)}/executions`);
 }
 
 /**
@@ -188,5 +213,7 @@ export async function getRunExecutions(runId: string): Promise<ExecutionRecord[]
 export async function listBaselineTestCases(
   baselineId: string
 ): Promise<BaselineTestCaseItem[]> {
-  return apiFetch<BaselineTestCaseItem[]>(`/api/baselines/${baselineId}/test-cases`);
+  return apiFetch<BaselineTestCaseItem[]>(
+    `/api/baselines/${encodeURIComponent(baselineId)}/test-cases`
+  );
 }

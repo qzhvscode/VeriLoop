@@ -5,7 +5,19 @@ import { MemoryRouter } from "react-router-dom";
 import { ExecutionPage } from "./ExecutionPage";
 import * as modelsApi from "@/api/models";
 import * as runsApi from "@/api/runs";
+import * as defectsApi from "@/api/defects";
 import { ApiError } from "@/api/client";
+
+function setNativeValue(
+  element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
+  value: string
+) {
+  const proto = Object.getPrototypeOf(element);
+  const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+  descriptor?.set?.call(element, value);
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+  element.dispatchEvent(new Event("change", { bubbles: true }));
+}
 
 describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
   let container: HTMLDivElement;
@@ -129,6 +141,7 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
         "TC-dom.refund_lead-ECP-02",
         "TC-dom.other-ECP-01",
       ],
+      corrected_count: 0,
       counts: {
         PASS: 0,
         FAIL: 1,
@@ -159,6 +172,11 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
         },
         verdict: null,
         verdict_detail: null,
+        corrected_verdict: null,
+        correction_reason: null,
+        corrected_by: null,
+        corrected_at: null,
+        defects: [],
       },
       {
         id: "exec-2",
@@ -182,6 +200,11 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
           message: "退票手续费不一致",
           checks: [],
         },
+        corrected_verdict: null,
+        correction_reason: null,
+        corrected_by: null,
+        corrected_at: null,
+        defects: [],
       },
     ];
 
@@ -191,6 +214,7 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
     vi.spyOn(runsApi, "listBaselineTestCases").mockResolvedValue([]);
     vi.spyOn(runsApi, "getRun").mockResolvedValue(mockRun);
     vi.spyOn(runsApi, "getRunExecutions").mockResolvedValue(mockExecutions);
+    vi.spyOn(defectsApi, "listDefects").mockResolvedValue([]);
 
     await act(async () => {
       root.render(
@@ -361,5 +385,352 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
     expect(container.textContent).toContain("所选用例不存在或不属于当前基线（HTTP 404）");
     expect(container.textContent).toContain("TC-MISSING-01");
     expect(container.textContent).toContain("重置为全部用例并刷新");
+  });
+
+  it("支持对执行记录提交结论更正（表单必填校验 + 保留原结论与更正后结论两者）", async () => {
+    const initialRun: runsApi.TestRun = {
+      id: "run-correct-1",
+      baseline_id: "TL-B1",
+      mode: "deterministic",
+      target: "http://127.0.0.1:8100",
+      started_at: "2026-11-28T08:00:00Z",
+      finished_at: "2026-11-28T08:00:03Z",
+      status: "finished",
+      selected_case_ids: ["TC-dom.refund_lead-ECP-02"],
+      corrected_count: 0,
+      counts: {
+        PASS: 0,
+        FAIL: 1,
+        ERROR: 0,
+        BLOCKED: 0,
+        INCONCLUSIVE: 0,
+        SKIPPED: 0,
+        pending: 0,
+      },
+      skipped: [],
+    };
+
+    const failExec: runsApi.ExecutionRecord = {
+      id: "exec-fail-corr",
+      run_id: initialRun.id,
+      case_id: "TC-dom.refund_lead-ECP-02",
+      expected: "out.refund_rate20",
+      started_at: "2026-11-28T08:00:01Z",
+      finished_at: "2026-11-28T08:00:02Z",
+      prep: { status: "ready", steps: [], bindings: {}, failure: null },
+      actual: {
+        transport: "ok",
+        http_status: 500,
+        error_code: null,
+        observed: {},
+        evidence: [],
+      },
+      verdict: "FAIL",
+      verdict_detail: {
+        verdict: "FAIL",
+        reason: "CHECK_FAILED",
+        message: "服务端 500",
+        checks: [],
+      },
+      corrected_verdict: null,
+      correction_reason: null,
+      corrected_by: null,
+      corrected_at: null,
+      defects: [{ id: "def-11112222-3333", status: "待确认" }],
+    };
+
+    const correctedExec: runsApi.ExecutionRecord = {
+      ...failExec,
+      corrected_verdict: "ERROR",
+      correction_reason: "靶场服务未就绪导致 500",
+      corrected_by: "测试工程师甲",
+      corrected_at: "2026-11-28T08:05:00Z",
+      defects: [{ id: "def-11112222-3333", status: "已撤销" }],
+    };
+
+    const updatedRun: runsApi.TestRun = {
+      ...initialRun,
+      corrected_count: 1,
+      counts: { ...initialRun.counts, FAIL: 0, ERROR: 1 },
+    };
+
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
+    vi.spyOn(runsApi, "listBaselineRuns").mockResolvedValue([initialRun]);
+    vi.spyOn(runsApi, "listBaselineTestCases").mockResolvedValue([]);
+    vi.spyOn(runsApi, "getRun")
+      .mockResolvedValueOnce(initialRun)
+      .mockResolvedValueOnce(updatedRun);
+    vi.spyOn(runsApi, "getRunExecutions").mockResolvedValue([failExec]);
+    vi.spyOn(defectsApi, "listDefects").mockResolvedValue([]);
+    const correctSpy = vi
+      .spyOn(defectsApi, "correctExecutionVerdict")
+      .mockResolvedValue(correctedExec);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/execution"]}>
+          <ExecutionPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 展开更正表单
+    const toggleBtn = container.querySelector(
+      "button[aria-label='更正当前执行记录判定结论']"
+    ) as HTMLButtonElement;
+    expect(toggleBtn).not.toBeNull();
+    await act(async () => {
+      toggleBtn.click();
+    });
+
+    // 空表单直接提交应被校验拦截
+    const submitBtn = Array.from(container.querySelectorAll("button[type='submit']")).find(
+      (b) => b.textContent?.includes("提交结论更正")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      submitBtn.click();
+    });
+    expect(correctSpy).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("请选择更正后的判定结论");
+
+    // 选择 ERROR 但不填理由也应被拦截
+    const verdictSelect = container.querySelector(
+      "#correction-verdict-select"
+    ) as HTMLSelectElement;
+    const operatorInput = container.querySelector(
+      "#correction-operator-input"
+    ) as HTMLInputElement;
+    const reasonInput = container.querySelector(
+      "#correction-reason-textarea"
+    ) as HTMLTextAreaElement;
+
+    await act(async () => {
+      setNativeValue(verdictSelect, "ERROR");
+      setNativeValue(operatorInput, "测试工程师甲");
+    });
+    await act(async () => {
+      submitBtn.click();
+    });
+    expect(correctSpy).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("请填写更正理由（不能为空）");
+
+    // 补全理由并提交
+    await act(async () => {
+      setNativeValue(reasonInput, "靶场服务未就绪导致 500");
+    });
+    await act(async () => {
+      submitBtn.click();
+    });
+    await flushPromises();
+
+    expect(correctSpy).toHaveBeenCalledWith("exec-fail-corr", {
+      verdict: "ERROR",
+      reason: "靶场服务未就绪导致 500",
+      corrected_by: "测试工程师甲",
+    });
+    // 同时保留原结论 FAIL 与更正后结论 ERROR
+    expect(container.textContent).toContain("原结论:");
+    expect(container.textContent).toContain("FAIL");
+    expect(container.textContent).toContain("更正后:");
+    expect(container.textContent).toContain("ERROR");
+    expect(container.textContent).toContain("靶场服务未就绪导致 500");
+    expect(container.textContent).toContain("已更正 1 条");
+  });
+
+  it("在「本次运行缺陷」面板展示待确认缺陷并校准确认说明必填后确认缺陷", async () => {
+    const mockRun: runsApi.TestRun = {
+      id: "run-def-1",
+      baseline_id: "TL-B1",
+      mode: "deterministic",
+      target: "http://127.0.0.1:8100",
+      started_at: "2026-11-28T08:00:00Z",
+      finished_at: "2026-11-28T08:00:03Z",
+      status: "finished",
+      selected_case_ids: ["TC-dom.refund_lead-ECP-02"],
+      corrected_count: 0,
+      counts: {
+        PASS: 0,
+        FAIL: 1,
+        ERROR: 0,
+        BLOCKED: 0,
+        INCONCLUSIVE: 0,
+        SKIPPED: 0,
+        pending: 0,
+      },
+      skipped: [],
+    };
+
+    const pendingDefect: defectsApi.Defect = {
+      id: "defect-aaaa1111-bbbb",
+      status: "待确认",
+      execution_id: "exec-d1",
+      case_id: "TC-dom.refund_lead-ECP-02",
+      run_id: mockRun.id,
+      baseline_id: "TL-B1",
+      description: null,
+      created_at: "2026-11-28T08:00:03Z",
+      confirmed_at: null,
+      closed_at: null,
+      reason: null,
+    };
+
+    const confirmedDefect: defectsApi.Defect = {
+      ...pendingDefect,
+      status: "已确认",
+      description: "经复核确认 TrainLab 退票费率取整存在错误",
+      confirmed_at: "2026-11-28T08:10:00Z",
+    };
+
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
+    vi.spyOn(runsApi, "listBaselineRuns").mockResolvedValue([mockRun]);
+    vi.spyOn(runsApi, "listBaselineTestCases").mockResolvedValue([]);
+    vi.spyOn(runsApi, "getRun").mockResolvedValue(mockRun);
+    vi.spyOn(runsApi, "getRunExecutions").mockResolvedValue([]);
+    vi.spyOn(defectsApi, "listDefects").mockResolvedValue([pendingDefect]);
+    const confirmSpy = vi
+      .spyOn(defectsApi, "confirmDefect")
+      .mockResolvedValue(confirmedDefect);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/execution"]}>
+          <ExecutionPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 切换到「本次运行缺陷 (1)」页签
+    const defectsTabBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("本次运行缺陷 (1)")
+    ) as HTMLButtonElement;
+    expect(defectsTabBtn).not.toBeUndefined();
+    await act(async () => {
+      defectsTabBtn.click();
+    });
+
+    expect(container.textContent).toContain("待确认");
+    expect(container.textContent).toContain("TC-dom.refund_lead-ECP-02");
+
+    // 确认缺陷状态徽章未复用判定结论颜色 hex
+    const defectBadge = container.querySelector("[data-defect-status='PENDING_CONFIRM']");
+    expect(defectBadge).not.toBeNull();
+    expect(defectBadge?.className).not.toContain("#a1202d");
+
+    // 展开确认表单
+    const confirmOpenBtn = container.querySelector(
+      "button[aria-label='确认缺陷 defect-a']"
+    ) as HTMLButtonElement;
+    expect(confirmOpenBtn).not.toBeNull();
+    await act(async () => {
+      confirmOpenBtn.click();
+    });
+
+    // 说明为空提交应被校验拦截
+    const submitConfirmBtn = Array.from(
+      container.querySelectorAll("button[type='submit']")
+    ).find((b) => b.textContent?.includes("提交确认")) as HTMLButtonElement;
+    await act(async () => {
+      submitConfirmBtn.click();
+    });
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("请填写缺陷确认说明（不能为空）");
+
+    // 填写确认说明后提交
+    const descArea = container.querySelector(
+      `#defect-confirm-desc-${pendingDefect.id}`
+    ) as HTMLTextAreaElement;
+    await act(async () => {
+      setNativeValue(descArea, "经复核确认 TrainLab 退票费率取整存在错误");
+    });
+    await act(async () => {
+      submitConfirmBtn.click();
+    });
+    await flushPromises();
+
+    expect(confirmSpy).toHaveBeenCalledWith(pendingDefect.id, {
+      description: "经复核确认 TrainLab 退票费率取整存在错误",
+    });
+    expect(container.textContent).toContain("已确认");
+    expect(container.textContent).toContain("经复核确认 TrainLab 退票费率取整存在错误");
+  });
+
+  it("listDefects 被拒绝时不显示「(0)」或「暂无缺陷」，而是展示加载失败提示并提供重试", async () => {
+    const mockRun: runsApi.TestRun = {
+      id: "run-err-defects-1",
+      baseline_id: "TL-B1",
+      mode: "deterministic",
+      target: "http://127.0.0.1:8100",
+      started_at: "2026-11-28T08:00:00Z",
+      finished_at: "2026-11-28T08:00:03Z",
+      status: "finished",
+      selected_case_ids: ["TC-dom.refund_lead-ECP-02"],
+      corrected_count: 0,
+      counts: {
+        PASS: 0,
+        FAIL: 1,
+        ERROR: 0,
+        BLOCKED: 0,
+        INCONCLUSIVE: 0,
+        SKIPPED: 0,
+        pending: 0,
+      },
+      skipped: [],
+    };
+
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
+    vi.spyOn(runsApi, "listBaselineRuns").mockResolvedValue([mockRun]);
+    vi.spyOn(runsApi, "listBaselineTestCases").mockResolvedValue([]);
+    vi.spyOn(runsApi, "getRun").mockResolvedValue(mockRun);
+    vi.spyOn(runsApi, "getRunExecutions").mockResolvedValue([]);
+    const listDefectsSpy = vi
+      .spyOn(defectsApi, "listDefects")
+      .mockRejectedValueOnce(new ApiError("服务器内部错误", 500))
+      .mockResolvedValueOnce([]);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/execution"]}>
+          <ExecutionPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 不得出现误导性的 (0) 或 0 条
+    expect(container.textContent).not.toContain("本次运行缺陷 (0)");
+    expect(container.textContent).not.toContain("本次运行缺陷 0 条");
+    expect(container.textContent).toContain("本次运行缺陷（加载失败）");
+    expect(container.textContent).toContain("缺陷列表加载失败");
+
+    // 切换到缺陷页签，应看到错误提示与重试按钮而非「暂无符合条件的缺陷」
+    const defectsTabBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("本次运行缺陷（加载失败）")
+    ) as HTMLButtonElement;
+    expect(defectsTabBtn).not.toBeUndefined();
+    await act(async () => {
+      defectsTabBtn.click();
+    });
+
+    expect(container.textContent).not.toContain("本次运行暂无符合条件的缺陷");
+    expect(container.textContent).toContain("服务器内部错误");
+
+    // 点击「重试加载缺陷」成功后恢复正常 (0) 与空状态
+    const retryBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("重试加载缺陷")
+    ) as HTMLButtonElement;
+    expect(retryBtn).not.toBeUndefined();
+    await act(async () => {
+      retryBtn.click();
+    });
+    await flushPromises();
+
+    expect(listDefectsSpy).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("本次运行缺陷 (0)");
+    expect(container.textContent).toContain("本次运行暂无符合条件的缺陷");
   });
 });

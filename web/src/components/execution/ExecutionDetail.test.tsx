@@ -44,6 +44,11 @@ describe("ExecutionDetail 组件测试 (SPEC-003 执行证据与待判定呈现)
       },
       verdict: null,
       verdict_detail: null,
+      corrected_verdict: null,
+      correction_reason: null,
+      corrected_by: null,
+      corrected_at: null,
+      defects: [],
     };
 
     const html = ReactDOMServer.renderToString(<ExecutionDetail execution={pendingExec} />);
@@ -87,6 +92,11 @@ describe("ExecutionDetail 组件测试 (SPEC-003 执行证据与待判定呈现)
         message: "前置准备失败于步骤 下单：HTTP 422",
         checks: [],
       },
+      corrected_verdict: null,
+      correction_reason: null,
+      corrected_by: null,
+      corrected_at: null,
+      defects: [],
     };
 
     const html = ReactDOMServer.renderToString(<ExecutionDetail execution={failedPrepExec} />);
@@ -135,6 +145,11 @@ describe("ExecutionDetail 组件测试 (SPEC-003 执行证据与待判定呈现)
           },
         ],
       },
+      corrected_verdict: null,
+      correction_reason: null,
+      corrected_by: null,
+      corrected_at: null,
+      defects: [],
     };
 
     const html = ReactDOMServer.renderToString(<ExecutionDetail execution={failExec} />);
@@ -144,5 +159,45 @@ describe("ExecutionDetail 组件测试 (SPEC-003 执行证据与待判定呈现)
     expect(html).toContain("退票手续费：预期 25.0，实际 24.5");
     expect(html).toContain("refund.fee (eq)");
     expect(html).toContain("null（被测系统未返回）");
+  });
+
+  it("存在人工更正结论时同时保留原结论与更正后结论并展示更正记录", () => {
+    const correctedExec: ExecutionRecord = {
+      id: "exec-corrected-1",
+      run_id: "run-1",
+      case_id: "TC-dom.refund_lead-ECP-02",
+      expected: "out.refund_rate20",
+      started_at: "2026-11-28T08:00:00Z",
+      finished_at: "2026-11-28T08:00:02Z",
+      prep: { status: "ready", steps: [], bindings: {}, failure: null },
+      actual: {
+        transport: "ok",
+        http_status: 500,
+        error_code: null,
+        observed: {},
+        evidence: [],
+      },
+      verdict: "FAIL",
+      verdict_detail: {
+        verdict: "FAIL",
+        reason: "CHECK_FAILED",
+        message: "HTTP 500",
+        checks: [],
+      },
+      corrected_verdict: "ERROR",
+      correction_reason: "被测靶场进程意外退出",
+      corrected_by: "张三",
+      corrected_at: "2026-11-28T08:05:00Z",
+      defects: [{ id: "def-99887766", status: "已撤销" }],
+    };
+
+    const html = ReactDOMServer.renderToString(<ExecutionDetail execution={correctedExec} />);
+    expect(html).toContain("原结论:");
+    expect(html).toContain("FAIL");
+    expect(html).toContain("更正后:");
+    expect(html).toContain("ERROR");
+    expect(html).toContain("被测靶场进程意外退出");
+    expect(html).toContain("张三");
+    expect(html).toContain("已撤销");
   });
 });
