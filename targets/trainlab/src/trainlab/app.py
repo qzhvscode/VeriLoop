@@ -22,7 +22,16 @@ from sqlalchemy.orm import Session
 from trainlab.database import database, ensure_seeded, seed
 from trainlab.domain import SHANGHAI, ControlledClock, SystemClock
 from trainlab.lifecycle import expire, fee, payment_callback, request_refund, retry_refund
-from trainlab.models import Order, Passenger, RefundRequest, Seat, Ticket, TrainRun
+from trainlab.models import (
+    LateRefund,
+    Order,
+    Passenger,
+    Payment,
+    RefundRequest,
+    Seat,
+    Ticket,
+    TrainRun,
+)
 from trainlab.rules import RuleError
 from trainlab.services import ResourceError, book, cancel, detail, search
 
@@ -189,6 +198,18 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
                         Seat.order_id == order_id, Seat.status == "锁定"
                     )
                 )
+                result["sold_seat_count"] = session.scalar(
+                    select(func.count(Seat.id)).where(
+                        Seat.order_id == order_id, Seat.status == "已售"
+                    )
+                )
+                refund_count, refund_amount = session.execute(
+                    select(func.count(LateRefund.id), func.sum(LateRefund.amount))
+                    .join(Payment, Payment.id == LateRefund.payment_id)
+                    .where(Payment.order_id == order_id)
+                ).one()
+                result["late_refund_count"] = refund_count
+                result["late_refund_amount"] = str(refund_amount or Decimal("0.00"))
             if ticket_id is not None:
                 ticket = session.get(Ticket, ticket_id)
                 if ticket is None:
@@ -198,6 +219,13 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
                 result["seat_status"] = seat.status if seat else None
                 result["refund_request_count"] = session.scalar(
                     select(func.count(RefundRequest.id)).where(RefundRequest.ticket_id == ticket_id)
+                )
+                result["original_seat_reclaimed"] = (
+                    result["refund_request_count"] > 0
+                    and seat.order_id == ticket.order_id
+                    and seat.status != "可售"
+                    if seat
+                    else None
                 )
             return result
 

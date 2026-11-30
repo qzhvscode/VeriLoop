@@ -75,10 +75,11 @@ def _view(session, run):
         if case_id in done:
             continue
         item = cases.get(case_id)
-        if item and item.content["method"] == "ST":
+        skip_reason = TrainLabTarget.skip_reason(item.content) if item else None
+        if skip_reason:
+            skipped.append({"case_id": case_id, "reason": skip_reason})
+        elif item and item.content["method"] == "ST" and run.status == "finished":
             skipped.append({"case_id": case_id, "reason": "暂不支持状态转换用例"})
-        elif item and not TrainLabTarget.supports(item.content["constraint"]):
-            skipped.append({"case_id": case_id, "reason": "暂不支持该字段域"})
         elif run.status != "running":
             reason = "运行中止，未执行" if run.status == "aborted" else "未执行，原用例已替换"
             skipped.append({"case_id": case_id, "reason": reason})
@@ -152,8 +153,7 @@ def install_run_routes(app, engine):
                     all_ids = [row.case_id for row in rows]
                     selected = all_ids if data.case_ids is None else data.case_ids
                     has_supported = any(
-                        row.case_id in selected
-                        and TrainLabTarget.supports(row.content["constraint"])
+                        row.case_id in selected and TrainLabTarget.skip_reason(row.content) is None
                         for row in rows
                     )
                     missing = [x for x in selected if x not in all_ids]
@@ -194,7 +194,7 @@ def install_run_routes(app, engine):
                                 TestCaseRow.baseline_id == id, TestCaseRow.case_id == case_id
                             )
                         )
-                        if not TrainLabTarget.supports(row.content["constraint"]):
+                        if TrainLabTarget.skip_reason(row.content):
                             continue
                         case = TestCase.model_validate(row.content)
                         execution_id = str(uuid4())

@@ -338,6 +338,33 @@ def test_payment_refund_fault_support_hidden_in_normal_mode(tmp_path):
     with TestClient(create_app(str(tmp_path / "production.db"), test_mode=False)) as c:
         for path in ["/__test__/faults", "/__test__/payment-callback", "/__test__/refund-result"]:
             assert c.post(path, json={}).status_code == 404
+        assert c.get("/__test__/observations", params={"order_id": 1}).status_code == 404
+
+
+def test_cr006_observations_scope_sales_late_refunds_and_seat_ownership(client):
+    order, ticket = paid(client)
+    original = {"order_id": order["id"], "ticket_id": ticket}
+    observation = "/__test__/observations"
+    initial = client.get(observation, params=original).json()
+    assert initial["sold_seat_count"] == 1 and initial["late_refund_count"] == 0
+    assert initial["original_seat_reclaimed"] is False
+    client.post(f"/api/tickets/{ticket}/refund").raise_for_status()
+    other = book(client, people=[2]).raise_for_status().json()
+    client.post(f"/api/orders/{other['id']}/pay").raise_for_status()
+    released = client.get(observation, params=original).json()
+    assert released["sold_seat_count"] == 0 and released["refund_request_count"] == 1
+    assert released["seat_status"] == "已售" and released["original_seat_reclaimed"] is False
+    late = book(client, people=[3]).raise_for_status().json()
+    client.post(f"/api/orders/{late['id']}/cancel").raise_for_status()
+    client.post(
+        "/__test__/payment-callback",
+        json={"serial": "late", "order_id": late["id"], "amount": "124.80"},
+    ).raise_for_status()
+    query = {"order_id": late["id"]}
+    snapshot = client.get(observation, params=query).raise_for_status().json()
+    assert snapshot["late_refund_count"] == 1 and snapshot["late_refund_amount"] == "124.80"
+    assert client.get(observation, params=query).json() == snapshot
+    assert client.get(observation, params=original).json() == released
 
 
 def test_timeout_worker_uses_clock_without_real_wait(monkeypatch):

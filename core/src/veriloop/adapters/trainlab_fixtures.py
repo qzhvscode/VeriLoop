@@ -24,3 +24,6 @@ BOOKING_FIXTURE = PassengerFixture(
     passenger_ids=(1, 2, 3, 4, 5, 6),  # 基线 §8「乘车人」1–6 均已实名。
     now=NOW,
 )
+
+# 基线 §8「乘车人」：选一名已实名且证件校验正确的种子乘车人建立状态。
+STATE_PASSENGER_IDS = BOOKING_FIXTURE.passenger_ids[:1]
