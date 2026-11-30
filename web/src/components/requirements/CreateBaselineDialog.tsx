@@ -1,7 +1,12 @@
-import React, { useState } from "react";
-import { BaselineResponse, createBaseline } from "@/api/models";
+import React, { useState, useEffect, useMemo } from "react";
+import {
+  BaselineResponse,
+  BaselineSummary,
+  ChangeRequest,
+  createBaseline,
+} from "@/api/models";
 import { useDialogAccessibility } from "@/hooks/useDialogAccessibility";
-import { X, ShieldCheck, AlertCircle, Loader2 } from "lucide-react";
+import { X, ShieldCheck, AlertCircle, Loader2, GitPullRequest } from "lucide-react";
 
 interface CreateBaselineDialogProps {
   isOpen: boolean;
@@ -9,21 +14,46 @@ interface CreateBaselineDialogProps {
   modelId: string;
   isEligible: boolean;
   ineligibilityReason?: string;
+  baselines?: BaselineSummary[];
+  changeRequests?: ChangeRequest[];
+  changeRequestsError?: string | null;
+  onOpenCreateChangeRequest?: () => void;
   onSuccess: (baseline: BaselineResponse) => void;
 }
 
 const BASELINE_ID_REGEX = /^[A-Za-z][A-Za-z0-9_-]*-B[1-9][0-9]*$/;
 
+function suggestNextBaselineId(baselines: BaselineSummary[]): string {
+  if (baselines.length === 0) return "TL-B1";
+  const latest = baselines[baselines.length - 1];
+  if (!latest) return "TL-B1";
+  const match = latest.id.match(/^(.+-B)([1-9][0-9]*)$/);
+  if (match && match[1] && match[2]) {
+    return `${match[1]}${Number(match[2]) + 1}`;
+  }
+  return `${latest.id}-B2`;
+}
+
+/**
+ * 建立受控需求基线对话框（支持首个基线与非首个基线关联变更请求）
+ * - 首个基线（baselines.length === 0）：无需父基线与变更请求
+ * - 非首个基线（baselines.length > 0）：必须选择同模型父基线及尚未绑定目标基线的非历史变更请求
+ */
 export const CreateBaselineDialog: React.FC<CreateBaselineDialogProps> = ({
   isOpen,
   onClose,
   modelId,
   isEligible,
   ineligibilityReason,
+  baselines = [],
+  changeRequests = [],
+  changeRequestsError = null,
+  onOpenCreateChangeRequest,
   onSuccess,
 }) => {
+  const isSubsequentBaseline = baselines.length > 0;
+
   const [baselineId, setBaselineId] = useState<string>("TL-B1");
-  // 建议 4：批准人输入框默认留空或记住上次输入，不预填任何具体角色身份
   const [approvedBy, setApprovedBy] = useState<string>(() => {
     return localStorage.getItem("veriloop_approved_by") || "";
   });
@@ -36,6 +66,50 @@ export const CreateBaselineDialog: React.FC<CreateBaselineDialogProps> = ({
     isOpen,
     onClose,
   });
+
+  // 过滤可用于新建非首个基线的变更请求：非历史占位、尚未绑定目标基线、源基线与父基线一致
+  const availableChangeRequests = useMemo(() => {
+    if (!isSubsequentBaseline) return [];
+    return changeRequests.filter(
+      (cr) =>
+        !cr.legacy &&
+        cr.to_baseline === null &&
+        (!parent || cr.from_baseline === parent)
+    );
+  }, [isSubsequentBaseline, changeRequests, parent]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setError(null);
+      setBaselineId(suggestNextBaselineId(baselines));
+      if (baselines.length > 0) {
+        const latestParent = baselines[baselines.length - 1]?.id || "";
+        setParent(latestParent);
+        const matchedCr = changeRequests.find(
+          (cr) =>
+            !cr.legacy &&
+            cr.to_baseline === null &&
+            cr.from_baseline === latestParent
+        );
+        setChangeRequest(matchedCr?.id || "");
+      } else {
+        setParent("");
+        setChangeRequest("");
+      }
+    }
+  }, [isOpen, baselines, changeRequests]);
+
+  // 切换父基线时自动重新匹配第一个开放的变更请求
+  const handleParentChange = (nextParent: string) => {
+    setParent(nextParent);
+    const matched = changeRequests.find(
+      (cr) =>
+        !cr.legacy &&
+        cr.to_baseline === null &&
+        cr.from_baseline === nextParent
+    );
+    setChangeRequest(matched?.id || "");
+  };
 
   if (!isOpen) return null;
 
@@ -56,9 +130,15 @@ export const CreateBaselineDialog: React.FC<CreateBaselineDialogProps> = ({
       return;
     }
 
-    if (parent.trim() && !changeRequest.trim()) {
-      setError("指定父基线时必须同时填写变更请求编号（例如：CR-004）");
-      return;
+    if (isSubsequentBaseline) {
+      if (!parent.trim()) {
+        setError("非首个基线必须指定父基线");
+        return;
+      }
+      if (!changeRequest.trim()) {
+        setError("非首个基线必须选择一个源基线一致且尚未绑定目标基线的变更请求");
+        return;
+      }
     }
 
     try {
@@ -98,7 +178,7 @@ export const CreateBaselineDialog: React.FC<CreateBaselineDialogProps> = ({
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-primary" aria-hidden="true" />
             <h3 id="baseline-dialog-title" className="font-serif font-semibold text-base text-ink">
-              建立受控需求基线 (Baseline)
+              {isSubsequentBaseline ? "建立迭代需求基线 (Baseline)" : "建立首个受控需求基线 (Baseline)"}
             </h3>
           </div>
           <button
@@ -122,7 +202,10 @@ export const CreateBaselineDialog: React.FC<CreateBaselineDialogProps> = ({
         )}
 
         {error && (
-          <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300">
+          <div
+            role="alert"
+            className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300"
+          >
             {error}
           </div>
         )}
@@ -154,40 +237,99 @@ export const CreateBaselineDialog: React.FC<CreateBaselineDialogProps> = ({
               type="text"
               value={approvedBy}
               onChange={(e) => setApprovedBy(e.target.value)}
-              placeholder="例如：演示数据"
+              placeholder="填写基线批准人姓名"
               className="w-full h-9 px-3 rounded-md border border-hairline bg-canvas text-xs text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-hairline">
-            <div className="space-y-1.5">
-              <label htmlFor="parent-baseline-input" className="text-xs font-medium text-ink block">
-                父基线 ID (可选)
-              </label>
-              <input
-                id="parent-baseline-input"
-                type="text"
-                value={parent}
-                onChange={(e) => setParent(e.target.value)}
-                placeholder="首个基线留空"
-                className="w-full h-9 px-3 rounded-md border border-hairline bg-canvas text-xs font-mono text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-focus-ring"
-              />
-            </div>
+          {isSubsequentBaseline ? (
+            <div className="space-y-3 pt-2 border-t border-hairline">
+              <div className="space-y-1.5">
+                <label htmlFor="parent-baseline-select" className="text-xs font-medium text-ink block">
+                  父基线 (Parent Baseline) <span className="text-primary">*</span>
+                </label>
+                <select
+                  id="parent-baseline-select"
+                  value={parent}
+                  onChange={(e) => handleParentChange(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-md border border-hairline bg-canvas text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                >
+                  {baselines.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.id} (批准人: {b.approved_by})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="change-request-input" className="text-xs font-medium text-ink block">
-                变更请求 (CR, 可选)
-              </label>
-              <input
-                id="change-request-input"
-                type="text"
-                value={changeRequest}
-                onChange={(e) => setChangeRequest(e.target.value)}
-                placeholder="例如：CR-004"
-                className="w-full h-9 px-3 rounded-md border border-hairline bg-canvas text-xs font-mono text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-focus-ring"
-              />
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="change-request-select" className="text-xs font-medium text-ink block">
+                    关联变更请求 (Change Request) <span className="text-primary">*</span>
+                  </label>
+                  {onOpenCreateChangeRequest && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenCreateChangeRequest();
+                      }}
+                      className="text-[11px] font-medium text-primary hover:underline inline-flex items-center gap-1"
+                    >
+                      <GitPullRequest className="w-3 h-3" aria-hidden="true" />
+                      <span>提交新变更请求</span>
+                    </button>
+                  )}
+                </div>
+
+                {changeRequestsError ? (
+                  <div
+                    role="alert"
+                    className="p-2.5 rounded-md border border-[#a1202d]/40 bg-[#f7dcdc]/50 text-[11px] text-[#a1202d] dark:text-[#ff9b9b]"
+                  >
+                    变更请求列表加载失败（{changeRequestsError}），暂无法选择变更请求。
+                  </div>
+                ) : availableChangeRequests.length > 0 ? (
+                  <select
+                    id="change-request-select"
+                    value={changeRequest}
+                    onChange={(e) => setChangeRequest(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-md border border-hairline bg-canvas text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                  >
+                    <option value="">请选择一个变更请求...</option>
+                    {availableChangeRequests.map((cr) => (
+                      <option key={cr.id} value={cr.id}>
+                        {cr.id} · {(cr.problem || "").slice(0, 32)} (涉及 {cr.affected.length} 条需求)
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="p-3 rounded-lg border border-dashed border-hairline bg-surface text-xs text-muted space-y-2">
+                    <p>
+                      当前没有基于父基线 <code className="font-mono text-ink">{parent}</code> 且未绑定目标基线的可用变更请求。非首个基线必须关联有效变更请求。
+                    </p>
+                    {onOpenCreateChangeRequest && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenCreateChangeRequest();
+                        }}
+                        className="h-7 px-3 rounded border border-hairline bg-canvas text-[11px] font-medium text-ink hover:bg-surface-strong inline-flex items-center gap-1"
+                      >
+                        <GitPullRequest className="w-3 h-3" aria-hidden="true" />
+                        <span>立即登记变更请求</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="pt-2 border-t border-hairline text-[11px] text-muted">
+              当前模型尚无历史基线，本次将创建首个基线（无需指定父基线与变更请求）。
+            </div>
+          )}
 
           <div className="pt-3 flex items-center justify-end gap-2 border-t border-hairline">
             <button
