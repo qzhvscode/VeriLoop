@@ -1,6 +1,6 @@
 # SPEC-007 M3 需求变更影响分析
 
-> 版本：v0.1（2026-11-29）｜状态：**已批准**（负责人，2026-11-29，PR #82）｜起草：主控 AI
+> 版本：v0.2（2026-11-30）｜状态：**草案，待负责人批准**（v0.1 见 PR #82）｜起草：主控 AI
 > 依据：
 > - RFC-001 第 5.3 节（影响分析与召回率、误报率）；
 > - 需求获取报告 UC13；
@@ -96,7 +96,7 @@ class ImpactResult(StrictModel):
 |---|---|
 | `changes` | `added`、`removed`、`modified` 中的每个编号各一项。`group` 按编号在快照中所在的分组确定：删除的条目查旧快照，其余查新快照。按（`group` 在 `ChangeGroup` 中的顺序，`id`）升序排列 |
 | `review_changed` | 原样取差异中的 `review_changed`，只用于展示，不作为影响分析的起点 |
-| `identical` | `changes` 为空时为 `true`。这时其余结果全为空，`truncated` 为 `false`（UC13 扩展 2a） |
+| `identical` | `changes` 为空时为 `true`。这时 `review_changed` 照常给出，其余结果全为空，`truncated` 为 `false`（UC13 扩展 2a）（v0.2 明确） |
 
 只有在旧基线中存在的变化（`modified`、`removed`）才作为遍历的起点。新增的条目在旧基线里没有下游，它们的影响体现在第 6 节的回归用例中。
 
@@ -163,6 +163,8 @@ class ImpactResult(StrictModel):
 1. 它的 `derivation_key` 不在 `old_cases` 中，即新增的用例或推导依据变了的用例；
 2. 它的 `derivation_key` 与某条 `affected` 可疑用例相同。
 
+**`old_cases` 为空时**，即旧基线没有推导过用例，`regression_case_ids` 为空列表（v0.2）。没有旧用例可比，就无法确定回归范围。如果按第 1 条，新基线的全部用例都会被选中，看起来像"全部需要回归"，其实只是缺少比较依据。这时应当对新基线做一次完整运行，由接口用 `old_baseline_derived` 告诉前端（第 9 节）。
+
 `derivation_key` 是 SPEC-001 第 7 节规定的"在两个基线之间识别同一条用例"的依据。推导依据没变、也没被波及的用例不回归。
 
 执行记录到达后会继续走向缺陷，但执行记录本身不出现在结果中。
@@ -202,7 +204,9 @@ class ImpactResult(StrictModel):
 `GET /api/baselines/{id}/impact?against={old_id}&max_depth=`
 
 - **`id` 与 `against`**：`id` 是新基线，`against` 是旧基线。两者必须属于同一模型，但不要求有父子关系，因为 UC13 允许比较任意两个基线。
-- **返回**：`ImpactResult` 原样返回，另加一个字段 `defect_status`，它是从缺陷编号到当前状态的映射，供页面显示。
+- **返回**：`ImpactResult` 原样返回，另加两个字段，供页面显示：
+  - `defect_status`：从缺陷编号到当前状态的映射；
+  - `old_baseline_derived`：旧基线是否推导过用例（v0.2）。
 
 | 情形 | 状态码 |
 |---|---|
@@ -213,14 +217,18 @@ class ImpactResult(StrictModel):
 | M3 未实现 | 501 |
 | M3 抛出 `ValueError`（数据不一致） | 500，并记日志 |
 
-旧基线没有推导过用例时照常计算，`old_cases` 为空，结果中只有变化和到达的约束。
+**判断顺序**（v0.2）：依次检查 404、422；然后用 `baseline_diff` 比较两个快照，内容无差异时直接返回 200 和 `identical: true` 的结果，不要求新基线已推导，也不调用 M3；有差异时，再检查 409，最后调用 M3（501、500）。
+
+无差异只需要比较快照，不涉及影响分析，所以放在 409、501 之前。这样即使 M3 尚未实现，UC13 扩展 2a（"无差异，用例结束"）也能演示。
+
+旧基线没有推导过用例时照常计算，`old_cases` 为空。结果中只有变化和到达的约束，`regression_case_ids` 为空（第 6 节），`old_baseline_derived` 为 `false`。
 
 **回归**：前端用 `regression_case_ids` 调用现有的 `POST /api/baselines/{id}/runs`（请求体带 `case_ids`），在新基线上发起运行。不新增运行接口。当前执行适配层不支持的用例照常计为 SKIPPED。
 
 ## 10. 验收
 
 - `added`、`removed`、`modified` 三类变化各有测试；四种依赖边各有测试；第 4.3 节"依赖边只从变化的条目出发"有测试；测试用手工构造的小模型。
-- `affected` 和 `obsolete` 两种状态、两条回归规则、`max_depth` 截断与 `truncated`、`identical` 各有测试。
+- `affected` 和 `obsolete` 两种状态、两条回归规则、`old_cases` 为空时回归为空、`max_depth` 截断与 `truncated`、`identical` 各有测试。
 - 在负责人准备的黄金变更上，召回率为 1，误报率写进 PR。
 - 5000 个节点以内的图，分析在 2 秒内完成（UC13 非功能需求），用构造的图测一次。
 - 同一输入两次调用，结果完全相同。
@@ -231,3 +239,4 @@ class ImpactResult(StrictModel):
 | 版本 | 日期 | 内容 | 批准 |
 |---|---|---|---|
 | v0.1 | 2026-11-29 | 初稿 | 负责人（2026-11-29，PR #82） |
+| v0.2 | 2026-11-30 | 审查 PR #87（T15.3 契约）时明确三处：`old_cases` 为空时回归用例为空，接口增加 `old_baseline_derived`；`identical` 时 `review_changed` 照常给出；无差异的判断先于 409、501。其他规则不变 | 待批准 |
