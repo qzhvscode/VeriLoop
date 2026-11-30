@@ -426,7 +426,8 @@ paths:
     post:
       summary: 推导并持久化用例
       description: >-
-        新推导结果按 ECP/BVA、ST 的顺序保存。同一基线已推导过时直接返回已保存的结果，
+        新推导结果按 ECP/BVA、ST、DT 的顺序保存。DT 的来源必须是基线中的判定表，
+        requirements 须与该表的 refines 完全一致并保留顺序。同一基线已推导过时直接返回已保存的结果，
         不再调用推导算法。replace 为 true 且允许替换时，
         先删除该基线已保存的用例和 derives 追溯边再重新推导；推导失败时整体回滚，原结果保留。
       parameters:
@@ -465,6 +466,7 @@ paths:
       parameters:
       - name: method
         in: query
+        description: 按方法筛选，支持 ECP、BVA、ST、DT
         required: false
         schema:
           type: string
@@ -529,9 +531,43 @@ paths:
         '404': {description: 基线不存在}
         '500': {description: 追溯数据不一致}
         '501': {description: 覆盖缺口查询尚未实现}
+  /api/baselines/{id}/impact:
+    get:
+      summary: 分析旧基线到新基线的影响并列出新基线的回归用例
+      description: >-
+        以 id 为新基线、against 为旧基线。两个基线必须属于同一模型，可以没有父子关系。
+        旧基线未推导时仍可分析。对比发现无内容差异时，以 identical 为 true 表示无差异。
+        回归使用返回的 regression_case_ids 调用新基线的现有运行接口。
+      parameters:
+      - $ref: '#/components/parameters/BaselineId'
+      - name: against
+        in: query
+        description: 旧基线 ID
+        required: true
+        schema: {type: string}
+      - name: max_depth
+        in: query
+        description: 从变化起点计算的最大遍历深度，省略时不限，0 表示只检查起点
+        schema: {type: integer, minimum: 0}
+      responses:
+        '200':
+          description: 影响分析结果及受影响缺陷的当前状态
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ImpactResponse'}
+        '404': {description: 旧基线或新基线不存在}
+        '409': {description: 新基线尚未推导用例}
+        '422': {description: against 缺失、与新基线 ID 相同、两个基线分属不同模型，或 max_depth 的取值不合法}
+        '500': {description: 快照、用例或追溯数据不一致，服务端记录日志}
+        '501': {description: 影响分析尚未实现}
   /api/baselines/{id}/runs:
     post:
       summary: 同步执行基线用例
+      description: >-
+        运行开始时读取所属模型当前处于需澄清状态的需求编号，然后在整次运行中使用同一份集合。
+        已执行的用例涉及其中任一需求时，判定为 INCONCLUSIVE，原因码 REQUIREMENT_UNCLEAR。
+        DT 用例计为 SKIPPED，理由为「暂不支持判定表用例」。
+        回归时，对新基线指定非空的 case_ids，其值来自影响分析的 regression_case_ids。
       parameters:
       - $ref: '#/components/parameters/BaselineId'
       requestBody:
@@ -543,6 +579,7 @@ paths:
               properties:
                 case_ids:
                   type: array
+                  description: 省略时选择全部用例，传空数组时选择零条
                   uniqueItems: true
                   items:
                     type: string
@@ -804,6 +841,67 @@ components:
         direction: {type: string, enum: [forward, backward]}
         nodes: {type: array, items: {$ref: '#/components/schemas/TraceNode'}}
         edges: {type: array, items: {$ref: '#/components/schemas/TraceEdge'}}
+    ChangedItem:
+      type: object
+      additionalProperties: false
+      required: [id, group, change]
+      properties:
+        id: {type: string}
+        group:
+          type: string
+          enum: [requirement, variable, domain, decision_table, state_machine, outcome, observation]
+        change: {type: string, enum: [added, removed, modified]}
+    SuspiciousCase:
+      type: object
+      additionalProperties: false
+      required: [id, status, path]
+      properties:
+        id: {type: string, description: 旧基线用例 ID}
+        status:
+          type: string
+          enum: [affected, obsolete]
+          description: 新基线存在相同 derivation_key 时为 affected，否则为 obsolete
+        path:
+          type: array
+          items: {type: string}
+          description: 从变化起点到该旧基线用例的有序节点 ID
+    ImpactResponse:
+      type: object
+      additionalProperties: false
+      required: [from_baseline, to_baseline, identical, changes, review_changed, constraints, suspicious_cases, defects, regression_case_ids, truncated, defect_status]
+      properties:
+        from_baseline: {type: string, description: 旧基线 ID}
+        to_baseline: {type: string, description: 新基线 ID}
+        identical: {type: boolean, description: 没有新增、删除或修改的内容时为 true}
+        changes:
+          type: array
+          items: {$ref: '#/components/schemas/ChangedItem'}
+          description: 先按分组声明顺序排列，再按 ID 升序排列
+        review_changed:
+          type: array
+          items: {type: string}
+          description: 仅评审信息有变化的条目 ID，用于展示
+        constraints:
+          type: array
+          items: {type: string}
+          description: 受影响的旧基线约束 ID，按 ID 升序排列
+        suspicious_cases:
+          type: array
+          items: {$ref: '#/components/schemas/SuspiciousCase'}
+          description: 可疑的旧基线用例，按 ID 升序排列
+        defects:
+          type: array
+          items: {type: string, format: uuid}
+          description: 受影响的旧基线缺陷 ID，按 ID 升序排列
+        regression_case_ids:
+          type: array
+          items: {type: string}
+          description: 新基线的回归用例 ID，按新基线的推导原顺序排列
+        truncated: {type: boolean, description: 到达遍历深度上限且仍有可达节点被省略时为 true}
+        defect_status:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/DefectStatus'}
+          description: defects 中缺陷 ID 到当前缺陷状态的映射
     CoverageGaps:
       type: object
       required: [requirements_without_constraints, constraints_without_cases, cases_without_executions]
@@ -1734,6 +1832,23 @@ components:
           $ref: '#/components/schemas/Outcome'
     TestCase:
       additionalProperties: false
+      if:
+        properties:
+          method: {const: DT}
+        required: [method]
+      then:
+        properties:
+          constraint: {description: 基线中的判定表 ID}
+          derivation:
+            required: [rule, conditions]
+            properties:
+              rule: {type: string, description: 判定表规则 ID}
+              conditions:
+                type: object
+                additionalProperties: {type: string}
+                description: 规则指定的条件 ID 及选定取值
+          inputs: {maxProperties: 0}
+          preconditions: {maxItems: 0}
       properties:
         id:
           title: Id
