@@ -1,3 +1,4 @@
+from collections import Counter
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -44,17 +45,95 @@ def test_trainlab_baseline_derives_and_executes_all_supported_cases(tmp_path, mo
         run = response.json()
         assert run["status"] == "finished"
         assert run["counts"] == {
-            "PASS": 26,
-            "FAIL": 0,
+            "PASS": 36,
+            "FAIL": 2,
             "ERROR": 0,
-            "BLOCKED": 0,
+            "BLOCKED": 11,
             "INCONCLUSIVE": 0,
-            "SKIPPED": 92,
+            "SKIPPED": 69,
             "pending": 0,
         }
-        assert sum(case["reason"] == "暂不支持状态转换用例" for case in run["skipped"]) == 39
+        assert Counter(case["reason"] for case in run["skipped"]) == {
+            "暂不支持该字段域": 53,
+            "暂不支持状态机 sm.seat": 12,
+            "暂不支持状态机 sm.ticket": 2,
+            "时钟驱动的非法事件，模型预期待修订": 2,
+        }
         executions = client.get(f"/api/runs/{run['id']}/executions")
-        assert executions.status_code == 200 and len(executions.json()) == 26
+        assert executions.status_code == 200 and len(executions.json()) == 49
+        results = {row["case_id"]: row for row in executions.json()}
+        methods = {case["id"]: case["method"] for case in cases}
+        assert Counter(
+            row["verdict"] for row in results.values() if methods[row["case_id"]] != "ST"
+        ) == {"PASS": 26}
+        first_payment = results["TC-sm.order-ST-01"]
+        assert first_payment["prep"]["bindings"]["var.passenger_count"] == "1"
+        assert first_payment["actual"]["observed"]["order.sold_seat_count_diff"] == "0"
+        timeout = results["TC-sm.order-ST-02"]["actual"]
+        assert timeout["evidence"][0]["path"] == "/__test__/clock"
+        assert timeout["evidence"][1]["path"].startswith("/api/orders/")
+        assert timeout["observed"]["order.status"] == "已取消"
+        late = results["TC-sm.order-ST-04"]["actual"]["observed"]
+        assert late["payment.new_full_refund_count"] == "1"
+        assert late["payment.full_refund_amount_diff"] == "0.00"
+        repeat = results["TC-sm.order-ST-05"]["actual"]["observed"]
+        assert repeat["payment.response_difference_count"] == "0"
+        retry = results["TC-sm.refund_request-ST-04"]["actual"]["observed"]
+        assert retry["refund.original_seat_reclaimed_count"] == "0"
+        blocked = results["TC-sm.refund_request-ST-02"]
+        assert blocked["verdict"] == "BLOCKED" and blocked["actual"] is None
+        assert "退款处理中不可独立建立" in blocked["prep"]["failure"]["message"]
+        blocked_event = results["TC-sm.refund_request-ST-05"]
+        assert blocked_event["verdict"] == "BLOCKED" and blocked_event["actual"] is None
+        assert "无法单独施加退款结果" in blocked_event["prep"]["failure"]["message"]
+        failures = {key: row for key, row in results.items() if row["verdict"] == "FAIL"}
+        assert set(failures) == {"TC-sm.refund_request-ST-10", "TC-sm.refund_request-ST-14"}
+        for row in failures.values():
+            assert row["expected"] == "out.invalid_transition"
+            assert row["actual"]["http_status"] == 422
+            assert row["actual"]["error_code"] == "REFUND_NOT_ALLOWED"
+            assert [defect["status"] for defect in row["defects"]] == ["待确认"]
+
+
+def test_terminal_timeout_with_explicit_outcome_executes(tmp_path, monkeypatch):
+    monkeypatch.setenv("VERILOOP_TRAINLAB_URL", "http://isolated-trainlab")
+    app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
+    lab = create_trainlab(str(tmp_path / "lab.db"), test_mode=True)
+    model = load_yaml(Path("core/tests/golden/trainlab/model.yaml").read_text(encoding="utf8"))
+    order = next(machine for machine in model["state_machines"] if machine["id"] == "sm.order")
+    states = {"TC-sm.order-ST-06": "已支付", "TC-sm.order-ST-08": "已取消"}
+    for state, suffix in (("已支付", "paid"), ("已取消", "cancelled")):
+        outcome = f"out.test_timeout_{suffix}"
+        model["outcomes"].append(
+            {
+                "id": outcome,
+                "kind": "accept",
+                "assertions": [{"target": "order.status", "op": "eq", "expr": f"'{state}'"}],
+            }
+        )
+        order["illegal_events"].append(
+            {"state": state, "event": "超时", "outcome": outcome, "refines": ["REQ-PAY-03"]}
+        )
+    with TestClient(lab) as target, TestClient(app) as client:
+        app.dependency_overrides[get_transport_factory] = lambda: lambda _: nullcontext(target)
+        imported = submit(client, model)
+        assert imported.status_code == 201, imported.text
+        model_id = imported.json()["id"]
+        approve_all(client, model_id, model)
+        baseline = client.post(
+            f"/api/models/{model_id}/baselines", json={"id": "TL-B1", "approved_by": "test"}
+        )
+        assert baseline.status_code == 201, baseline.text
+        derived = client.post("/api/baselines/TL-B1/derivations")
+        assert derived.status_code == 200, derived.text
+        response = client.post("/api/baselines/TL-B1/runs", json={"case_ids": list(states)})
+        assert response.status_code == 201, response.text
+        run = response.json()
+        assert run["counts"]["PASS"] == 2 and run["skipped"] == []
+        executions = client.get(f"/api/runs/{run['id']}/executions").json()
+        assert {
+            row["case_id"]: row["actual"]["observed"]["order.status"] for row in executions
+        } == states
 
 
 def submit(client, model):
