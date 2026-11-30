@@ -119,6 +119,8 @@ class TrainLabTarget:
                 constraint == "sm.order"
                 and derivation.get("state") in {"已支付", "已取消"}
                 and derivation.get("event") == "超时"
+                and derivation.get("kind") == "illegal_event"
+                and "refines" not in derivation
             ):
                 return "时钟驱动的非法事件，模型预期待修订"
         elif constraint not in {"dom.passenger_count", "dom.refund_lead"}:

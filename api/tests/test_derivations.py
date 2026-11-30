@@ -95,6 +95,47 @@ def test_trainlab_baseline_derives_and_executes_all_supported_cases(tmp_path, mo
             assert [defect["status"] for defect in row["defects"]] == ["待确认"]
 
 
+def test_terminal_timeout_with_explicit_outcome_executes(tmp_path, monkeypatch):
+    monkeypatch.setenv("VERILOOP_TRAINLAB_URL", "http://isolated-trainlab")
+    app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
+    lab = create_trainlab(str(tmp_path / "lab.db"), test_mode=True)
+    model = load_yaml(Path("core/tests/golden/trainlab/model.yaml").read_text(encoding="utf8"))
+    order = next(machine for machine in model["state_machines"] if machine["id"] == "sm.order")
+    states = {"TC-sm.order-ST-06": "已支付", "TC-sm.order-ST-08": "已取消"}
+    for state, suffix in (("已支付", "paid"), ("已取消", "cancelled")):
+        outcome = f"out.test_timeout_{suffix}"
+        model["outcomes"].append(
+            {
+                "id": outcome,
+                "kind": "accept",
+                "assertions": [{"target": "order.status", "op": "eq", "expr": f"'{state}'"}],
+            }
+        )
+        order["illegal_events"].append(
+            {"state": state, "event": "超时", "outcome": outcome, "refines": ["REQ-PAY-03"]}
+        )
+    with TestClient(lab) as target, TestClient(app) as client:
+        app.dependency_overrides[get_transport_factory] = lambda: lambda _: nullcontext(target)
+        imported = submit(client, model)
+        assert imported.status_code == 201, imported.text
+        model_id = imported.json()["id"]
+        approve_all(client, model_id, model)
+        baseline = client.post(
+            f"/api/models/{model_id}/baselines", json={"id": "TL-B1", "approved_by": "test"}
+        )
+        assert baseline.status_code == 201, baseline.text
+        derived = client.post("/api/baselines/TL-B1/derivations")
+        assert derived.status_code == 200, derived.text
+        response = client.post("/api/baselines/TL-B1/runs", json={"case_ids": list(states)})
+        assert response.status_code == 201, response.text
+        run = response.json()
+        assert run["counts"]["PASS"] == 2 and run["skipped"] == []
+        executions = client.get(f"/api/runs/{run['id']}/executions").json()
+        assert {
+            row["case_id"]: row["actual"]["observed"]["order.status"] for row in executions
+        } == states
+
+
 def submit(client, model):
     return client.post(
         "/api/models", content=yaml.safe_dump(model, allow_unicode=True).encode("utf8")
