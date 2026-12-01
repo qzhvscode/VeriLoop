@@ -6,6 +6,7 @@ import hashlib
 import logging
 import os
 from datetime import UTC, datetime
+from inspect import signature
 from uuid import uuid4
 
 import httpx
@@ -16,12 +17,14 @@ from sqlalchemy.orm import Session
 
 from veriloop.adapters.trainlab_target import TrainLabTarget
 from veriloop.execution import Executor
+from veriloop.model.execution import Actual, Prep
 from veriloop.model.schema import ConstraintModel, TestCase
 from veriloop.oracle.judge import judge
 from veriloop_api.db.models import (
     BaselineRow,
     DerivationRow,
     ExecutionRow,
+    RequirementRow,
     TestCaseRow,
     TestRunRow,
     TraceLinkRow,
@@ -37,7 +40,22 @@ logger = logging.getLogger(__name__)
 
 
 def get_judge():
-    return judge
+    if "unclear_requirements" in signature(judge).parameters:
+        return judge
+
+    def legacy(
+        case: TestCase,
+        model: ConstraintModel,
+        prep: Prep,
+        actual: Actual | None,
+        unclear_requirements: frozenset[str],
+    ):
+        # Until T15.1 lands, the old oracle cannot safely judge cases needing clarification.
+        if not unclear_requirements.isdisjoint(case.requirements):
+            raise NotImplementedError
+        return judge(case, model, prep, actual)
+
+    return legacy
 
 
 def get_transport_factory():
@@ -159,6 +177,14 @@ def install_run_routes(app, engine):
                     missing = [x for x in selected if x not in all_ids]
                     if missing:
                         raise HTTPException(404, detail={"missing_case_ids": missing})
+                    unclear_requirements = frozenset(
+                        session.scalars(
+                            select(RequirementRow.item_id).where(
+                                RequirementRow.model_id == baseline.model_id,
+                                RequirementRow.status == "需澄清",
+                            )
+                        )
+                    )
                     session.add(
                         TestRunRow(
                             id=run_id,
@@ -184,7 +210,13 @@ def install_run_routes(app, engine):
                     transport_error=httpx.TransportError,
                     timeout_error=httpx.TimeoutException,
                 )
-                executor = Executor(model, lab, oracle)
+
+                def judge_case(
+                    case: TestCase, model: ConstraintModel, prep: Prep, actual: Actual | None
+                ):
+                    return oracle(case, model, prep, actual, unclear_requirements)
+
+                executor = Executor(model, lab, judge_case)
                 if not has_supported:
                     lab.reset()
                 for case_id in selected:

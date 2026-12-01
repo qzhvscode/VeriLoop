@@ -328,11 +328,24 @@ def create_app(db_url: str | None = None) -> FastAPI:
         snapshot = baseline.snapshot
         if case.baseline != baseline.id:
             return f"baseline 为 {case.baseline}，应为 {baseline.id}"
-        group = "state_machines" if case.method == "ST" else "domains"
+        group, source_kind = {
+            "ST": ("state_machines", "状态机"),
+            "DT": ("decision_tables", "判定表"),
+        }.get(case.method, ("domains", "字段域"))
         source = next((item for item in snapshot[group] if item["id"] == case.constraint), None)
-        source_kind = "状态机" if case.method == "ST" else "字段域"
         if source is None:
             return f"constraint {case.constraint} 不在基线的{source_kind}中"
+        if case.method == "DT":
+            rule = case.derivation.get("rule")
+            conditions = case.derivation.get("conditions")
+            if (
+                not isinstance(rule, str)
+                or not isinstance(conditions, dict)
+                or any(not isinstance(value, str) for value in conditions.values())
+                or case.inputs
+                or case.preconditions
+            ):
+                return "DT 用例须声明规则和条件取值，且 inputs 与 preconditions 须为空"
         if case.expected not in {item["id"] for item in snapshot["outcomes"]}:
             return f"expected {case.expected} 不在基线的预期结果中"
         requirements = {item["id"] for item in snapshot["requirements"]}
@@ -463,12 +476,14 @@ def create_app(db_url: str | None = None) -> FastAPI:
             )
 
     from veriloop_api.defects import install_defect_routes
+    from veriloop_api.impact_routes import install_impact_routes
     from veriloop_api.runs import install_run_routes
     from veriloop_api.trace_routes import install_trace_routes
 
     install_run_routes(app, engine)
     install_defect_routes(app, engine)
     install_trace_routes(app, engine)
+    install_impact_routes(app, engine)
     install_model_change_routes(app, engine, get_model)
     return app
 

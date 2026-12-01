@@ -536,7 +536,9 @@ paths:
       summary: 分析旧基线到新基线的影响并列出新基线的回归用例
       description: >-
         以 id 为新基线、against 为旧基线。两个基线必须属于同一模型，可以没有父子关系。
-        旧基线未推导时仍可分析。对比发现无内容差异时，以 identical 为 true 表示无差异。
+        旧基线没有用例时仍可分析，old_baseline_derived 为 false，回归列表为空。
+        依次检查 404、422、无内容差异、409、501 或 500。
+        无内容差异时直接返回 identical 为 true，保留 review_changed，其余列表和缺陷状态映射为空。
         回归使用返回的 regression_case_ids 调用新基线的现有运行接口。
       parameters:
       - $ref: '#/components/parameters/BaselineId'
@@ -565,7 +567,8 @@ paths:
       summary: 同步执行基线用例
       description: >-
         运行开始时读取所属模型当前处于需澄清状态的需求编号，然后在整次运行中使用同一份集合。
-        已执行的用例涉及其中任一需求时，判定为 INCONCLUSIVE，原因码 REQUIREMENT_UNCLEAR。
+        按 SPEC-003 第 5 节第 2 条，涉及其中任一需求的已执行用例判为 INCONCLUSIVE /
+        REQUIREMENT_UNCLEAR，这一条先于准备失败（第 3、4 条）。
         DT 用例计为 SKIPPED，理由为「暂不支持判定表用例」。
         回归时，对新基线指定非空的 case_ids，其值来自影响分析的 regression_case_ids。
       parameters:
@@ -868,7 +871,7 @@ components:
     ImpactResponse:
       type: object
       additionalProperties: false
-      required: [from_baseline, to_baseline, identical, changes, review_changed, constraints, suspicious_cases, defects, regression_case_ids, truncated, defect_status]
+      required: [from_baseline, to_baseline, identical, changes, review_changed, constraints, suspicious_cases, defects, regression_case_ids, truncated, defect_status, old_baseline_derived]
       properties:
         from_baseline: {type: string, description: 旧基线 ID}
         to_baseline: {type: string, description: 新基线 ID}
@@ -902,6 +905,9 @@ components:
           type: object
           additionalProperties: {$ref: '#/components/schemas/DefectStatus'}
           description: defects 中缺陷 ID 到当前缺陷状态的映射
+        old_baseline_derived:
+          type: boolean
+          description: 旧基线有可比较的已推导用例时为 true
     CoverageGaps:
       type: object
       required: [requirements_without_constraints, constraints_without_cases, cases_without_executions]

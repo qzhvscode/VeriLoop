@@ -42,3 +42,39 @@ class CoverageGaps(StrictModel):
     requirements_without_constraints: list[str]
     constraints_without_cases: list[str]
     cases_without_executions: list[str]
+
+
+ChangeGroup = Literal[
+    "requirement",
+    "variable",
+    "domain",
+    "decision_table",
+    "state_machine",
+    "outcome",
+    "observation",
+]
+
+
+class ChangedItem(StrictModel):
+    id: str
+    group: ChangeGroup
+    change: Literal["added", "removed", "modified"]
+
+
+class SuspiciousCase(StrictModel):
+    id: str
+    status: Literal["affected", "obsolete"]
+    path: list[str]
+
+
+class ImpactResult(StrictModel):
+    from_baseline: str
+    to_baseline: str
+    identical: bool
+    changes: list[ChangedItem]
+    review_changed: list[str]
+    constraints: list[str]
+    suspicious_cases: list[SuspiciousCase]
+    defects: list[str]
+    regression_case_ids: list[str]
+    truncated: bool
