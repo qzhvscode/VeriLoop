@@ -35,6 +35,7 @@ from veriloop_api.db.models import (
     TraceLinkRow,
 )
 from veriloop_api.db.session import make_engine, migrate
+from veriloop_api.definition_changes import install_definition_change_routes
 from veriloop_api.model_changes import (
     GROUPS,
     install_model_change_routes,
@@ -487,6 +488,7 @@ def create_app(db_url: str | None = None) -> FastAPI:
     install_impact_routes(app, engine)
     install_metrics_routes(app, engine)
     install_model_change_routes(app, engine, get_model)
+    install_definition_change_routes(app, engine, get_model)
     return app
 
 
