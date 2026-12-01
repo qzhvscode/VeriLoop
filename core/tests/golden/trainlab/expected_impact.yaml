@@ -1,0 +1,28 @@
+# SPEC-007 §7 的两组 TrainLab 对照。用例 ID 按旧基线的黄金用例表列出。
+requirement_change:
+  id: REQ-RFD-02
+  affected:
+  - TC-dom.refund_lead-ECP-01
+  - TC-dom.refund_lead-ECP-02
+  - TC-dom.refund_lead-ECP-03
+  - TC-dom.refund_lead-ECP-04
+  - TC-dom.refund_lead-ECP-05
+  - TC-dom.refund_lead-BVA-01
+  - TC-dom.refund_lead-BVA-02
+  - TC-dom.refund_lead-BVA-03
+  - TC-dom.refund_lead-BVA-04
+  - TC-dom.refund_lead-BVA-05
+  - TC-dom.refund_lead-BVA-06
+  - TC-dom.refund_lead-BVA-07
+  - TC-dom.refund_lead-BVA-08
+  - TC-dom.refund_lead-BVA-09
+  - TC-dom.refund_lead-BVA-10
+  - TC-dom.refund_lead-BVA-11
+  - TC-dom.refund_lead-BVA-12
+outcome_change:
+  id: out.refund_rate10
+  affected:
+  - TC-dom.refund_lead-ECP-03
+  - TC-dom.refund_lead-BVA-05
+  - TC-dom.refund_lead-BVA-06
+  - TC-dom.refund_lead-BVA-07

@@ -86,6 +86,27 @@ def test_transport_and_invalid_input(model):
         judge(c, model, ready(), None)
 
 
+@pytest.mark.parametrize("kind", ["environment_error", "precondition_unmet"])
+def test_unclear_requirement_priority(model, kind):
+    prep = Prep(status="failed", failure=PrepFailure(step="夹具", kind=kind, message="失败"))
+    c = case("order_created").model_copy(update={"requirements": ["REQ-ORD-02", "REQ-ORD-01"]})
+    unclear = frozenset({"REQ-ORD-02", "REQ-ORD-01", "REQ-RFD-01"})
+    result = judge(c, model, prep, None, unclear)
+    assert (result.verdict, result.reason, result.checks) == (
+        "INCONCLUSIVE",
+        "REQUIREMENT_UNCLEAR",
+        [],
+    )
+    assert result.message.endswith("REQ-ORD-01, REQ-ORD-02")
+    missing = c.model_copy(update={"expected": "out.unknown"})
+    assert judge(missing, model, prep, None, unclear).reason == "NO_ORACLE"
+    assert judge(c, model, prep, None, frozenset({"REQ-RFD-01"})) == judge(c, model, prep, None)
+    assert (
+        judge(c, model, ready(), Actual(transport="timeout"), unclear).reason
+        == "REQUIREMENT_UNCLEAR"
+    )
+
+
 def test_accept_missing_and_explicit_null(model):
     c = case("order_created")
     prep = ready(**{"var.fare": "124.80"})
