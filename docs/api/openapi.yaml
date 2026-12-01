@@ -1006,7 +1006,7 @@ components:
         total: {type: integer, minimum: 0, description: 覆盖项总数}
         ratio:
           type: [string, 'null']
-          pattern: '^(0.[0-9]{4}|1.0000)$'
+          pattern: '^(0\.[0-9]{4}|1\.0000)$'
           description: covered 除以 total，按 Decimal 四舍五入保留 4 位小数。total 为零时为 null。
         definition:
           type: string

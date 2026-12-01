@@ -1,9 +1,11 @@
+import re
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from veriloop.model.codec import load_yaml
 from veriloop_api.db.models import BaselineRow, DefectRow, ExecutionRow, ModelRow, TraceLinkRow
 from veriloop_api.db.models import TestCaseRow as CaseRow
 from veriloop_api.db.models import TestRunRow as RunRow
@@ -214,3 +216,11 @@ def test_metrics_definitions_match_spec(metrics_client):
             assert f"| {row[level]['definition']} |" in spec
     assert f"| {report['defects']['definition']} |" in spec
     assert f"固定文字（v0.2）：{report['verdicts_definition']}没有可用运行时" in spec
+
+
+def test_metrics_ratio_openapi_requires_a_literal_decimal_point():
+    path = Path("docs/api/openapi.yaml")
+    schema = load_yaml(path.read_text(encoding="utf-8"))["components"]["schemas"]["MetricsRatio"]
+    pattern = re.compile(schema["properties"]["ratio"]["pattern"])
+    assert all(pattern.fullmatch(value) for value in ("0.0000", "0.1538", "1.0000"))
+    assert not any(pattern.fullmatch(value) for value in ("0x1538", "1x0000", "0.153", "1.0001"))
