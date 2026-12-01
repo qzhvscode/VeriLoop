@@ -590,7 +590,7 @@ paths:
         运行开始时读取所属模型当前处于需澄清状态的需求编号，然后在整次运行中使用同一份集合。
         按 SPEC-003 第 5 节第 2 条，涉及其中任一需求的已执行用例判为 INCONCLUSIVE /
         REQUIREMENT_UNCLEAR，这一条先于准备失败（第 3、4 条）。
-        DT 用例计为 SKIPPED，理由为「暂不支持判定表用例」。
+        TrainLab 的 dt.refund_fee 用例按 SPEC-006 第 6.1 节执行。尚无执行映射的判定表用例计为 SKIPPED。
         回归时，对新基线指定非空的 case_ids，其值来自影响分析的 regression_case_ids。
       parameters:
       - $ref: '#/components/parameters/BaselineId'

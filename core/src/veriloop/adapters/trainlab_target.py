@@ -22,23 +22,34 @@ from veriloop.adapters.trainlab_domains import (
     amount_diff,
     bind,
     booking_fixture,
+    booking_payload,
     input_value,
     observe_domain,
     query_fixture,
     refund_fixture,
+    seed_availability,
+    seed_query,
+    set_case_clock,
 )
 from veriloop.adapters.trainlab_fixtures import (
     BOOKING_FIXTURE,
     DEPARTURE,
     FIXTURE_FARE,
+    G7101_SEATS,
     NOW,
     STATE_PASSENGER_IDS,
+)
+from veriloop.adapters.trainlab_lifecycle_cases import (
+    SEAT_UNREACHABLE,
+    SeatRequest,
+    observe_seat,
+    plan_refund_table,
 )
 from veriloop.execution import PrepProblem
 from veriloop.model.execution import Actual, Evidence, Prep, PrepStep
 from veriloop.model.schema import TestCase
 
-STATE_MACHINES = {"sm.order", "sm.refund_request"}
+STATE_MACHINES = {"sm.order", "sm.refund_request", "sm.seat", "sm.ticket"}
 
 
 @dataclass(frozen=True)
@@ -59,7 +70,12 @@ class RefundStateFixture:
 
 
 type Fixture = (
-    PassengerFixture | RefundFixture | OrderStateFixture | RefundStateFixture | DomainFixture
+    PassengerFixture
+    | RefundFixture
+    | OrderStateFixture
+    | RefundStateFixture
+    | DomainFixture
+    | SeatRequest
 )
 
 
@@ -125,9 +141,9 @@ class TrainLabTarget:
     @staticmethod
     def skip_reason(case: dict[str, Any]) -> str | None:
         """Describe unsupported cases before the runner creates execution records."""
-        if case["method"] == "DT":
-            return "暂不支持判定表用例"
         constraint = case["constraint"]
+        if case["method"] == "DT":
+            return None if constraint == "dt.refund_fee" else f"暂不支持判定表 {constraint}"
         if case["method"] == "ST":
             if constraint not in STATE_MACHINES:
                 return f"暂不支持状态机 {constraint}"
@@ -195,6 +211,15 @@ class TrainLabTarget:
             return self._prepare_state(case, prep)
         if case.preconditions:
             raise PrepProblem("前置条件", "precondition_unmet", "无法建立声明的前置条件")
+        if case.method == "DT":
+            fixture = plan_refund_table(case)
+            self._initialize(prep)
+            ticket_id = self._paid_ticket(prep, fixture.booking, fixture.fare)
+            step = partial(self._step, prep)
+            request = refund_fixture(ticket_id, step, previously_refunded=not fixture.ticket_valid)
+            set_case_clock(step, fixture.departure - timedelta(minutes=fixture.lead))
+            bind(case, prep, {"var.refund_lead": str(fixture.lead)})
+            return request
         self._initialize(prep)
         if case.constraint == "dom.passenger_count":
             prep.bindings["var.fare"] = str(FIXTURE_FARE)
@@ -219,29 +244,31 @@ class TrainLabTarget:
                     )
                 bind(case, prep, {"var.passenger_count": str(len(STATE_PASSENGER_IDS))})
                 return OrderStateFixture(order["id"], "待支付", "支付回执", None, difference, True)
-            order = self._book(prep, STATE_PASSENGER_IDS)
-            self._step(prep, "支付", "post", f"/api/orders/{order['id']}/pay")
-            return refund_fixture(value, self._valid_ticket(prep, order["id"]), step)
+            if value not in {"符合", "违反"}:
+                raise PrepProblem(
+                    "字段域输入", "precondition_unmet", f"未知的划分代表值：{value!r}"
+                )
+            ticket_id = self._paid_ticket(prep, BOOKING_FIXTURE, FIXTURE_FARE)
+            return refund_fixture(ticket_id, step, previously_refunded=value == "违反")
         order = self._book(prep, BOOKING_FIXTURE.passenger_ids[:1])
         self._step(prep, "支付", "post", f"/api/orders/{order['id']}/pay")
         return RefundFixture(self._valid_ticket(prep, order["id"]), DEPARTURE)
 
-    def _book(self, prep: Prep, passengers: tuple[int, ...]) -> dict:
-        payload = {
-            "account_id": BOOKING_FIXTURE.account_id,
-            "number": BOOKING_FIXTURE.number,
-            "travel_date": BOOKING_FIXTURE.travel_date,
-            "origin": BOOKING_FIXTURE.origin,
-            "destination": BOOKING_FIXTURE.destination,
-            "seat_class": BOOKING_FIXTURE.seat_class,
-            "passenger_ids": list(passengers),
-        }
+    def _book(
+        self, prep: Prep, passengers: tuple[int, ...], booking: PassengerFixture = BOOKING_FIXTURE
+    ) -> dict:
+        payload = booking_payload(passengers, booking)
         order = self._step(prep, "下单", "post", "/api/orders", payload)
         if not isinstance(order, dict) or not isinstance(order.get("id"), int):
             raise PrepProblem("下单", "precondition_unmet", "未获得订单")
         return order
 
-    def _valid_ticket(self, prep: Prep, order_id: int) -> int:
+    def _paid_ticket(self, prep: Prep, booking: PassengerFixture, fare: Decimal) -> int:
+        order = self._book(prep, booking.passenger_ids[:1], booking)
+        self._step(prep, "支付", "post", f"/api/orders/{order['id']}/pay")
+        return self._valid_ticket(prep, order["id"], fare)
+
+    def _valid_ticket(self, prep: Prep, order_id: int, fare: Decimal = FIXTURE_FARE) -> int:
         tickets = self._step(prep, "查询客票", "get", "/api/tickets")
         matching = (
             [
@@ -257,23 +284,31 @@ class TrainLabTarget:
         if len(matching) != 1 or not isinstance(matching[0].get("id"), int):
             raise PrepProblem("查询客票", "precondition_unmet", "未获得唯一有效客票")
         price = matching[0].get("price")
-        try:
-            price_matches = isinstance(price, str) and Decimal(price) == FIXTURE_FARE
-        except InvalidOperation:
-            price_matches = False
-        detail = f"基线票价 {FIXTURE_FARE} 元，实际客票价格 {price!r}"
-        if not price_matches:
+        detail = f"基线票价 {fare} 元，实际客票价格 {price!r}"
+        if _decimal(price) != fare:
             raise PrepProblem("核对客票价格", "precondition_unmet", detail)
         prep.steps.append(PrepStep(name="核对客票价格", ok=True, detail=detail))
-        prep.bindings["var.fare"] = str(FIXTURE_FARE)
+        prep.bindings["var.fare"] = str(fare)
         return matching[0]["id"]
 
-    def _prepare_state(self, case: TestCase, prep: Prep) -> OrderStateFixture | RefundStateFixture:
+    def _prepare_state(
+        self, case: TestCase, prep: Prep
+    ) -> OrderStateFixture | RefundStateFixture | DomainFixture | SeatRequest:
         state = case.derivation.get("state")
         event = case.derivation.get("event")
         step = "建立前置状态"
         if case.preconditions != [f"{case.constraint}: {state}"]:
             raise PrepProblem(step, "precondition_unmet", "前置状态声明与推导信息不一致")
+        if case.constraint == "sm.ticket":
+            if state not in {"有效", "已退票"} or event != "退票受理":
+                raise PrepProblem(step, "precondition_unmet", "未定义该客票状态或事件的夹具")
+            self._initialize(prep)
+            ticket_id = self._paid_ticket(prep, BOOKING_FIXTURE, FIXTURE_FARE)
+            return refund_fixture(
+                ticket_id, partial(self._step, prep), previously_refunded=state == "已退票"
+            )
+        if case.constraint == "sm.seat":
+            return self._prepare_seat(prep, state, event)
         if case.constraint == "sm.refund_request":
             if state == "退款处理中":
                 raise PrepProblem(
@@ -318,6 +353,55 @@ class TrainLabTarget:
         prep.bindings["var.passenger_count"] = str(len(STATE_PASSENGER_IDS))
         return OrderStateFixture(order["id"], state, event, first_payment)
 
+    def _prepare_seat(self, prep: Prep, state: str, event: str) -> SeatRequest:
+        name = "建立席位前置状态"
+        if reason := SEAT_UNREACHABLE.get((state, event)):
+            raise PrepProblem(name, "precondition_unmet", reason)
+        if state not in {"可售", "锁定", "已售"} or event not in {
+            "下单锁定",
+            "支付成功",
+            "订单取消或超时",
+            "退票受理",
+        }:
+            raise PrepProblem(name, "precondition_unmet", "未定义该席位状态或事件的夹具")
+        self._initialize(prep)
+        if event == "下单锁定":
+            rows = self._step(prep, "核对车次余票", "get", "/api/trains", seed_query())
+            seat_class = BOOKING_FIXTURE.seat_class
+            if seed_availability(rows).get(seat_class) != G7101_SEATS[seat_class]:
+                raise PrepProblem(name, "precondition_unmet", "未能核对种子车次的可售席位")
+            return SeatRequest("/api/orders", booking_payload(STATE_PASSENGER_IDS))
+        order_id = self._book(prep, STATE_PASSENGER_IDS)["id"]
+        order_path = f"/api/orders/{order_id}"
+        if state != "锁定":
+            self._step(prep, "支付", "post", f"{order_path}/pay")
+        if event == "退票受理":
+            ticket_id = self._valid_ticket(prep, order_id)
+            refund_fixture(
+                ticket_id, partial(self._step, prep), previously_refunded=state == "可售"
+            )
+            seat = self._step(
+                prep, "核对客票对应席位", "get", "/__test__/observations", {"ticket_id": ticket_id}
+            )
+            if not isinstance(seat, dict) or seat.get("seat_status") != state:
+                raise PrepProblem(name, "precondition_unmet", f"未能核对席位状态「{state}」")
+            return SeatRequest(f"/api/tickets/{ticket_id}/refund", ticket_id=ticket_id)
+        elif event == "支付成功":
+            # Use a new serial to exercise a new payment, distinct from replaying a receipt.
+            request = SeatRequest("/__test__/payment-callback", _payment(order_id), order_id)
+        else:
+            request = SeatRequest(f"{order_path}/cancel", order_id=order_id)
+        snapshot = self._step(
+            prep, "核对席位状态", "get", "/__test__/observations", {"order_id": order_id}
+        )
+        expected = (1, 0) if state == "锁定" else (0, 1)
+        if (
+            not isinstance(snapshot, dict)
+            or (snapshot.get("locked_seat_count"), snapshot.get("sold_seat_count")) != expected
+        ):
+            raise PrepProblem(name, "precondition_unmet", f"未能核对席位状态「{state}」")
+        return request
+
     def _prepare_refund_state(self, prep: Prep, state: str, event: str) -> RefundStateFixture:
         self._initialize(prep)
         order = self._book(prep, STATE_PASSENGER_IDS)
@@ -348,7 +432,7 @@ class TrainLabTarget:
         return RefundStateFixture(ticket_id, event, refund["id"])
 
     def _observe_new_fixture(
-        self, fixture: OrderStateFixture | RefundStateFixture | DomainFixture
+        self, fixture: OrderStateFixture | RefundStateFixture | DomainFixture | SeatRequest
     ) -> Actual:
         evidence: list[Evidence] = []
 
@@ -374,6 +458,8 @@ class TrainLabTarget:
                 business, observed = self._observe_order_state(fixture, send)
             elif isinstance(fixture, RefundStateFixture):
                 business, observed = self._observe_refund_state(fixture, send)
+            elif isinstance(fixture, SeatRequest):
+                business, observed = observe_seat(fixture, send)
             else:
                 business, observed = observe_domain(fixture, send)
         except self._timeout_error:

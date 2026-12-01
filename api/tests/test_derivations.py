@@ -1,5 +1,6 @@
 from collections import Counter
 from contextlib import nullcontext
+from decimal import Decimal
 from pathlib import Path
 
 import yaml
@@ -46,41 +47,37 @@ def test_trainlab_baseline_derives_and_executes_all_supported_cases(tmp_path, mo
         run = response.json()
         assert run["status"] == "finished"
         assert run["counts"] == {
-            "PASS": 86,
-            "FAIL": 2,
+            "PASS": 104,
+            "FAIL": 4,
             "ERROR": 0,
-            "BLOCKED": 14,
+            "BLOCKED": 16,
             "INCONCLUSIVE": 0,
-            "SKIPPED": 24,
+            "SKIPPED": 2,
             "pending": 0,
         }
         assert Counter(case["reason"] for case in run["skipped"]) == {
-            "暂不支持状态机 sm.seat": 12,
-            "暂不支持状态机 sm.ticket": 2,
             "时钟驱动的非法事件，模型预期待修订": 2,
-            "暂不支持判定表用例": 8,
         }
         executions = client.get(f"/api/runs/{run['id']}/executions")
-        assert executions.status_code == 200 and len(executions.json()) == 102
+        assert executions.status_code == 200 and len(executions.json()) == 124
         results = {row["case_id"]: row for row in executions.json()}
         methods = {case["id"]: case["method"] for case in cases}
         assert Counter(
-            row["verdict"] for row in results.values() if methods[row["case_id"]] != "ST"
-        ) == {"PASS": 76, "BLOCKED": 3}
-        identity_blocked = [
-            row
+            row["verdict"] for row in results.values() if methods[row["case_id"]] in {"ECP", "BVA"}
+        ) == {"PASS": 79}
+        identity_requests = [
+            row["actual"]
             for row in results.values()
-            if row["case_id"].startswith("TC-dom.identity_valid-") and row["verdict"] == "BLOCKED"
+            if row["case_id"].startswith("TC-dom.identity_valid-")
+            and row["actual"]["http_status"] == 422
         ]
-        assert len(identity_blocked) == 3
-        assert all(row["actual"] is None for row in identity_blocked)
-        assert all(
-            "公开接口无法录入" in row["prep"]["failure"]["message"] for row in identity_blocked
-        )
-        assert {"长度不是18位", "前17位非数字", "末位非数字或X"} == {
-            row["prep"]["failure"]["message"].split("「")[1].split("」")[0]
-            for row in identity_blocked
-        }
+        assert {actual["error_code"] for actual in identity_requests} == {"ID_INVALID"}
+        assert {
+            entry["request"]["passenger_ids"][0]
+            for actual in identity_requests
+            for entry in actual["evidence"]
+            if entry["path"] == "/api/orders"
+        } == {8, 9, 10, 11}
         fields = {case["id"]: case["constraint"] for case in cases}
         assert {
             fields[row["case_id"]]
@@ -107,12 +104,50 @@ def test_trainlab_baseline_derives_and_executes_all_supported_cases(tmp_path, mo
         blocked_event = results["TC-sm.refund_request-ST-05"]
         assert blocked_event["verdict"] == "BLOCKED" and blocked_event["actual"] is None
         assert "无法单独施加退款结果" in blocked_event["prep"]["failure"]["message"]
+        for number, state in enumerate(("锁定", "已售", "可售", "可售"), 1):
+            row = results[f"TC-sm.seat-ST-{number:02}"]
+            assert row["verdict"] == "PASS"
+            assert row["actual"]["observed"]["seat.status"] == state
+        for number in (5, 6, 8, 9, 10):
+            row = results[f"TC-sm.seat-ST-{number:02}"]
+            assert row["verdict"] == "BLOCKED" and row["actual"] is None
+            assert row["prep"]["failure"]["kind"] == "precondition_unmet"
+        assert results["TC-sm.seat-ST-11"]["verdict"] == "PASS"
+        assert results["TC-sm.ticket-ST-01"]["actual"]["observed"]["ticket.status"] == "已退票"
+        assert results["TC-sm.ticket-ST-02"]["actual"]["error_code"] == "REFUND_NOT_ALLOWED"
+
+        table_cases = (
+            ("124.80", "7199", None),
+            ("124.80", "-1", None),
+            ("124.80", "11520", "0"),
+            ("1.50", "7199", "1.50"),
+            ("24.50", "7199", "2.00"),
+            ("124.80", "7199", "6.00"),
+            ("124.80", "2159", "12.50"),
+            ("124.80", "720", "25.00"),
+        )
+        for number, (fare, lead, fee) in enumerate(table_cases, 1):
+            row = results[f"TC-dt.refund_fee-DT-{number:02}"]
+            assert row["verdict"] == "PASS", row
+            assert row["prep"]["bindings"] == {"var.fare": fare, "var.refund_lead": lead}
+            if fee is None:
+                assert row["actual"]["error_code"] == "REFUND_NOT_ALLOWED"
+            else:
+                assert Decimal(row["actual"]["observed"]["refund.fee"]) == Decimal(fee)
         failures = {key: row for key, row in results.items() if row["verdict"] == "FAIL"}
-        assert set(failures) == {"TC-sm.refund_request-ST-10", "TC-sm.refund_request-ST-14"}
-        for row in failures.values():
+        assert set(failures) == {
+            "TC-sm.seat-ST-07",
+            "TC-sm.seat-ST-12",
+            "TC-sm.refund_request-ST-10",
+            "TC-sm.refund_request-ST-14",
+        }
+        for key, row in failures.items():
             assert row["expected"] == "out.invalid_transition"
-            assert row["actual"]["http_status"] == 422
-            assert row["actual"]["error_code"] == "REFUND_NOT_ALLOWED"
+            assert (row["actual"]["http_status"], row["actual"]["error_code"]) == (
+                (409, "ORDER_NOT_CANCELLABLE")
+                if key == "TC-sm.seat-ST-12"
+                else (422, "REFUND_NOT_ALLOWED")
+            )
             assert [defect["status"] for defect in row["defects"]] == ["待确认"]
 
 
@@ -157,7 +192,9 @@ def test_terminal_timeout_with_explicit_outcome_executes(tmp_path, monkeypatch):
         } == states
 
 
-def test_decision_table_source_is_validated_and_execution_is_skipped(tmp_path, monkeypatch):
+def test_decision_table_source_is_validated_and_unmappable_conditions_are_blocked(
+    tmp_path, monkeypatch
+):
     monkeypatch.setenv("VERILOOP_TRAINLAB_URL", "http://isolated-trainlab")
     app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
     lab = create_trainlab(str(tmp_path / "lab.db"), test_mode=True)
@@ -195,16 +232,25 @@ def test_decision_table_source_is_validated_and_execution_is_skipped(tmp_path, m
         ):
             app.dependency_overrides[get_deriver] = lambda invalid=invalid: lambda *_: [invalid]
             assert client.post(f"{url}/derivations").status_code == 500
-        app.dependency_overrides[get_deriver] = lambda: lambda *_: [case]
+        unmappable = {
+            **case,
+            "id": "TC-dt.refund_fee-DT-02",
+            "derivation": {"rule": "R2", "conditions": {"C4": "否", "C5": "是"}},
+            "derivation_key": "1123456789ab",
+        }
+        app.dependency_overrides[get_deriver] = lambda: lambda *_: [case, unmappable]
         derived = client.post(f"{url}/derivations")
         assert derived.status_code == 200, derived.text
         assert client.get(f"{url}/test-cases", params={"method": "DT"}).json() == derived.json()
-        response = client.post(f"{url}/runs", json={"case_ids": [case["id"]]})
+        response = client.post(f"{url}/runs")
         assert response.status_code == 201, response.text
         run = response.json()
-        assert run["status"] == "finished" and run["counts"]["SKIPPED"] == 1
-        assert run["skipped"] == [{"case_id": case["id"], "reason": "暂不支持判定表用例"}]
-        assert client.get(f"/api/runs/{run['id']}/executions").json() == []
+        assert run["status"] == "finished" and run["skipped"] == []
+        assert run["counts"]["PASS"] == run["counts"]["BLOCKED"] == 1
+        executions = client.get(f"/api/runs/{run['id']}/executions").json()
+        blocked = next(row for row in executions if row["case_id"] == unmappable["id"])
+        assert blocked["verdict"] == "BLOCKED" and blocked["actual"] is None
+        assert "C4=否、C5=是" in blocked["prep"]["failure"]["message"]
 
 
 def submit(client, model):

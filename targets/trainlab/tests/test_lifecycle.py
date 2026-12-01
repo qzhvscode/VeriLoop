@@ -250,7 +250,7 @@ def book_payload_same_station():
     }
 
 
-def test_cr002_seed_table_and_synthetic_identities(client):
+def test_seed_table_and_synthetic_identities(client):
     from sqlalchemy import select
     from sqlalchemy.orm import Session
 
@@ -295,10 +295,17 @@ def test_cr002_seed_table_and_synthetic_identities(client):
                 )
                 assert len(seats) == count and all(seat.price == Decimal(price) for seat in seats)
         passengers = list(session.scalars(select(Passenger).order_by(Passenger.id)))
-        assert len(passengers) == 8
+        assert [p.id for p in passengers] == list(range(1, 12))
         assert all(p.verified and identity_valid(p.identity) for p in passengers[:6])
         assert not passengers[6].verified and identity_valid(passengers[6].identity)
         assert passengers[7].verified and not identity_valid(passengers[7].identity)
+        assert all(p.verified and not identity_valid(p.identity) for p in passengers[8:])
+        short, bad_prefix, bad_suffix = (p.identity for p in passengers[8:])
+        assert len(short) == 17 and short.isdecimal()
+        assert len(bad_prefix) == 18 and not bad_prefix[:17].isdecimal()
+        assert bad_prefix[-1] in "0123456789X"
+        assert len(bad_suffix) == 18 and bad_suffix[:17].isdecimal()
+        assert bad_suffix[-1] not in "0123456789X"
 
 
 def test_pages_simulated_payment_and_refund(client):

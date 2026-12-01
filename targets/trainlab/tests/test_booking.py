@@ -326,7 +326,8 @@ def test_booking_page_fields_and_error_codes(client):
 
     parser = Labels()
     parser.feed(page)
-    assert len(parser.checkboxes) == 8 and parser.checkboxes <= parser.labels
+    assert parser.checkboxes == {f"passenger-{index}" for index in range(1, 12)}
+    assert parser.checkboxes <= parser.labels
     fields = {
         "account_id": "1",
         "number": "G7101",
