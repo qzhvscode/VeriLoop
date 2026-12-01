@@ -103,6 +103,8 @@ def install_impact_routes(app: FastAPI, engine: Engine | None) -> None:
             result = ImpactResult.model_validate(
                 analyzer(old_model, new_model, old_graph, old_cases, new_cases, depth)
             )
+            if not new_cases and not result.to_baseline:
+                result = result.model_copy(update={"to_baseline": id})
             defect_ids = {node.id for node in old_graph.nodes if node.kind == "defect"}
             if not defect_ids.issuperset(result.defects):
                 raise ValueError("影响分析返回了旧基线追溯图之外的缺陷")

@@ -6,7 +6,6 @@ import hashlib
 import logging
 import os
 from datetime import UTC, datetime
-from inspect import signature
 from uuid import uuid4
 
 import httpx
@@ -40,22 +39,7 @@ logger = logging.getLogger(__name__)
 
 
 def get_judge():
-    if "unclear_requirements" in signature(judge).parameters:
-        return judge
-
-    def legacy(
-        case: TestCase,
-        model: ConstraintModel,
-        prep: Prep,
-        actual: Actual | None,
-        unclear_requirements: frozenset[str],
-    ):
-        # Until T15.1 lands, the old oracle cannot safely judge cases needing clarification.
-        if not unclear_requirements.isdisjoint(case.requirements):
-            raise NotImplementedError
-        return judge(case, model, prep, actual)
-
-    return legacy
+    return judge
 
 
 def get_transport_factory():
