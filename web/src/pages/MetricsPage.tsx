@@ -129,6 +129,8 @@ export const MetricsPage: React.FC = () => {
   const [isLoadingMetrics, setIsLoadingMetrics] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [baselinesError, setBaselinesError] = useState<string | null>(null);
+  const [runsError, setRunsError] = useState<string | null>(null);
+  const [isRetryingRuns, setIsRetryingRuns] = useState(false);
   const [metricsError, setMetricsError] = useState<{ status?: number; message: string } | null>(
     null
   );
@@ -152,33 +154,68 @@ export const MetricsPage: React.FC = () => {
     [setSearchParams]
   );
 
-  // 加载基线度量与历史运行列表（listBaselineRuns 失败不影响主度量报告展示）
-  const loadMetricsData = useCallback(async (baselineId: string, runId: string | null) => {
+  // 单独加载或重试历史运行列表（失败时显式报错，绝不当成空列表）
+  const loadRunsList = useCallback(async (baselineId: string) => {
     try {
-      setIsLoadingMetrics(true);
-      setMetricsError(null);
-      const [metricsData, runsData] = await Promise.all([
-        getBaselineMetrics(baselineId, runId),
-        listBaselineRuns(baselineId).catch(() => [] as TestRun[]),
-      ]);
-      setMetrics(metricsData);
+      setIsRetryingRuns(true);
+      setRunsError(null);
+      const runsData = await listBaselineRuns(baselineId);
       setBaselineRuns(runsData);
     } catch (err: unknown) {
-      setMetrics(null);
-      if (err instanceof ApiError) {
-        setMetricsError({
-          status: err.status,
-          message: err.message || "加载度量报告失败",
-        });
-      } else {
-        setMetricsError({
-          message: err instanceof Error ? err.message : "加载度量报告失败",
-        });
-      }
+      setBaselineRuns([]);
+      setRunsError(err instanceof Error ? err.message : "运行列表加载失败");
     } finally {
-      setIsLoadingMetrics(false);
+      setIsRetryingRuns(false);
     }
   }, []);
+
+  // 加载基线度量与历史运行列表（两项独立处理失败状态）
+  const loadMetricsData = useCallback(
+    async (baselineId: string, runId: string | null) => {
+      try {
+        setIsLoadingMetrics(true);
+        setMetricsError(null);
+        setRunsError(null);
+
+        const [metricsRes, runsRes] = await Promise.allSettled([
+          getBaselineMetrics(baselineId, runId),
+          listBaselineRuns(baselineId),
+        ]);
+
+        if (runsRes.status === "fulfilled") {
+          setBaselineRuns(runsRes.value);
+          setRunsError(null);
+        } else {
+          setBaselineRuns([]);
+          setRunsError(
+            runsRes.reason instanceof Error
+              ? runsRes.reason.message
+              : "运行列表加载失败"
+          );
+        }
+
+        if (metricsRes.status === "fulfilled") {
+          setMetrics(metricsRes.value);
+        } else {
+          const err = metricsRes.reason;
+          setMetrics(null);
+          if (err instanceof ApiError) {
+            setMetricsError({
+              status: err.status,
+              message: err.message || "加载度量报告失败",
+            });
+          } else {
+            setMetricsError({
+              message: err instanceof Error ? err.message : "加载度量报告失败",
+            });
+          }
+        }
+      } finally {
+        setIsLoadingMetrics(false);
+      }
+    },
+    []
+  );
 
   // 加载选中模型的基线列表
   const loadModelBaselines = useCallback(
@@ -374,32 +411,53 @@ export const MetricsPage: React.FC = () => {
               </div>
             )}
 
-            {activeBaselineId && baselineRuns.length > 0 && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline bg-surface text-xs min-w-0 max-w-full">
-                <History className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
-                <label htmlFor="metrics-run-select" className="sr-only">
-                  选择统计运行记录
-                </label>
-                <select
-                  id="metrics-run-select"
-                  value={selectedRunId || ""}
-                  onChange={(e) => handleSelectRun(e.target.value)}
-                  className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer min-w-0 max-w-full truncate"
+            {activeBaselineId && runsError ? (
+              <div
+                role="alert"
+                title={runsError}
+                className="flex items-center gap-2 px-2.5 py-1 rounded-md border border-[#e2b4b9] dark:border-[#6e2a30] bg-[#f7dcdc]/60 dark:bg-[#45191d]/60 text-xs text-[#a1202d] dark:text-[#ff9b9b] shrink-0"
+              >
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="whitespace-nowrap">运行列表加载失败</span>
+                <button
+                  type="button"
+                  onClick={() => void loadRunsList(activeBaselineId)}
+                  disabled={isRetryingRuns}
+                  aria-label="重试加载运行列表"
+                  className="underline font-semibold text-ink hover:opacity-80 disabled:opacity-50 whitespace-nowrap"
                 >
-                  <option value="">默认最新已完成运行</option>
-                  {baselineRuns.map((run) => (
-                    <option key={run.id} value={run.id}>
-                      运行 #{run.id.slice(0, 8)} (
-                      {run.status === "finished"
-                        ? "已完成"
-                        : run.status === "aborted"
-                        ? "已中止"
-                        : "运行中"}
-                      )
-                    </option>
-                  ))}
-                </select>
+                  {isRetryingRuns ? "重试中..." : "重试"}
+                </button>
               </div>
+            ) : (
+              activeBaselineId &&
+              baselineRuns.length > 0 && (
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-hairline bg-surface text-xs min-w-0 max-w-full">
+                  <History className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
+                  <label htmlFor="metrics-run-select" className="sr-only">
+                    选择统计运行记录
+                  </label>
+                  <select
+                    id="metrics-run-select"
+                    value={selectedRunId || ""}
+                    onChange={(e) => handleSelectRun(e.target.value)}
+                    className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer min-w-0 max-w-full truncate"
+                  >
+                    <option value="">默认最新已完成运行</option>
+                    {baselineRuns.map((run) => (
+                      <option key={run.id} value={run.id}>
+                        运行 #{run.id.slice(0, 8)} (
+                        {run.status === "finished"
+                          ? "已完成"
+                          : run.status === "aborted"
+                          ? "已中止"
+                          : "运行中"}
+                        )
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )
             )}
 
             <button

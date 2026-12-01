@@ -388,4 +388,113 @@ describe("MetricsPage 页面测试 (T15.5 第 4 条 / SPEC-008)", () => {
     expect(metricsSpy).toHaveBeenCalledTimes(2);
     expect(container.textContent).toContain("96.15%");
   });
+
+  it("运行列表加载失败时在下拉框位置提示「运行列表加载失败」并提供重试，绝不当成空列表", async () => {
+    const runsMock: runsApi.TestRun[] = [
+      {
+        id: "run-curr-002",
+        baseline_id: "TL-B1",
+        mode: "deterministic",
+        target: "http://127.0.0.1:8100",
+        started_at: "2026-12-01T10:00:00Z",
+        finished_at: "2026-12-01T10:00:05Z",
+        status: "finished",
+        selected_case_ids: ["TC-1"],
+        corrected_count: 0,
+        counts: {
+          PASS: 1,
+          FAIL: 0,
+          ERROR: 0,
+          BLOCKED: 0,
+          INCONCLUSIVE: 0,
+          SKIPPED: 0,
+          pending: 0,
+        },
+        skipped: [],
+      },
+      {
+        id: "run-prev-001",
+        baseline_id: "TL-B1",
+        mode: "deterministic",
+        target: "http://127.0.0.1:8100",
+        started_at: "2026-12-01T09:00:00Z",
+        finished_at: "2026-12-01T09:00:05Z",
+        status: "finished",
+        selected_case_ids: ["TC-1"],
+        corrected_count: 0,
+        counts: {
+          PASS: 1,
+          FAIL: 0,
+          ERROR: 0,
+          BLOCKED: 0,
+          INCONCLUSIVE: 0,
+          SKIPPED: 0,
+          pending: 0,
+        },
+        skipped: [],
+      },
+    ];
+
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
+    const listRunsSpy = vi
+      .spyOn(runsApi, "listBaselineRuns")
+      .mockRejectedValueOnce(new ApiError("运行历史查询超时", 503))
+      .mockResolvedValueOnce(runsMock);
+    vi.spyOn(metricsApi, "getBaselineMetrics").mockResolvedValue({
+      baseline_id: "TL-B1",
+      run_id: "run-curr-002",
+      requirement_coverage: {
+        design: { covered: 25, total: 26, ratio: "0.9615", definition: "设计口径" },
+        execution: { covered: 1, total: 26, ratio: "0.0385", definition: "执行口径" },
+      },
+      method_coverage: [],
+      verdicts: {
+        PASS: 1,
+        FAIL: 0,
+        ERROR: 0,
+        BLOCKED: 0,
+        INCONCLUSIVE: 0,
+        SKIPPED: 0,
+        pending: 0,
+      },
+      verdicts_definition: "结论口径",
+      defects: {
+        created_in_run: 0,
+        open: 0,
+        by_status: { 待确认: 0, 已确认: 0, 已撤销: 0, 已关闭: 0 },
+        definition: "缺陷口径",
+      },
+      previous: null,
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/metrics"]}>
+          <MetricsPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 度量主数据照常展示，但运行下拉位置展示失败警示与重试按钮
+    expect(container.textContent).toContain("当前运行 #run-curr");
+    expect(container.textContent).toContain("运行列表加载失败");
+    expect(container.querySelector("#metrics-run-select")).toBeNull();
+
+    const retryRunsBtn = container.querySelector(
+      "button[aria-label='重试加载运行列表']"
+    ) as HTMLButtonElement;
+    expect(retryRunsBtn).not.toBeNull();
+    await act(async () => {
+      retryRunsBtn.click();
+    });
+    await flushPromises();
+
+    expect(listRunsSpy).toHaveBeenCalledTimes(2);
+    expect(container.textContent).not.toContain("运行列表加载失败");
+    const runSelect = container.querySelector("#metrics-run-select") as HTMLSelectElement;
+    expect(runSelect).not.toBeNull();
+    expect(runSelect.options.length).toBe(3); // 默认选项 + 2 条历史运行
+  });
 });
