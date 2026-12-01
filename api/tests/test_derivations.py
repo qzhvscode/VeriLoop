@@ -136,6 +136,56 @@ def test_terminal_timeout_with_explicit_outcome_executes(tmp_path, monkeypatch):
         } == states
 
 
+def test_decision_table_source_is_validated_and_execution_is_skipped(tmp_path, monkeypatch):
+    monkeypatch.setenv("VERILOOP_TRAINLAB_URL", "http://isolated-trainlab")
+    app = create_app(f"sqlite:///{tmp_path / 'api.db'}")
+    lab = create_trainlab(str(tmp_path / "lab.db"), test_mode=True)
+    model = load_yaml(Path("core/tests/golden/trainlab/model.yaml").read_text(encoding="utf8"))
+    table = next(item for item in model["decision_tables"] if item["id"] == "dt.refund_fee")
+    case = {
+        "id": "TC-dt.refund_fee-DT-01",
+        "method": "DT",
+        "constraint": table["id"],
+        "requirements": table["refines"],
+        "derivation": {"rule": "R1", "conditions": {"C1": "否"}},
+        "derivation_key": "0123456789ab",
+        "inputs": {},
+        "preconditions": [],
+        "expected": "out.reject_req_rfd_01",
+        "baseline": "TL-B1",
+    }
+    with TestClient(lab) as target, TestClient(app) as client:
+        app.dependency_overrides[get_transport_factory] = lambda: lambda _: nullcontext(target)
+        imported = submit(client, model)
+        assert imported.status_code == 201, imported.text
+        model_id = imported.json()["id"]
+        approve_all(client, model_id, model)
+        assert (
+            client.post(
+                f"/api/models/{model_id}/baselines", json={"id": "TL-B1", "approved_by": "test"}
+            ).status_code
+            == 201
+        )
+        url = "/api/baselines/TL-B1"
+        for invalid in (
+            {**case, "constraint": "dom.passenger_count"},
+            {**case, "requirements": list(reversed(case["requirements"]))},
+            {**case, "derivation": {"rule": "R1"}},
+        ):
+            app.dependency_overrides[get_deriver] = lambda invalid=invalid: lambda *_: [invalid]
+            assert client.post(f"{url}/derivations").status_code == 500
+        app.dependency_overrides[get_deriver] = lambda: lambda *_: [case]
+        derived = client.post(f"{url}/derivations")
+        assert derived.status_code == 200, derived.text
+        assert client.get(f"{url}/test-cases", params={"method": "DT"}).json() == derived.json()
+        response = client.post(f"{url}/runs", json={"case_ids": [case["id"]]})
+        assert response.status_code == 201, response.text
+        run = response.json()
+        assert run["status"] == "finished" and run["counts"]["SKIPPED"] == 1
+        assert run["skipped"] == [{"case_id": case["id"], "reason": "暂不支持判定表用例"}]
+        assert client.get(f"/api/runs/{run['id']}/executions").json() == []
+
+
 def submit(client, model):
     return client.post(
         "/api/models", content=yaml.safe_dump(model, allow_unicode=True).encode("utf8")

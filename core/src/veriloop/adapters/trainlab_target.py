@@ -110,6 +110,8 @@ class TrainLabTarget:
     @staticmethod
     def skip_reason(case: dict[str, Any]) -> str | None:
         """Describe unsupported cases before the runner creates execution records."""
+        if case["method"] == "DT":
+            return "暂不支持判定表用例"
         constraint = case["constraint"]
         if case["method"] == "ST":
             if constraint not in STATE_MACHINES:

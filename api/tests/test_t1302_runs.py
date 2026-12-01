@@ -14,7 +14,13 @@ from sqlalchemy.orm import Session
 from trainlab.app import create_app as create_lab
 from veriloop.model.codec import load_yaml
 from veriloop.model.execution import Verdict
-from veriloop_api.db.models import BaselineRow, DerivationRow, ExecutionRow, ModelRow
+from veriloop_api.db.models import (
+    BaselineRow,
+    DerivationRow,
+    ExecutionRow,
+    ModelRow,
+    RequirementRow,
+)
 from veriloop_api.db.models import TestCaseRow as CaseRow
 from veriloop_api.main import create_app
 from veriloop_api.runs import get_judge, get_transport_factory
@@ -121,6 +127,66 @@ def test_judge_injection_and_missing_cases(env):
     assert response.status_code == 201 and response.json()["counts"]["PASS"] == 1
 
 
+def test_empty_case_selection_finishes_without_executions(env):
+    _, client, _ = env
+    response = client.post("/api/baselines/TL-B1/runs", json={"case_ids": []})
+    assert response.status_code == 201
+    run = response.json()
+    assert run["status"] == "finished" and run["selected_case_ids"] == []
+    assert sum(run["counts"].values()) == 0
+    assert client.get(f"/api/runs/{run['id']}/executions").json() == []
+
+
+def test_unclear_requirements_are_scoped_and_captured_once_per_run(env):
+    app, client, _ = env
+    with Session(app.state.engine) as session, session.begin():
+        model = session.get(ModelRow, "model")
+        session.add(ModelRow(id="other", document=model.document))
+        session.flush()
+        session.add_all(
+            [
+                RequirementRow(model_id="model", item_id="REQ-ORD-01", text="one", status="需澄清"),
+                RequirementRow(model_id="model", item_id="REQ-ORD-02", text="two"),
+                RequirementRow(
+                    model_id="other", item_id="REQ-ORD-03", text="other", status="需澄清"
+                ),
+            ]
+        )
+        for case_id, requirement in (("p1", "REQ-ORD-01"), ("p6", "REQ-ORD-02")):
+            row = session.scalar(select(CaseRow).where(CaseRow.case_id == case_id))
+            row.content = {**row.content, "requirements": [requirement]}
+
+    seen = []
+
+    def oracle(case, _model, _prep, _actual, unclear_requirements):
+        seen.append(unclear_requirements)
+        if len(seen) == 1:
+            response = client.post(
+                "/api/models/model/requirements/REQ-ORD-02/clarification",
+                json={"question": "运行开始后再澄清"},
+            )
+            assert response.status_code == 200
+        unclear = not unclear_requirements.isdisjoint(case.requirements)
+        return Verdict(
+            verdict="INCONCLUSIVE" if unclear else "PASS",
+            reason="REQUIREMENT_UNCLEAR" if unclear else "test",
+            message="test",
+            checks=[],
+        )
+
+    app.dependency_overrides[get_judge] = lambda: oracle
+    first = client.post("/api/baselines/TL-B1/runs", json={"case_ids": ["p1", "p6"]})
+    assert first.status_code == 201
+    assert first.json()["counts"]["INCONCLUSIVE"] == 1
+    assert first.json()["counts"]["PASS"] == 1
+    assert seen == [frozenset({"REQ-ORD-01"})] * 2
+    second = client.post("/api/baselines/TL-B1/runs", json={"case_ids": ["p6"]})
+    assert second.status_code == 201 and second.json()["counts"]["INCONCLUSIVE"] == 1
+    assert seen[-1] == frozenset({"REQ-ORD-01", "REQ-ORD-02"})
+    execution = client.get(f"/api/runs/{second.json()['id']}/executions").json()[0]
+    assert execution["verdict_detail"]["reason"] == "REQUIREMENT_UNCLEAR"
+
+
 @pytest.mark.parametrize("case_id", ["p1", "r1"])
 def test_fixture_fare_does_not_come_from_trainlab(env, case_id):
     app, client, target = env
@@ -142,7 +208,7 @@ def test_fixture_fare_does_not_come_from_trainlab(env, case_id):
                 )
             return response
 
-    def oracle(_case, _model, prep, actual):
+    def oracle(_case, _model, prep, actual, _unclear):
         if case_id == "r1":
             assert prep.failure.kind == "precondition_unmet" and actual is None
             return Verdict(
