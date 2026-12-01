@@ -887,4 +887,56 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
     expect(container.textContent).toContain("PRECONDITION_UNMET");
     expect(container.textContent).toContain("退款处理中不可独立建立");
   });
+
+  it("左侧基线运行列表卡片展示 BLOCKED、INCONCLUSIVE 与 ERROR 等全部结论数量", async () => {
+    const mixedRun: runsApi.TestRun = {
+      id: "run-card-counts-1",
+      baseline_id: "TL-B1",
+      mode: "deterministic",
+      target: "http://127.0.0.1:8100",
+      started_at: "2026-12-01T10:00:00Z",
+      finished_at: "2026-12-01T10:00:05Z",
+      status: "finished",
+      selected_case_ids: Array.from({ length: 12 }, (_, i) => `TC-${i + 1}`),
+      corrected_count: 1,
+      counts: {
+        PASS: 2,
+        FAIL: 1,
+        ERROR: 1,
+        BLOCKED: 5,
+        INCONCLUSIVE: 2,
+        SKIPPED: 1,
+        pending: 0,
+      },
+      skipped: [{ case_id: "TC-12", reason: "暂不支持判定表用例" }],
+    };
+
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
+    vi.spyOn(runsApi, "listBaselineRuns").mockResolvedValue([mixedRun]);
+    vi.spyOn(runsApi, "listBaselineTestCases").mockResolvedValue([]);
+    vi.spyOn(runsApi, "getRun").mockResolvedValue(mixedRun);
+    vi.spyOn(runsApi, "getRunExecutions").mockResolvedValue([]);
+    vi.spyOn(defectsApi, "listDefects").mockResolvedValue([]);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/execution"]}>
+          <ExecutionPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    const runCardBtn = container.querySelector(
+      "button[aria-label*='查看运行 run-card']"
+    ) as HTMLButtonElement;
+    expect(runCardBtn).not.toBeNull();
+    expect(runCardBtn.textContent).toContain("FAIL 1");
+    expect(runCardBtn.textContent).toContain("PASS 2");
+    expect(runCardBtn.textContent).toContain("ERROR 1");
+    expect(runCardBtn.textContent).toContain("BLOCKED 5");
+    expect(runCardBtn.textContent).toContain("INCONCLUSIVE 2");
+    expect(runCardBtn.textContent).toContain("SKIPPED 1");
+  });
 });
