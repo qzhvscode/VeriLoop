@@ -169,6 +169,105 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ModelErrors'}
+  /api/models/{id}/outcomes:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    post:
+      summary: 在工作版本新增预期结果
+      description: >-
+        新增后校验整个模型（V1～V10）。已有同 ID 的预期结果返回 409。
+        校验通过后，在同一事务中保存工作版本和修改记录，历史基线快照保持原样。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OutcomeWrite'}
+      responses:
+        '201':
+          description: 已新增的预期结果及修改记录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelDefinitionEdit'}
+        '404': {description: 模型不存在}
+        '409': {description: 同 ID 的预期结果已存在}
+        '422': {$ref: '#/components/responses/ModelDefinitionInvalid'}
+  /api/models/{id}/outcomes/{outcome_id}:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    - name: outcome_id
+      in: path
+      required: true
+      schema: {type: string}
+    put:
+      summary: 替换工作版本中的预期结果
+      description: >-
+        请求体的预期结果 ID 须与路径一致。校验整个模型（V1～V10）后，
+        将直接引用此预期结果的字段域、判定表和状态机退回草稿。
+        引用包括字段域的有效及无效预期与划分预期、判定表动作、状态机转换和默认及专门的非法事件预期。
+        在同一事务中保存工作版本、条目评审状态和修改记录。
+        历史评审记录及基线快照保持原样。同内容重复提交时，不重置评审或新增修改记录。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OutcomeWrite'}
+      responses:
+        '200':
+          description: 当前预期结果及本次修改记录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelDefinitionEdit'}
+        '404': {description: 模型或预期结果不存在}
+        '422': {$ref: '#/components/responses/ModelDefinitionInvalid'}
+  /api/models/{id}/observations:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    post:
+      summary: 在工作版本新增观察量
+      description: >-
+        新增后校验整个模型（V1～V10）。已有同 ID 的观察量返回 409。
+        校验通过后，在同一事务中保存工作版本和修改记录，历史基线快照保持原样。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ObservationWrite'}
+      responses:
+        '201':
+          description: 已新增的观察量及修改记录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelDefinitionEdit'}
+        '404': {description: 模型不存在}
+        '409': {description: 同 ID 的观察量已存在}
+        '422': {$ref: '#/components/responses/ModelDefinitionInvalid'}
+  /api/models/{id}/observations/{observation_id}:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    - name: observation_id
+      in: path
+      required: true
+      schema: {type: string}
+    put:
+      summary: 替换工作版本中的观察量
+      description: >-
+        请求体的观察量 ID 须与路径一致。校验整个模型（V1～V10）后，
+        找出断言引用该观察量的全部预期结果，将引用这些预期结果的字段域、判定表和状态机退回草稿。
+        在同一事务中保存工作版本、条目评审状态和修改记录。
+        历史评审记录及基线快照保持原样。同内容重复提交时，不重置评审或新增修改记录。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ObservationWrite'}
+      responses:
+        '200':
+          description: 当前观察量及本次修改记录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelDefinitionEdit'}
+        '404': {description: 模型或观察量不存在}
+        '422': {$ref: '#/components/responses/ModelDefinitionInvalid'}
   /api/models/{id}/requirements:
     get:
       summary: 列出当前工作版本需求及澄清状态
@@ -756,7 +855,60 @@ components:
       required: true
       schema:
         type: string
+  responses:
+    ModelDefinitionInvalid:
+      description: 请求格式、路径与内容 ID 一致性或模型 V1～V10 校验失败。本次修改不落库。
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ModelErrors'}
   schemas:
+    OutcomeWrite:
+      type: object
+      additionalProperties: false
+      required: [changed_by, content]
+      properties:
+        changed_by: {type: string, minLength: 1, pattern: '\S', description: 提交者姓名或标识}
+        content: {$ref: '#/components/schemas/Outcome'}
+    ObservationWrite:
+      type: object
+      additionalProperties: false
+      required: [changed_by, content]
+      properties:
+        changed_by: {type: string, minLength: 1, pattern: '\S', description: 提交者姓名或标识}
+        content: {$ref: '#/components/schemas/Observation'}
+    ModelDefinition:
+      oneOf:
+      - $ref: '#/components/schemas/Outcome'
+      - $ref: '#/components/schemas/Observation'
+    ModelDefinitionChange:
+      type: object
+      required: [id, changed_by, changed_at, operation, before, after]
+      properties:
+        id: {type: string, description: 修改记录 ID}
+        changed_by: {type: string}
+        changed_at: {type: string, format: date-time, description: 服务端记录的 UTC 时间}
+        operation: {type: string, enum: [create, update]}
+        before:
+          oneOf:
+          - $ref: '#/components/schemas/ModelDefinition'
+          - {type: 'null'}
+          description: 修改前的内容。新增时为 null。
+        after: {$ref: '#/components/schemas/ModelDefinition'}
+    ModelDefinitionEdit:
+      type: object
+      required: [content, affected_item_ids, change]
+      properties:
+        content: {$ref: '#/components/schemas/ModelDefinition'}
+        affected_item_ids:
+          type: array
+          uniqueItems: true
+          items: {type: string}
+          description: 受本次修改影响的约束条目 ID，去重并按 ID 排序。新增或内容未变时为空。
+        change:
+          oneOf:
+          - $ref: '#/components/schemas/ModelDefinitionChange'
+          - {type: 'null'}
+          description: 本次保存的修改记录。内容未变时为 null。
     ModelErrors:
       type: object
       required: [errors]
