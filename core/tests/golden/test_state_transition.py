@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from veriloop.design.decision_table import derive_decision_tables
 from veriloop.design.derive import derive
 from veriloop.design.ecp_bva import derive_ecp_bva
 from veriloop.design.state_transition import derive_state_transitions
@@ -70,4 +71,4 @@ def test_all_trainlab_state_event_pairs_and_composed_order(model):
         )
     ecp_bva = derive_ecp_bva(model, "TL-B1")
     assert len(ecp_bva) == 79
-    assert derive(model, "TL-B1") == ecp_bva + cases
+    assert derive(model, "TL-B1") == ecp_bva + cases + derive_decision_tables(model, "TL-B1")
