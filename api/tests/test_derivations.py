@@ -37,9 +37,10 @@ def test_trainlab_baseline_derives_and_executes_all_supported_cases(tmp_path, mo
         derived = client.post("/api/baselines/TL-B1/derivations")
         assert derived.status_code == 200
         cases = [row["test_case"] for row in derived.json()]
-        assert len(cases) == 118
+        assert len(cases) == 126
         assert all(case["method"] in {"ECP", "BVA"} for case in cases[:79])
-        assert all(case["method"] == "ST" for case in cases[79:])
+        assert all(case["method"] == "ST" for case in cases[79:118])
+        assert all(case["method"] == "DT" for case in cases[118:])
         response = client.post("/api/baselines/TL-B1/runs")
         assert response.status_code == 201
         run = response.json()
@@ -50,7 +51,7 @@ def test_trainlab_baseline_derives_and_executes_all_supported_cases(tmp_path, mo
             "ERROR": 0,
             "BLOCKED": 11,
             "INCONCLUSIVE": 0,
-            "SKIPPED": 69,
+            "SKIPPED": 77,
             "pending": 0,
         }
         assert Counter(case["reason"] for case in run["skipped"]) == {
@@ -58,6 +59,7 @@ def test_trainlab_baseline_derives_and_executes_all_supported_cases(tmp_path, mo
             "暂不支持状态机 sm.seat": 12,
             "暂不支持状态机 sm.ticket": 2,
             "时钟驱动的非法事件，模型预期待修订": 2,
+            "暂不支持判定表用例": 8,
         }
         executions = client.get(f"/api/runs/{run['id']}/executions")
         assert executions.status_code == 200 and len(executions.json()) == 49
