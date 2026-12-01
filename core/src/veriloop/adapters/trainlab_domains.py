@@ -6,12 +6,13 @@ from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Protocol
 
+from veriloop.adapters.trainlab import PassengerFixture
 from veriloop.adapters.trainlab_fixtures import (
     BOOKING_FIXTURE,
     DEPARTURE,
     G7101_FARES,
     G7101_SEATS,
-    INVALID_CHECKSUM_PASSENGER_ID,
+    IDENTITY_INVALID_PASSENGERS,
     NOW,
     STATE_PASSENGER_IDS,
     UNVERIFIED_PASSENGER_ID,
@@ -97,7 +98,8 @@ def _violates(value: str) -> bool:
     return value == "违反"
 
 
-def _clock(step: Step, when: datetime) -> None:
+def set_case_clock(step: Step, when: datetime) -> None:
+    """Set and verify the controlled clock without using it as a business response."""
     result = step("设置用例时钟", "post", "/__test__/clock", {"set_time": when.isoformat()})
     if not isinstance(result, dict) or result.get("now") != when.isoformat():
         raise PrepProblem("设置用例时钟", "environment_error", "时钟响应不匹配")
@@ -119,8 +121,8 @@ def query_fixture(case: TestCase, value: str) -> QueryFixture:
     return QueryFixture(_query(seed.origin, destination, day))
 
 
-def _booking_payload(passengers: tuple[int, ...]) -> dict:
-    seed = BOOKING_FIXTURE
+def booking_payload(passengers: tuple[int, ...], seed: PassengerFixture = BOOKING_FIXTURE) -> dict:
+    """Build a booking request from a declared seed fixture."""
     return {
         "account_id": seed.account_id,
         "number": seed.number,
@@ -149,9 +151,21 @@ def _matching_run(body, params: dict) -> dict | None:
     )
 
 
+def seed_query() -> dict:
+    """Return the public query for the selected G7101 seed run."""
+    return _query(BOOKING_FIXTURE.origin, BOOKING_FIXTURE.destination, BOOKING_FIXTURE.travel_date)
+
+
+def seed_availability(body) -> dict:
+    """Read the availability represented by the public G7101 query response."""
+    run = _matching_run(body, seed_query())
+    availability = run.get("available") if run else None
+    return availability if isinstance(availability, dict) else {}
+
+
 def booking_fixture(case: TestCase, value: str, prep: Prep, step: Step) -> BookingRequest:
     """Prepare booking requests independently of the model's expected result."""
-    payload = _booking_payload(STATE_PASSENGER_IDS)
+    payload = booking_payload(STATE_PASSENGER_IDS)
     passenger = STATE_PASSENGER_IDS[0]
     before = None
     match case.constraint:
@@ -169,8 +183,8 @@ def booking_fixture(case: TestCase, value: str, prep: Prep, step: Step) -> Booki
             if _violates(value):
                 payload["passenger_ids"] = [UNVERIFIED_PASSENGER_ID]
         case "dom.identity_valid":
-            if value == "校验码错误":
-                payload["passenger_ids"] = [INVALID_CHECKSUM_PASSENGER_ID]
+            if value in IDENTITY_INVALID_PASSENGERS:
+                payload["passenger_ids"] = [IDENTITY_INVALID_PASSENGERS[value]]
             elif value != "18位格式和校验码正确":
                 raise _blocked(
                     "证件号夹具",
@@ -182,7 +196,7 @@ def booking_fixture(case: TestCase, value: str, prep: Prep, step: Step) -> Booki
                 if not isinstance(pending, dict) or pending.get("status") != "待支付":
                     raise _blocked("建立同车次待支付订单", "未建立重复订票的前置订单")
         case "dom.sales_lead":
-            _clock(step, DEPARTURE - timedelta(minutes=_integer(value)))
+            set_case_clock(step, DEPARTURE - timedelta(minutes=_integer(value)))
         case "dom.seat_margin":
             # REQ-ORD-10：§8 G7101 商务座 2 席，使余量 2 - n 等于用例取值。
             payload["seat_class"] = "商务座"
@@ -217,9 +231,9 @@ def amount_diff(value: str) -> Decimal:
     raise _blocked("支付差额", f"须提供精确到分的有限金额：{value!r}")
 
 
-def refund_fixture(value: str, ticket_id: int, step: Step) -> RefundRequest:
+def refund_fixture(ticket_id: int, step: Step, *, previously_refunded: bool) -> RefundRequest:
     """Prepare a valid or previously refunded ticket for REQ-RFD-01."""
-    if _violates(value):
+    if previously_refunded:
         step("预先退票", "post", f"/api/tickets/{ticket_id}/refund")
         actual = step("核对已退票状态", "get", "/__test__/observations", {"ticket_id": ticket_id})
         if not isinstance(actual, dict) or actual.get("ticket_status") != "已退票":
@@ -227,7 +241,8 @@ def refund_fixture(value: str, ticket_id: int, step: Step) -> RefundRequest:
     return RefundRequest(ticket_id)
 
 
-def _observations(send: Send, params: dict) -> dict:
+def read_observations(send: Send, params: dict) -> dict:
+    """Read the test-mode observation payload and retain the call as evidence."""
     result = send("GET", "/__test__/observations", params)
     return (
         result.response if result.status_code == 200 and isinstance(result.response, dict) else {}
@@ -281,7 +296,7 @@ def _observe_booking(fixture: BookingRequest, send: Send) -> tuple[Evidence, dic
         except (ValueError, TypeError):
             pass
     if isinstance(body.get("id"), int):
-        locked = _observations(send, {"order_id": body["id"]}).get("locked_seat_count")
+        locked = read_observations(send, {"order_id": body["id"]}).get("locked_seat_count")
         if type(locked) is int:
             observed["order.locked_seat_count_diff"] = str(locked - len(payload["passenger_ids"]))
     if fixture.available_before is not None:
@@ -299,17 +314,21 @@ def _observe_booking(fixture: BookingRequest, send: Send) -> tuple[Evidence, dic
 
 def _observe_refund(fixture: RefundRequest, send: Send) -> tuple[Evidence, dict]:
     params = {"ticket_id": fixture.ticket_id}
-    before = _observations(send, params)
+    before = read_observations(send, params)
     result = send("POST", f"/api/tickets/{fixture.ticket_id}/refund")
-    after = _observations(send, params)
+    after = read_observations(send, params)
     observed = {}
     for key, name in (("ticket_status", "ticket.status"), ("seat_status", "seat.status")):
         if key in after:
-            observed[name] = after[key]
+            observed[name] = None if after[key] is None else str(after[key])
     previous, current = before.get("refund_request_count"), after.get("refund_request_count")
     if type(previous) is int and type(current) is int:
         observed["refund.new_request_count"] = str(current - previous)
     if isinstance(result.response, dict):
+        for key in ("fee", "amount"):
+            if key in result.response:
+                value = result.response[key]
+                observed[f"refund.{key}"] = None if value is None else str(value)
         with suppress(KeyError, TypeError, InvalidOperation):
             observed["refund.amount_plus_fee"] = str(
                 Decimal(result.response["amount"]) + Decimal(result.response["fee"])

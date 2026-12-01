@@ -23,16 +23,21 @@ def seed(engine, now: datetime) -> None:
     randomizer = random.Random(901)
     with Session(engine) as session, session.begin():
         session.add(Account(id=1, username="演示用户"))
-        for index in range(1, 9):
+        for index in range(1, 12):
             prefix = f"00000020000101{index:03d}"
             checksum = CHECKS[sum(int(c) * w for c, w in zip(prefix, WEIGHTS, strict=True)) % 11]
+            identity = {
+                8: prefix + ("0" if checksum != "0" else "1"),
+                9: prefix,
+                10: "A" + prefix[1:] + checksum,
+                11: prefix + "A",
+            }.get(index, prefix + checksum)
             session.add(
                 Passenger(
                     id=index,
                     account_id=1,
                     name=f"示例乘车人{index}",
-                    identity=prefix
-                    + (("0" if checksum != "0" else "1") if index == 8 else checksum),
+                    identity=identity,
                     verified=index != 7,
                 )
             )
