@@ -98,7 +98,13 @@ def _response_check(kind, op, expected, actual, passed):
     )
 
 
-def judge(case: TestCase, model: ConstraintModel, prep: Prep, actual: Actual | None) -> Verdict:
+def judge(
+    case: TestCase,
+    model: ConstraintModel,
+    prep: Prep,
+    actual: Actual | None,
+    unclear_requirements: frozenset[str] = frozenset(),
+) -> Verdict:
     """Judge recorded evidence without consulting the system under test."""
     if prep.status == "ready" and actual is None:
         raise ValueError("准备成功时必须提供执行结果")
@@ -108,6 +114,14 @@ def judge(case: TestCase, model: ConstraintModel, prep: Prep, actual: Actual | N
             verdict="INCONCLUSIVE",
             reason="NO_ORACLE",
             message=f"找不到预期结果 {case.expected}",
+            checks=[],
+        )
+    unclear = sorted(unclear_requirements.intersection(case.requirements))
+    if unclear:
+        return Verdict(
+            verdict="INCONCLUSIVE",
+            reason="REQUIREMENT_UNCLEAR",
+            message=f"需求需澄清：{', '.join(unclear)}",
             checks=[],
         )
     if prep.status == "failed":
