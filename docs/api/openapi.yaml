@@ -268,6 +268,25 @@ paths:
               schema: {$ref: '#/components/schemas/ModelDefinitionEdit'}
         '404': {description: 模型或观察量不存在}
         '422': {$ref: '#/components/responses/ModelDefinitionInvalid'}
+  /api/models/{id}/definition-changes:
+    get:
+      summary: 查询当前模型的预期结果与观察量修改历史
+      parameters:
+      - $ref: '#/components/parameters/ModelId'
+      - name: target_id
+        in: query
+        required: false
+        description: 只返回此预期结果或观察量的修改记录。
+        schema: {type: string}
+      responses:
+        '200':
+          description: 记录按时间倒序排列。同一时间的记录按写入顺序倒序排列。没有匹配记录时返回空数组。
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ModelDefinitionChange'}
+        '404': {description: 模型不存在}
   /api/models/{id}/requirements:
     get:
       summary: 列出当前工作版本需求及澄清状态
@@ -882,9 +901,11 @@ components:
       - $ref: '#/components/schemas/Observation'
     ModelDefinitionChange:
       type: object
-      required: [id, changed_by, changed_at, operation, before, after]
+      required: [id, target_id, kind, changed_by, changed_at, operation, before, after]
       properties:
         id: {type: string, description: 修改记录 ID}
+        target_id: {type: string, description: 修改的预期结果或观察量 ID}
+        kind: {type: string, enum: [outcome, observation]}
         changed_by: {type: string}
         changed_at: {type: string, format: date-time, description: 服务端记录的 UTC 时间}
         operation: {type: string, enum: [create, update]}
