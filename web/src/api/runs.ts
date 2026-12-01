@@ -166,6 +166,8 @@ export interface BaselineTestCaseItem {
     requirements: string[];
     expected: string;
     baseline: string;
+    preconditions?: string[];
+    derivation?: Record<string, unknown>;
   };
   outcome: Outcome;
 }

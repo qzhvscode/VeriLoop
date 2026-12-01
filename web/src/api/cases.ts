@@ -18,12 +18,36 @@ export interface BvaDerivation {
   sources: BvaSource[];
 }
 
+/**
+ * 判定表 (DT) 推导依据（对齐 SPEC-006 §5）
+ */
+export interface DtDerivation {
+  rule: string;
+  conditions: Record<string, string>;
+}
+
+/**
+ * 状态转换 (ST) 推导依据（对齐 SPEC-005 §4）
+ */
+export interface StDerivation {
+  kind: "transition" | "illegal_event";
+  state: string;
+  event: string;
+  transition?: string;
+  refines?: string[];
+}
+
 export interface TestCase {
   id: string;
   method: TestMethod | string;
   constraint: string;
   requirements: string[];
-  derivation: EcpDerivation | BvaDerivation | Record<string, unknown>;
+  derivation:
+    | EcpDerivation
+    | BvaDerivation
+    | DtDerivation
+    | StDerivation
+    | Record<string, unknown>;
   derivation_key: string;
   inputs: Record<string, string>;
   preconditions: string[];

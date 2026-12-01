@@ -6,6 +6,7 @@ import { RequirementsPage } from "@/pages/RequirementsPage";
 import { TestDesignPage } from "@/pages/TestDesignPage";
 import { ExecutionPage } from "@/pages/ExecutionPage";
 import { TraceabilityPage } from "@/pages/TraceabilityPage";
+import { ImpactAnalysisPage } from "@/pages/ImpactAnalysisPage";
 import { MetricsPage } from "@/pages/MetricsPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 
@@ -42,6 +43,7 @@ export const App: React.FC = () => {
         <Route path="test-design" element={<TestDesignPage />} />
         <Route path="execution" element={<ExecutionPage />} />
         <Route path="traceability" element={<TraceabilityPage />} />
+        <Route path="impact" element={<ImpactAnalysisPage />} />
         <Route path="metrics" element={<MetricsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

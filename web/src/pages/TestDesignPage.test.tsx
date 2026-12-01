@@ -196,4 +196,145 @@ describe("TestDesignPage 组件测试 (T12.3 / SPEC-002)", () => {
     expect(container.textContent).toContain("重试推导接口");
     expect(container.textContent).toContain("SPEC-002");
   });
+
+  it("加载包含 DT 与 ST 用例时在列表和详情展示前置状态、事件及快照条件文字，并在快照失败时提示重试", async () => {
+    const derivedBaseline: modelsApi.BaselineSummary = {
+      ...mockBaseline,
+      derived: true,
+      derived_at: "2026-11-30T10:00:00Z",
+    };
+
+    const stAndDtCases: casesApi.DerivedCase[] = [
+      {
+        test_case: {
+          id: "TC-sm.order-ST-01",
+          method: "ST",
+          constraint: "sm.order",
+          requirements: ["REQ-PAY-05"],
+          derivation: {
+            kind: "transition",
+            transition: "T1",
+            state: "待支付",
+            event: "支付回执",
+          },
+          derivation_key: "st-01",
+          inputs: {},
+          preconditions: ["sm.order: 待支付"],
+          expected: "out.sm_order_t1",
+          baseline: "TL-B1",
+        },
+        outcome: {
+          id: "out.sm_order_t1",
+          kind: "accept",
+          http_status: 200,
+          error_code: null,
+        },
+      },
+      {
+        test_case: {
+          id: "TC-dt.refund_fee-DT-01",
+          method: "DT",
+          constraint: "dt.refund_fee",
+          requirements: ["REQ-RFD-01"],
+          derivation: {
+            rule: "R1",
+            conditions: { C1: "否" },
+          },
+          derivation_key: "dt-01",
+          inputs: {},
+          preconditions: [],
+          expected: "out.reject_req_rfd_01",
+          baseline: "TL-B1",
+        },
+        outcome: {
+          id: "out.reject_req_rfd_01",
+          kind: "reject",
+          http_status: 422,
+          error_code: "NOT_REFUNDABLE",
+        },
+      },
+    ];
+
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([derivedBaseline]);
+    vi.spyOn(casesApi, "getTestCases").mockResolvedValue(stAndDtCases);
+    const getBaselineSpy = vi
+      .spyOn(modelsApi, "getBaseline")
+      .mockRejectedValueOnce(new ApiError("快照服务忙", 503))
+      .mockResolvedValueOnce({
+        id: "TL-B1",
+        parent: null,
+        created_at: "2026-11-01T10:30:00Z",
+        approved_by: "演示数据",
+        change_request: null,
+        content_hash: "hash123",
+        snapshot: {
+          requirements: [{ id: "REQ-RFD-01", text: "退票条件校验" }],
+          variables: [],
+          domains: [],
+          decision_tables: [
+            {
+              id: "dt.refund_fee",
+              refines: ["REQ-RFD-01"],
+              origin: { kind: "manual" },
+              review: { status: "approved" },
+              excerpt: "退票规则",
+              conditions: [{ id: "C1", text: "订单是否允许退票", values: ["是", "否"] }],
+              actions: [],
+              rules: [],
+            },
+          ],
+          state_machines: [],
+          outcomes: [{ id: "out.reject_req_rfd_01", kind: "reject" }],
+          observations: [],
+        },
+      });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/test-design"]}>
+          <TestDesignPage />
+        </MemoryRouter>
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // 列表项展示 ST 前置状态/事件与 DT 规则摘要
+    expect(container.textContent).toContain("前置: 待支付 · 事件: 支付回执");
+    expect(container.textContent).toContain("规则 R1 · 1 项条件");
+    // 默认选中第一条 ST 用例详情
+    expect(container.textContent).toContain("有效状态迁移");
+
+    // 切换到 DT 用例，首次快照失败应提示报错与重试按钮
+    const dtCard = Array.from(container.querySelectorAll("[role='button']")).find((el) =>
+      el.textContent?.includes("TC-dt.refund_fee-DT-01")
+    ) as HTMLElement;
+    expect(dtCard).not.toBeUndefined();
+    await act(async () => {
+      dtCard.click();
+    });
+
+    expect(container.textContent).toContain("基线快照加载失败");
+    const retryBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("重试加载条件说明")
+    ) as HTMLButtonElement;
+    expect(retryBtn).not.toBeUndefined();
+
+    // 点击重试后加载出快照中的条件说明文字
+    await act(async () => {
+      retryBtn.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(getBaselineSpy).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("订单是否允许退票");
+    expect(container.textContent).not.toContain("基线快照加载失败");
+  });
 });

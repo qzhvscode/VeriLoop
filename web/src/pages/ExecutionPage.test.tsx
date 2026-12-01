@@ -733,4 +733,158 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
     expect(container.textContent).toContain("本次运行缺陷 (0)");
     expect(container.textContent).toContain("本次运行暂无符合条件的缺陷");
   });
+
+  it("执行页展示状态转换用例的准备步骤，并在 BLOCKED 时醒目显示阻塞原因", async () => {
+    const stRun: runsApi.TestRun = {
+      id: "run-st-blocked-1",
+      baseline_id: "TL-B1",
+      mode: "deterministic",
+      target: "http://127.0.0.1:8100",
+      started_at: "2026-11-30T10:00:00Z",
+      finished_at: "2026-11-30T10:00:04Z",
+      status: "finished",
+      selected_case_ids: ["TC-sm.order-ST-01", "TC-sm.refund_request-ST-05"],
+      corrected_count: 0,
+      counts: {
+        PASS: 1,
+        FAIL: 0,
+        ERROR: 0,
+        BLOCKED: 1,
+        INCONCLUSIVE: 0,
+        SKIPPED: 0,
+        pending: 0,
+      },
+      skipped: [],
+    };
+
+    const stCases: runsApi.BaselineTestCaseItem[] = [
+      {
+        test_case: {
+          id: "TC-sm.order-ST-01",
+          method: "ST",
+          constraint: "sm.order",
+          requirements: ["REQ-PAY-05"],
+          expected: "out.sm_order_t1",
+          baseline: "TL-B1",
+          preconditions: ["sm.order: 待支付"],
+          derivation: { kind: "transition", transition: "T1", state: "待支付", event: "支付回执" },
+        },
+        outcome: { id: "out.sm_order_t1", kind: "accept" },
+      },
+      {
+        test_case: {
+          id: "TC-sm.refund_request-ST-05",
+          method: "ST",
+          constraint: "sm.refund_request",
+          requirements: ["REQ-RFD-03"],
+          expected: "out.sm_refund_t5",
+          baseline: "TL-B1",
+          preconditions: ["sm.refund_request: 退款处理中"],
+          derivation: { kind: "transition", transition: "T5", state: "退款处理中", event: "退款成功" },
+        },
+        outcome: { id: "out.sm_refund_t5", kind: "accept" },
+      },
+    ];
+
+    const execPass: runsApi.ExecutionRecord = {
+      id: "exec-st-pass",
+      run_id: stRun.id,
+      case_id: "TC-sm.order-ST-01",
+      expected: "out.sm_order_t1",
+      started_at: "2026-11-30T10:00:00Z",
+      finished_at: "2026-11-30T10:00:01Z",
+      prep: {
+        status: "ready",
+        steps: [
+          { name: "登录购票账户", ok: true, detail: "HTTP 200" },
+          { name: "下单建立待支付订单", ok: true, detail: "HTTP 201" },
+        ],
+        bindings: { order_id: "ORD-1001" },
+        failure: null,
+      },
+      actual: { transport: "ok", http_status: 200, error_code: null, observed: {}, evidence: [] },
+      verdict: "PASS",
+      verdict_detail: { verdict: "PASS", reason: "OK", message: "状态迁移与观察值均符合预期", checks: [] },
+      corrected_verdict: null,
+      correction_reason: null,
+      corrected_by: null,
+      corrected_at: null,
+      defects: [],
+    };
+
+    const execBlocked: runsApi.ExecutionRecord = {
+      id: "exec-st-blocked",
+      run_id: stRun.id,
+      case_id: "TC-sm.refund_request-ST-05",
+      expected: "out.sm_refund_t5",
+      started_at: "2026-11-30T10:00:02Z",
+      finished_at: "2026-11-30T10:00:03Z",
+      prep: {
+        status: "failed",
+        steps: [
+          { name: "准备退款前置状态", ok: false, detail: "不可独立停留在退款处理中" },
+        ],
+        bindings: {},
+        failure: {
+          step: "准备退款前置状态",
+          kind: "precondition_unmet",
+          message: "退款处理中不可独立建立，提交或重试会立即处理结果",
+        },
+      },
+      actual: null,
+      verdict: "BLOCKED",
+      verdict_detail: {
+        verdict: "BLOCKED",
+        reason: "PRECONDITION_UNMET",
+        message: "前置状态「退款处理中」无法建立，无法触发目标事件",
+        checks: [],
+      },
+      corrected_verdict: null,
+      correction_reason: null,
+      corrected_by: null,
+      corrected_at: null,
+      defects: [],
+    };
+
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
+    vi.spyOn(runsApi, "listBaselineRuns").mockResolvedValue([stRun]);
+    vi.spyOn(runsApi, "listBaselineTestCases").mockResolvedValue(stCases);
+    vi.spyOn(runsApi, "getRun").mockResolvedValue(stRun);
+    vi.spyOn(runsApi, "getRunExecutions").mockResolvedValue([execPass, execBlocked]);
+    vi.spyOn(defectsApi, "listDefects").mockResolvedValue([]);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/execution"]}>
+          <ExecutionPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 列表摘要展示 ST 准备步数及 BLOCKED 阻塞原因
+    expect(container.textContent).toContain("准备 2 步");
+    expect(container.textContent).toContain("准备 1 步");
+    expect(container.textContent).toContain("阻塞原因: 前置状态「退款处理中」无法建立");
+
+    // 选中 PASS 状态转换用例：显示状态转换上下文与带序号的准备步骤
+    expect(container.textContent).toContain("状态转换上下文");
+    expect(container.textContent).toContain("支付回执");
+    expect(container.textContent).toContain("登录购票账户");
+    expect(container.textContent).toContain("下单建立待支付订单");
+
+    // 点击切换到 BLOCKED 执行记录，显示专用的 BLOCKED 原因说明与失败步骤
+    const blockedBtn = container.querySelector(
+      "button[aria-label='展开用例 TC-sm.refund_request-ST-05 执行证据']"
+    ) as HTMLButtonElement;
+    expect(blockedBtn).not.toBeNull();
+    await act(async () => {
+      blockedBtn.click();
+    });
+
+    expect(container.textContent).toContain("执行被阻塞（BLOCKED）：前置条件无法满足");
+    expect(container.textContent).toContain("PRECONDITION_UNMET");
+    expect(container.textContent).toContain("退款处理中不可独立建立");
+  });
 });

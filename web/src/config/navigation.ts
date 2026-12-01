@@ -4,6 +4,7 @@ import {
   FlaskConical,
   PlayCircle,
   Network,
+  GitCompareArrows,
   BarChart3,
   type LucideIcon,
 } from "lucide-react";
@@ -47,8 +48,15 @@ export const NAV_ITEMS: NavItemConfig[] = [
   {
     path: "/traceability",
     name: "追溯图谱",
-    description: "全链路双向图谱与变更影响分析",
+    description: "全链路双向图谱与覆盖缺口",
     icon: Network,
+    badge: "M3",
+  },
+  {
+    path: "/impact",
+    name: "影响分析",
+    description: "基线变更差异、影响路径与回归",
+    icon: GitCompareArrows,
     badge: "M3",
   },
   {

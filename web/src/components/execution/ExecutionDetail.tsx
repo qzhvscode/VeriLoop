@@ -14,11 +14,14 @@ import {
   Bug,
   ArrowRight,
   Loader2,
+  Lock,
+  GitCommitHorizontal,
 } from "lucide-react";
 import {
   type ExecutionRecord,
   type Evidence,
   type CorrectableVerdict,
+  type BaselineTestCaseItem,
 } from "@/api/runs";
 import { type Defect, type CorrectExecutionPayload } from "@/api/defects";
 import { VERDICT_CONFIG } from "@/design-tokens/tokens";
@@ -28,6 +31,7 @@ import { DefectStatusBadge } from "./DefectStatusBadge";
 
 export interface ExecutionDetailProps {
   execution: ExecutionRecord | null;
+  testCase?: BaselineTestCaseItem["test_case"] | null;
   relatedDefects?: Defect[];
   defaultCorrectedBy?: string;
   onCorrectVerdict?: (
@@ -138,6 +142,7 @@ const renderCheckResultIcon = (result: "pass" | "fail" | "unknown") => {
  */
 export const ExecutionDetail: React.FC<ExecutionDetailProps> = ({
   execution,
+  testCase = null,
   relatedDefects = [],
   defaultCorrectedBy = "",
   onCorrectVerdict,
@@ -197,6 +202,15 @@ export const ExecutionDetail: React.FC<ExecutionDetailProps> = ({
   } = execution;
 
   const canCorrect = Boolean(verdict && !corrected_verdict && onCorrectVerdict);
+  const effectiveVerdict = corrected_verdict ?? verdict;
+  const stDeriv =
+    testCase?.method === "ST" && testCase.derivation && typeof testCase.derivation === "object"
+      ? (testCase.derivation as { state?: string; event?: string; transition?: string; kind?: string })
+      : null;
+  const blockedReasonText =
+    effectiveVerdict === "BLOCKED"
+      ? verdict_detail?.message || prep?.failure?.message || verdict_detail?.reason || null
+      : null;
 
   // 将 Execution.defects（简明引用）与基线全量缺陷对象合并展示完整字段
   const mergedDefects = defects.map((ref) => {
@@ -316,6 +330,71 @@ export const ExecutionDetail: React.FC<ExecutionDetailProps> = ({
           )}
         </div>
       </div>
+
+      {/* 1.1 状态转换用例上下文（前置状态与施加事件） */}
+      {testCase?.method === "ST" && (
+        <section
+          aria-label="状态转换用例上下文"
+          className="p-3 rounded-lg border border-hairline bg-surface flex flex-wrap items-center justify-between gap-2 text-xs"
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1 font-serif font-semibold text-ink">
+              <GitCommitHorizontal className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
+              <span>状态转换上下文:</span>
+            </span>
+            <span className="font-mono text-muted">
+              状态机 <strong className="text-ink">{testCase.constraint}</strong>
+            </span>
+            {(stDeriv?.state || (testCase.preconditions && testCase.preconditions.length > 0)) && (
+              <span className="font-mono text-muted">
+                · 前置状态:{" "}
+                <strong className="text-ink">
+                  {stDeriv?.state || testCase.preconditions?.join("；")}
+                </strong>
+              </span>
+            )}
+            {stDeriv?.event && (
+              <span className="font-mono text-muted">
+                · 施加事件: <strong className="text-ink">{stDeriv.event}</strong>
+              </span>
+            )}
+          </div>
+          {stDeriv?.kind && (
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-canvas border border-hairline text-muted">
+              {stDeriv.kind === "illegal_event" ? "非法事件验证" : "有效迁移验证"}
+            </span>
+          )}
+        </section>
+      )}
+
+      {/* 1.2 BLOCKED 前置未满足阻塞原因（DESIGN.md §4 统一语义配色） */}
+      {effectiveVerdict === "BLOCKED" && (
+        <section
+          role="status"
+          aria-label="前置未满足阻塞原因"
+          className="p-3.5 rounded-xl border border-[#d6bc82] dark:border-[#634f25] bg-[#f5e9cc]/70 dark:bg-[#3a2e14]/70 text-[#835600] dark:text-[#efc46b] space-y-1.5 text-xs"
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 font-semibold">
+              <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>执行被阻塞（BLOCKED）：前置条件无法满足</span>
+            </div>
+            {verdict_detail?.reason && (
+              <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-canvas/80 text-ink border border-hairline">
+                {verdict_detail.reason}
+              </span>
+            )}
+          </div>
+          <p className="leading-relaxed">
+            {blockedReasonText || "靶场环境或前置状态未满足（例如不可观察状态或缺少可用实体）。"}
+          </p>
+          {prep?.failure && (
+            <p className="font-mono text-[11px] opacity-90">
+              失败步骤: [{prep.failure.step}] · {prep.failure.message}
+            </p>
+          )}
+        </section>
+      )}
 
       {/* 1.5 结论人工更正历史 / 交互表单 */}
       {corrected_verdict ? (
@@ -679,7 +758,11 @@ export const ExecutionDetail: React.FC<ExecutionDetailProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-serif font-semibold text-ink">
             <Wrench className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-            <span>前置条件准备 (Prep Steps & Bindings)</span>
+            <span>
+              {testCase?.method === "ST"
+                ? "状态转换准备步骤与夹具绑定 (Prep Steps & Bindings)"
+                : "前置条件准备 (Prep Steps & Bindings)"}
+            </span>
           </div>
           {prep && (
             <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-surface border border-hairline text-ink">
@@ -729,6 +812,9 @@ export const ExecutionDetail: React.FC<ExecutionDetailProps> = ({
                             aria-hidden="true"
                           />
                         )}
+                        <span className="font-mono text-[11px] text-muted shrink-0">
+                          #{idx + 1}
+                        </span>
                         <span className="font-sans font-medium text-ink truncate">
                           {step.name}
                         </span>

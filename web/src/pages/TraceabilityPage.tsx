@@ -12,6 +12,7 @@ import {
   AlertCircle,
   ChevronRight,
   SearchX,
+  GitCompareArrows,
 } from "lucide-react";
 import {
   listModels,
@@ -572,22 +573,31 @@ export const TraceabilityPage: React.FC = () => {
             )}
 
             {activeBaselineId && (
-              <button
-                type="button"
-                onClick={() => loadBaselineContext(activeBaselineId)}
-                disabled={isLoadingContext || isLoadingTrace}
-                aria-label="刷新当前基线追溯数据"
-                className="h-9 px-3 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium hover:bg-surface-card flex items-center gap-1.5 shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-              >
-                <RefreshCw
-                  className={cn(
-                    "w-3.5 h-3.5 text-muted",
-                    (isLoadingContext || isLoadingTrace) && "animate-spin"
-                  )}
-                  aria-hidden="true"
-                />
-                <span>刷新追溯数据</span>
-              </button>
+              <>
+                <Link
+                  to={`/impact?model_id=${selectedModelId || ""}&to=${encodeURIComponent(activeBaselineId)}`}
+                  className="h-9 px-3 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium hover:bg-surface-card inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                >
+                  <GitCompareArrows className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                  <span>变更影响分析</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => loadBaselineContext(activeBaselineId)}
+                  disabled={isLoadingContext || isLoadingTrace}
+                  aria-label="刷新当前基线追溯数据"
+                  className="h-9 px-3 rounded-md border border-hairline bg-canvas text-ink text-xs font-medium hover:bg-surface-card flex items-center gap-1.5 shrink-0 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                >
+                  <RefreshCw
+                    className={cn(
+                      "w-3.5 h-3.5 text-muted",
+                      (isLoadingContext || isLoadingTrace) && "animate-spin"
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span>刷新追溯数据</span>
+                </button>
+              </>
             )}
           </div>
         }

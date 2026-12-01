@@ -634,6 +634,14 @@ export const ExecutionPage: React.FC = () => {
     return [];
   }, [activeRunDetail, verdictFilter]);
 
+  const baselineCaseMap = useMemo(() => {
+    const map = new Map<string, BaselineTestCaseItem["test_case"]>();
+    baselineCases.forEach((item) => {
+      map.set(item.test_case.id, item.test_case);
+    });
+    return map;
+  }, [baselineCases]);
+
   const selectedExecution = useMemo(() => {
     if (!selectedExecutionId) return null;
     return executions.find((e) => e.id === selectedExecutionId) || null;
@@ -1245,6 +1253,15 @@ export const ExecutionPage: React.FC = () => {
                         const isSelected = exec.id === selectedExecutionId && !selectedSkipped;
                         const effectiveVerdict = exec.corrected_verdict ?? exec.verdict;
                         const isFail = effectiveVerdict === "FAIL";
+                        const matchedCase = baselineCaseMap.get(exec.case_id);
+                        const prepCount = exec.prep?.steps?.length ?? 0;
+                        const blockedReason =
+                          effectiveVerdict === "BLOCKED"
+                            ? exec.verdict_detail?.message ||
+                              exec.prep?.failure?.message ||
+                              exec.verdict_detail?.reason ||
+                              null
+                            : null;
                         return (
                           <button
                             key={exec.id}
@@ -1290,7 +1307,11 @@ export const ExecutionPage: React.FC = () => {
                               </div>
                             </div>
                             <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-muted flex-wrap">
-                              <span className="truncate">预期: {exec.expected}</span>
+                              <span className="truncate">
+                                预期: {exec.expected}
+                                {(matchedCase?.method === "ST" || prepCount > 0) &&
+                                  ` · 准备 ${prepCount} 步`}
+                              </span>
                               <div className="flex items-center gap-1.5 shrink-0">
                                 {exec.defects &&
                                   exec.defects.map((defRef) => (
@@ -1302,10 +1323,16 @@ export const ExecutionPage: React.FC = () => {
                                   )}
                               </div>
                             </div>
-                            {exec.verdict_detail?.message && (
-                              <p className="mt-1.5 text-[11px] text-body line-clamp-2">
-                                {exec.verdict_detail.message}
+                            {blockedReason ? (
+                              <p className="mt-1.5 text-[11px] text-[#835600] dark:text-[#efc46b] line-clamp-2">
+                                阻塞原因: {blockedReason}
                               </p>
+                            ) : (
+                              exec.verdict_detail?.message && (
+                                <p className="mt-1.5 text-[11px] text-body line-clamp-2">
+                                  {exec.verdict_detail.message}
+                                </p>
+                              )
                             )}
                           </button>
                         );
@@ -1470,6 +1497,11 @@ export const ExecutionPage: React.FC = () => {
               ) : (
                 <ExecutionDetail
                   execution={selectedExecution}
+                  testCase={
+                    selectedExecution
+                      ? baselineCaseMap.get(selectedExecution.case_id) ?? null
+                      : null
+                  }
                   relatedDefects={defects}
                   defaultCorrectedBy={lastCorrectedBy}
                   onCorrectVerdict={handleCorrectVerdict}

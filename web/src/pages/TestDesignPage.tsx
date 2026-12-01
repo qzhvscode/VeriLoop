@@ -3,14 +3,18 @@ import { useSearchParams, Link } from "react-router-dom";
 import {
   listModels,
   listBaselines,
+  getBaseline,
   ModelSummary,
   BaselineSummary,
+  type DecisionTable,
 } from "@/api/models";
 import {
   deriveTestCases,
   getTestCases,
   DerivedCase,
   TestMethod,
+  type DtDerivation,
+  type StDerivation,
 } from "@/api/cases";
 import { ApiError } from "@/api/client";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -44,9 +48,11 @@ export const TestDesignPage: React.FC = () => {
   const [baselines, setBaselines] = useState<BaselineSummary[]>([]);
   const [activeBaselineId, setActiveBaselineId] = useState<string | null>(queryBaselineId);
 
-  // 用例数据
+  // 用例数据与判定表条件快照
   const [cases, setCases] = useState<DerivedCase[]>([]);
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  const [baselineDecisionTables, setBaselineDecisionTables] = useState<DecisionTable[]>([]);
+  const [snapshotError, setSnapshotError] = useState<string | null>(null);
 
   // 加载与状态
   const [isLoadingModels, setIsLoadingModels] = useState(false);
@@ -123,28 +129,57 @@ export const TestDesignPage: React.FC = () => {
     loadModels();
   }, [loadModels]);
 
-  // 2. 加载基线用例列表（纯 GET 查询，进入页面不触发推导写入）
-  const loadTestCases = useCallback(async (baselineId: string) => {
+  // 2.0 加载基线快照以获取判定表条件文字说明（仅在存在 DT 用例时按需调用 GET）
+  const loadBaselineDecisionTables = useCallback(async (baselineId: string) => {
     try {
-      setIsLoadingCases(true);
-      setError(null);
-      setDerivation501(false);
-      const data = await getTestCases(baselineId);
-      setCases(data);
-      if (data.length > 0) {
-        setSelectedCaseId((prev) => (prev && data.some((c) => c.test_case.id === prev) ? prev : data[0]?.test_case.id ?? null));
-      } else {
-        setSelectedCaseId(null);
-      }
+      setSnapshotError(null);
+      const detail = await getBaseline(baselineId);
+      setBaselineDecisionTables(detail.snapshot.decision_tables ?? []);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "查询测试用例失败";
-      setError(msg);
-      setCases([]);
-      setSelectedCaseId(null);
-    } finally {
-      setIsLoadingCases(false);
+      setBaselineDecisionTables([]);
+      setSnapshotError(err instanceof Error ? err.message : "加载基线快照失败");
     }
   }, []);
+
+  // 2. 加载基线用例列表（纯 GET 查询，进入页面不触发推导写入）
+  const loadTestCases = useCallback(
+    async (baselineId: string) => {
+      try {
+        setIsLoadingCases(true);
+        setError(null);
+        setDerivation501(false);
+        const data = await getTestCases(baselineId);
+        setCases(data);
+        if (data.length > 0) {
+          setSelectedCaseId((prev) =>
+            prev && data.some((c) => c.test_case.id === prev)
+              ? prev
+              : data[0]?.test_case.id ?? null
+          );
+          if (data.some((c) => c.test_case.method === "DT")) {
+            void loadBaselineDecisionTables(baselineId);
+          } else {
+            setBaselineDecisionTables([]);
+            setSnapshotError(null);
+          }
+        } else {
+          setSelectedCaseId(null);
+          setBaselineDecisionTables([]);
+          setSnapshotError(null);
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "查询测试用例失败";
+        setError(msg);
+        setCases([]);
+        setSelectedCaseId(null);
+        setBaselineDecisionTables([]);
+        setSnapshotError(null);
+      } finally {
+        setIsLoadingCases(false);
+      }
+    },
+    [loadBaselineDecisionTables]
+  );
 
   const activeBaseline = useMemo(() => {
     if (!activeBaselineId) return null;
@@ -157,6 +192,8 @@ export const TestDesignPage: React.FC = () => {
     } else {
       setCases([]);
       setSelectedCaseId(null);
+      setBaselineDecisionTables([]);
+      setSnapshotError(null);
     }
   }, [activeBaseline, loadTestCases]);
 
@@ -177,6 +214,9 @@ export const TestDesignPage: React.FC = () => {
       );
       if (derived.length > 0) {
         setSelectedCaseId(derived[0]?.test_case.id ?? null);
+        if (derived.some((c) => c.test_case.method === "DT")) {
+          void loadBaselineDecisionTables(activeBaselineId);
+        }
       }
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 501) {
@@ -258,7 +298,7 @@ export const TestDesignPage: React.FC = () => {
       if (constraintFilter !== "all" && c.test_case.constraint !== constraintFilter) {
         return false;
       }
-      // 搜索过滤（编号、约束、需求、输入）
+      // 搜索过滤（编号、约束、需求、输入、前置状态、事件、判定规则）
       if (searchQuery.trim() !== "") {
         const q = searchQuery.toLowerCase();
         const idMatch = c.test_case.id.toLowerCase().includes(q);
@@ -267,8 +307,21 @@ export const TestDesignPage: React.FC = () => {
         const inputMatch = Object.entries(c.test_case.inputs).some(([k, v]) =>
           k.toLowerCase().includes(q) || String(v).toLowerCase().includes(q)
         );
+        const preconditionMatch = (c.test_case.preconditions || []).some((p) =>
+          p.toLowerCase().includes(q)
+        );
+        const derivationText = JSON.stringify(c.test_case.derivation || {}).toLowerCase();
+        const derivationMatch = derivationText.includes(q);
         const expectedMatch = c.outcome.id.toLowerCase().includes(q);
-        return idMatch || constraintMatch || reqMatch || inputMatch || expectedMatch;
+        return (
+          idMatch ||
+          constraintMatch ||
+          reqMatch ||
+          inputMatch ||
+          preconditionMatch ||
+          derivationMatch ||
+          expectedMatch
+        );
       }
       return true;
     });
@@ -675,8 +728,27 @@ export const TestDesignPage: React.FC = () => {
                               {req}
                             </span>
                           ))}
-                          <span className="text-[10px] text-muted ml-auto font-mono">
-                            输入: {Object.values(c.test_case.inputs).join(", ")}
+                          <span className="text-[10px] text-muted ml-auto font-mono truncate max-w-[230px]">
+                            {c.test_case.method === "ST"
+                              ? (() => {
+                                  const st = c.test_case.derivation as unknown as Partial<StDerivation>;
+                                  const stateLabel =
+                                    st?.state || c.test_case.preconditions?.[0] || "—";
+                                  return st?.event
+                                    ? `前置: ${stateLabel} · 事件: ${st.event}`
+                                    : `前置: ${stateLabel}`;
+                                })()
+                              : c.test_case.method === "DT"
+                              ? (() => {
+                                  const dt = c.test_case.derivation as unknown as Partial<DtDerivation>;
+                                  const condCount = dt?.conditions
+                                    ? Object.keys(dt.conditions).length
+                                    : 0;
+                                  return dt?.rule
+                                    ? `规则 ${dt.rule} · ${condCount} 项条件`
+                                    : "判定表规则";
+                                })()
+                              : `输入: ${Object.values(c.test_case.inputs).join(", ")}`}
                           </span>
                         </div>
                       </div>
@@ -688,7 +760,14 @@ export const TestDesignPage: React.FC = () => {
 
             {/* 右侧用例推导与 Oracle 依据详情 (7/12) */}
             <div className="lg:col-span-7">
-              <TestCaseDetail derivedCase={selectedCase} />
+              <TestCaseDetail
+                derivedCase={selectedCase}
+                decisionTables={baselineDecisionTables}
+                snapshotError={snapshotError}
+                onRetrySnapshot={() =>
+                  activeBaselineId && void loadBaselineDecisionTables(activeBaselineId)
+                }
+              />
             </div>
           </div>
         </div>
