@@ -609,6 +609,104 @@ paths:
                   $ref: '#/components/schemas/DerivedCase'
         '404':
           description: 基线不存在
+  /api/baselines/{id}/test-cases/{case_id}/scripts:
+    parameters:
+    - $ref: '#/components/parameters/BaselineId'
+    - name: case_id
+      in: path
+      required: true
+      schema: {type: string}
+    post:
+      summary: 编译指定用例的接口脚本
+      description: >-
+        服务端从基线读取用例和观察量。编译提示词只使用 SPEC-009 第 3 节允许的字段。
+        结构合法的脚本生成新版本。通过 S1～S7 的版本为 draft，静态检查失败的版本为 rejected，
+        并返回问题列表。每次实际发起的编译保存记录。记录和错误响应均不含密钥或原始服务响应。
+      responses:
+        '201':
+          description: 已保存脚本版本及编译记录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptVersion'}
+        '404': {description: 基线不存在或用例不属于此基线}
+        '422':
+          description: 编译输出格式无效，记录为 invalid_output
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptCompileError'}
+        '503':
+          description: 大模型服务不可用，可改用手写适配层。记录为 service_error。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptCompileError'}
+    get:
+      summary: 列出基线用例的脚本版本
+      responses:
+        '200':
+          description: 按版本号倒序排列。尚无脚本时返回空数组。
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ScriptVersion'}
+        '404': {description: 基线不存在或用例不属于此基线}
+  /api/scripts/{script_id}:
+    parameters:
+    - $ref: '#/components/parameters/ScriptId'
+    get:
+      summary: 查看脚本内容、静态检查问题、编译记录和人工审查记录
+      responses:
+        '200':
+          description: 指定脚本版本
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptVersion'}
+        '404': {description: 脚本不存在}
+  /api/scripts/{script_id}/approve:
+    parameters:
+    - $ref: '#/components/parameters/ScriptId'
+    post:
+      summary: 批准脚本草稿
+      description: 仅 draft 可批准。记录审查人、服务端审查时间和意见。批准后的版本不可编辑。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScriptReviewInput'
+      responses:
+        '200':
+          description: 已批准的脚本版本
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptVersion'}
+        '404': {description: 脚本不存在}
+        '409': {description: 脚本已终结，当前状态不可批准}
+        '422': {description: 审查请求无效}
+  /api/scripts/{script_id}/reject:
+    parameters:
+    - $ref: '#/components/parameters/ScriptId'
+    post:
+      summary: 驳回脚本草稿
+      description: 仅 draft 可驳回。记录审查人、服务端审查时间和意见。驳回意见须为非空文本。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ScriptReviewInput'
+              - properties:
+                  comment: {minLength: 1, pattern: '\S'}
+      responses:
+        '200':
+          description: 已驳回的脚本版本
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptVersion'}
+        '404': {description: 脚本不存在}
+        '409': {description: 脚本已终结，当前状态不可驳回}
+        '422': {description: 审查请求无效}
   /api/baselines/{id}/trace:
     get:
       summary: 正向或反向查询基线追溯图
@@ -710,6 +808,8 @@ paths:
         REQUIREMENT_UNCLEAR，这一条先于准备失败（第 3、4 条）。
         TrainLab 的 dt.refund_fee 用例按 SPEC-006 第 6.1 节执行。尚无执行映射的判定表用例计为 SKIPPED。
         回归时，对新基线指定非空的 case_ids，其值来自影响分析的 regression_case_ids。
+        executor=script 时，只使用各用例的最新已批准脚本。没有已批准脚本的用例计为 SKIPPED，
+        原因是「无已批准的脚本」。脚本运行使用同一判定流程，离线时已批准脚本照常运行。
       parameters:
       - $ref: '#/components/parameters/BaselineId'
       requestBody:
@@ -725,6 +825,11 @@ paths:
                   uniqueItems: true
                   items:
                     type: string
+                executor:
+                  type: string
+                  enum: [adapter, script]
+                  default: adapter
+                  description: adapter 使用现有手写适配层。script 使用已批准的接口脚本。
       responses:
         '201':
           description: 运行完成或中止
@@ -853,6 +958,11 @@ components:
   parameters:
     RequirementId:
       name: req_id
+      in: path
+      required: true
+      schema: {type: string}
+    ScriptId:
+      name: script_id
       in: path
       required: true
       schema: {type: string}
@@ -1315,6 +1425,135 @@ components:
             properties:
               case_id: {type: string}
               reason: {type: string}
+    CompiledScript:
+      type: object
+      additionalProperties: false
+      required: [case_id, setup, request, observe, after]
+      properties:
+        case_id: {type: string}
+        setup:
+          type: array
+          items: {$ref: '#/components/schemas/ScriptStep'}
+        request: {$ref: '#/components/schemas/ScriptStep'}
+        before:
+          type: array
+          description: 被测请求前的读取步骤，S3 要求只用 GET。
+          items: {$ref: '#/components/schemas/ScriptStep'}
+        after:
+          type: array
+          description: 被测请求后的读取步骤，S3 要求只用 GET。
+          items: {$ref: '#/components/schemas/ScriptStep'}
+        observe:
+          type: array
+          items: {$ref: '#/components/schemas/ScriptObservation'}
+    ScriptStep:
+      type: object
+      additionalProperties: false
+      required: [name, method, path]
+      properties:
+        name: {type: string}
+        method: {type: string, description: HTTP 方法。S2 按方法和路径组合检查白名单。}
+        path: {type: string, description: 相对路径，可含 SPEC-009 第 2.1 节的占位符。}
+        params: {type: object, additionalProperties: true}
+        json: {type: object, additionalProperties: true}
+        save:
+          type: object
+          description: 变量名到响应 JSON Pointer 的映射。
+          additionalProperties: {type: string}
+    ScriptObservationSource:
+      type: object
+      additionalProperties: false
+      required: [from, pointer]
+      properties:
+        from: {type: string, description: 被测请求或 before、after 中的读取步骤。}
+        pointer: {type: string, description: 响应中的 JSON Pointer}
+    ScriptObservation:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required: [target, from, pointer]
+        properties:
+          target: {type: string, description: 基线声明的观察量编号}
+          from: {type: string, description: 被测请求或 before、after 中的读取步骤。}
+          pointer: {type: string, description: 响应中的 JSON Pointer}
+      - type: object
+        additionalProperties: false
+        required: [target, diff]
+        properties:
+          target: {type: string, description: 基线声明的观察量编号}
+          diff:
+            description: 按顺序读取两个数值，结果为第一项减去第二项。
+            type: array
+            minItems: 2
+            maxItems: 2
+            items: {$ref: '#/components/schemas/ScriptObservationSource'}
+      - type: object
+        additionalProperties: false
+        required: [target, count]
+        properties:
+          target: {type: string, description: 基线声明的观察量编号}
+          count:
+            $ref: '#/components/schemas/ScriptObservationSource'
+            description: 读取数组并取其元素个数。
+    ScriptCompileRecord:
+      type: object
+      required: [id, provider, model, prompt_version, temperature, input_tokens, output_tokens, started_at, duration_ms, result]
+      properties:
+        id: {type: string}
+        provider: {type: ['string', 'null']}
+        model: {type: ['string', 'null']}
+        prompt_version: {type: string, description: 提示词模板文件名与内容 SHA-256 前 8 位}
+        temperature: {type: number, default: 0}
+        input_tokens: {type: ['integer', 'null'], minimum: 0}
+        output_tokens: {type: ['integer', 'null'], minimum: 0}
+        started_at: {type: string, format: date-time}
+        duration_ms: {type: integer, minimum: 0}
+        result: {type: string, enum: [ok, invalid_output, service_error]}
+    ScriptCompileError:
+      type: object
+      required: [detail, compilation]
+      properties:
+        detail: {type: string, description: 不含服务原始响应的错误说明}
+        compilation: {$ref: '#/components/schemas/ScriptCompileRecord'}
+    ScriptCheckIssue:
+      type: object
+      required: [rule, path, message]
+      properties:
+        rule: {type: string, enum: [S1, S2, S3, S4, S5, S6, S7]}
+        path: {type: string}
+        message: {type: string}
+    ScriptReviewInput:
+      type: object
+      additionalProperties: false
+      required: [reviewer, comment]
+      properties:
+        reviewer: {type: string, minLength: 1, pattern: '\S'}
+        comment: {type: string}
+    ScriptReview:
+      type: object
+      required: [reviewer, comment, reviewed_at]
+      properties:
+        reviewer: {type: string}
+        comment: {type: string}
+        reviewed_at: {type: string, format: date-time}
+    ScriptVersion:
+      type: object
+      required: [id, baseline_id, case_id, version, status, script, check_issues, compilation, review]
+      properties:
+        id: {type: string}
+        baseline_id: {type: string}
+        case_id: {type: string}
+        version: {type: integer, minimum: 1, description: 同一基线用例下单调递增的版本号}
+        status: {type: string, enum: [draft, approved, rejected]}
+        script: {$ref: '#/components/schemas/CompiledScript'}
+        check_issues:
+          type: array
+          items: {$ref: '#/components/schemas/ScriptCheckIssue'}
+        compilation: {$ref: '#/components/schemas/ScriptCompileRecord'}
+        review:
+          anyOf:
+          - $ref: '#/components/schemas/ScriptReview'
+          - {type: 'null'}
     Execution:
       type: object
       required: [id, run_id, case_id, started_at, finished_at, prep, actual, verdict, verdict_detail, corrected_verdict, correction_reason, corrected_by, corrected_at, defects]
@@ -1322,6 +1561,8 @@ components:
         id: {type: string}
         run_id: {type: string}
         case_id: {type: string}
+        script_id: {type: [string, 'null'], description: 使用的脚本 ID。手写适配层及历史记录为 null。}
+        script_version: {type: [integer, 'null'], minimum: 1, description: 使用的脚本版本。手写适配层及历史记录为 null。}
         started_at: {type: string}
         finished_at: {type: [string, 'null']}
         prep:
