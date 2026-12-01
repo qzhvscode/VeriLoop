@@ -34,6 +34,13 @@ jobs:
       - name: 测试与覆盖率
         run: uv run pytest --cov=veriloop --cov=veriloop_api --cov=trainlab --cov-report=term-missing
 
+      - name: 核心包语句覆盖率至少 85%
+        shell: bash
+        run: |
+          for package in design oracle trace execution; do
+            uv run coverage report --include="*/veriloop/$package/*" --fail-under=85
+          done
+
   web:
     name: web（前端，存在 package.json 时运行）
     runs-on: ubuntu-latest
