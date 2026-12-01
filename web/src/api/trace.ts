@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { type DefectStatus } from "./runs";
 
 /**
  * 追溯图节点类别（SPEC-004 §2.1）
@@ -93,5 +94,84 @@ export async function getBaselineCoverageGaps(
 ): Promise<CoverageGaps> {
   return apiFetch<CoverageGaps>(
     `/api/baselines/${encodeURIComponent(baselineId)}/coverage-gaps`
+  );
+}
+
+/**
+ * 变更条目所属模型分组（SPEC-007 §2）
+ */
+export type ChangeGroup =
+  | "requirement"
+  | "variable"
+  | "domain"
+  | "decision_table"
+  | "state_machine"
+  | "outcome"
+  | "observation";
+
+/**
+ * 变更类型
+ */
+export type ChangeKind = "added" | "removed" | "modified";
+
+/**
+ * 两条基线间的单条差异记录
+ */
+export interface ChangedItem {
+  id: string;
+  group: ChangeGroup;
+  change: ChangeKind;
+}
+
+/**
+ * 可疑旧基线用例及从变更起点到用例的影响路径
+ */
+export interface SuspiciousCase {
+  id: string;
+  status: "affected" | "obsolete";
+  path: string[];
+}
+
+/**
+ * 变更影响分析完整响应（对齐 docs/api/openapi.yaml ImpactResponse）
+ */
+export interface ImpactResponse {
+  from_baseline: string;
+  to_baseline: string;
+  identical: boolean;
+  changes: ChangedItem[];
+  review_changed: string[];
+  constraints: string[];
+  suspicious_cases: SuspiciousCase[];
+  defects: string[];
+  regression_case_ids: string[];
+  truncated: boolean;
+  defect_status: Record<string, DefectStatus>;
+  old_baseline_derived: boolean;
+}
+
+export interface ImpactQueryParams {
+  against: string;
+  max_depth?: number | null;
+}
+
+/**
+ * 查询同一模型两份基线之间的变更影响并获取新基线回归范围
+ * GET /api/baselines/{id}/impact?against={old_id}&max_depth=...
+ * - M3 影响分析未实现时返回 HTTP 501
+ * - 新基线未推导用例时返回 HTTP 409
+ * - 两基线相同或不属于同模型等参数问题返回 HTTP 422
+ */
+export async function getBaselineImpact(
+  baselineId: string,
+  params: ImpactQueryParams
+): Promise<ImpactResponse> {
+  const query = new URLSearchParams();
+  query.set("against", params.against);
+  if (params.max_depth !== undefined && params.max_depth !== null) {
+    query.set("max_depth", String(params.max_depth));
+  }
+  return apiFetch<ImpactResponse>(
+    `/api/baselines/${encodeURIComponent(baselineId)}/impact?${query.toString()}`
   );
 }

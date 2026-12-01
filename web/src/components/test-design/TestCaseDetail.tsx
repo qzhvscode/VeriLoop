@@ -1,5 +1,12 @@
 import React from "react";
-import { DerivedCase, BvaDerivation, EcpDerivation } from "@/api/cases";
+import {
+  DerivedCase,
+  BvaDerivation,
+  EcpDerivation,
+  DtDerivation,
+  StDerivation,
+} from "@/api/cases";
+import { type DecisionTable } from "@/api/models";
 import { MethodBadge } from "./MethodBadge";
 import {
   GitFork,
@@ -12,15 +19,24 @@ import {
   FileCheck2,
   SlidersHorizontal,
   Table,
+  GitCommitHorizontal,
+  Zap,
+  RefreshCw,
 } from "lucide-react";
 
 interface TestCaseDetailProps {
   derivedCase: DerivedCase | null;
+  decisionTables?: DecisionTable[];
+  snapshotError?: string | null;
+  onRetrySnapshot?: () => void;
   className?: string;
 }
 
 export const TestCaseDetail: React.FC<TestCaseDetailProps> = ({
   derivedCase,
+  decisionTables = [],
+  snapshotError = null,
+  onRetrySnapshot,
   className = "",
 }) => {
   if (!derivedCase) {
@@ -35,11 +51,33 @@ export const TestCaseDetail: React.FC<TestCaseDetailProps> = ({
   const { test_case, outcome } = derivedCase;
   const isEcp = test_case.method === "ECP";
   const isBva = test_case.method === "BVA";
+  const isDt = test_case.method === "DT";
+  const isSt = test_case.method === "ST";
 
   // 解析 ECP 推导依据
   const ecpDerivation = isEcp ? (test_case.derivation as unknown as EcpDerivation) : null;
   // 解析 BVA 推导依据
   const bvaDerivation = isBva ? (test_case.derivation as unknown as BvaDerivation) : null;
+  // 解析 DT 推导依据（SPEC-006）
+  const rawDt = isDt ? (test_case.derivation as unknown as Partial<DtDerivation>) : null;
+  const dtDerivation =
+    rawDt && typeof rawDt.rule === "string" && rawDt.conditions && typeof rawDt.conditions === "object"
+      ? (rawDt as DtDerivation)
+      : null;
+  // 解析 ST 推导依据（SPEC-005）
+  const rawSt = isSt ? (test_case.derivation as unknown as Partial<StDerivation>) : null;
+  const stDerivation =
+    rawSt && typeof rawSt.state === "string" && typeof rawSt.event === "string"
+      ? (rawSt as StDerivation)
+      : null;
+
+  // 从基线快照中查找当前判定表定义，用于映射条件编号 -> 条件文字 (conditions[].text)
+  const matchedDecisionTable = isDt
+    ? decisionTables.find((dt) => dt.id === test_case.constraint) ?? null
+    : null;
+  const dtConditionTextMap = new Map<string, string>(
+    (matchedDecisionTable?.conditions ?? []).map((cond) => [cond.id, cond.text])
+  );
 
   return (
     <div className={`space-y-5 rounded-xl border border-hairline bg-surface-card p-5 sm:p-6 shadow-xs ${className}`}>
@@ -110,7 +148,13 @@ export const TestCaseDetail: React.FC<TestCaseDetailProps> = ({
               <span>
                 {isEcp && ecpDerivation ? `划分 [${ecpDerivation.class}]` : ""}
                 {isBva && bvaDerivation ? `边界值 [${bvaDerivation.value ?? Object.values(test_case.inputs).join(",")}]` : ""}
-                {!isEcp && !isBva ? "推导规则" : ""}
+                {isDt && dtDerivation ? `规则 ${dtDerivation.rule}` : ""}
+                {isSt && stDerivation
+                  ? `${stDerivation.kind === "illegal_event" ? "非法事件" : "迁移"} [${stDerivation.state} -> ${stDerivation.event}]`
+                  : ""}
+                {!isEcp && !isBva && !(isDt && dtDerivation) && !(isSt && stDerivation)
+                  ? "推导规则"
+                  : ""}
               </span>
             </div>
             <ArrowRight className="w-3 h-3 shrink-0 text-muted" aria-hidden="true" />
@@ -208,10 +252,163 @@ export const TestCaseDetail: React.FC<TestCaseDetailProps> = ({
           </div>
         )}
 
-        {/* 其他方法推导（判定表 / 状态机） */}
-        {!isEcp && !isBva && (
-          <div className="p-3 rounded-lg border border-hairline bg-surface text-xs font-mono text-ink">
-            <pre className="whitespace-pre-wrap text-[11px] text-on-code leading-relaxed">
+        {/* 判定表 (DT) */}
+        {isDt && dtDerivation && (
+          <div className="p-3.5 rounded-lg border border-hairline bg-surface space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                <span className="text-muted text-[11px] mr-2">命中判定规则:</span>
+                <span className="font-mono font-bold text-ink px-2 py-0.5 rounded bg-canvas border border-hairline">
+                  {dtDerivation.rule}
+                </span>
+              </div>
+              <span className="text-[11px] font-mono text-muted">
+                来源判定表: <strong className="text-ink">{test_case.constraint}</strong>
+              </span>
+            </div>
+
+            {snapshotError && (
+              <div
+                role="alert"
+                className="p-2.5 rounded-md border border-hairline bg-canvas flex flex-wrap items-center justify-between gap-2 text-xs text-[#a1202d] dark:text-[#ff9b9b]"
+              >
+                <span>
+                  基线快照加载失败（{snapshotError}），暂无法显示条件文字说明。
+                </span>
+                {onRetrySnapshot && (
+                  <button
+                    type="button"
+                    onClick={onRetrySnapshot}
+                    className="h-7 px-2.5 rounded border border-hairline bg-surface text-ink text-[11px] font-medium hover:bg-surface-strong inline-flex items-center gap-1"
+                  >
+                    <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                    <span>重试加载条件说明</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <span className="text-[11px] text-muted font-medium block">
+                规则条件文字与选定取值 (SPEC-006 §5–6):
+              </span>
+              <div className="rounded border border-hairline overflow-hidden bg-canvas">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-hairline bg-surface-card text-[11px] text-muted">
+                      <th className="py-1.5 px-2.5 font-mono font-medium">条件编号</th>
+                      <th className="py-1.5 px-2.5 font-medium">条件说明文字</th>
+                      <th className="py-1.5 px-2.5 font-mono font-medium">选定取值</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-hairline">
+                    {Object.entries(dtDerivation.conditions).map(([condId, condVal]) => {
+                      const condText = dtConditionTextMap.get(condId);
+                      return (
+                        <tr key={condId}>
+                          <td className="py-1.5 px-2.5 font-mono font-semibold text-ink whitespace-nowrap">
+                            {condId}
+                          </td>
+                          <td className="py-1.5 px-2.5 text-body">
+                            {condText ?? (
+                              <span className="text-muted italic">
+                                {snapshotError ? "条件文字待重试加载" : "快照未提供该条件说明"}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-1.5 px-2.5 font-mono font-semibold text-ink whitespace-nowrap">
+                            <span className="px-1.5 py-0.5 rounded bg-surface border border-hairline">
+                              {condVal}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {Object.keys(dtDerivation.conditions).length === 0 && (
+                      <tr>
+                        <td colSpan={3} className="py-2 px-2.5 text-center text-muted text-[11px]">
+                          该规则未指定条件组合
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-muted leading-relaxed">
+              依据 SPEC-006 §4.1：剔除不可行条件组合后，为每条判定规则选取首个可行点，无关条件不写入条件组合。
+            </p>
+          </div>
+        )}
+
+        {/* 状态转换 (ST) */}
+        {isSt && stDerivation && (
+          <div className="p-3.5 rounded-lg border border-hairline bg-surface space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-hairline bg-canvas text-[11px] font-medium text-ink">
+                  <GitCommitHorizontal className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                  <span>
+                    {stDerivation.kind === "illegal_event"
+                      ? "非法状态-事件组合 (Illegal Event)"
+                      : "有效状态迁移 (Valid Transition)"}
+                  </span>
+                </span>
+                {stDerivation.transition && (
+                  <span className="font-mono text-[11px] text-muted">
+                    迁移编号: <strong className="text-ink">{stDerivation.transition}</strong>
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] font-mono text-muted">
+                状态机: <strong className="text-ink">{test_case.constraint}</strong>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-2.5 rounded-md border border-hairline bg-canvas space-y-1">
+                <span className="text-[11px] text-muted block">前置状态 (State / Precondition):</span>
+                <div className="font-mono font-semibold text-ink">{stDerivation.state}</div>
+                {test_case.preconditions.length > 0 && (
+                  <div className="text-[11px] font-mono text-muted">
+                    完整规约: {test_case.preconditions.join("；")}
+                  </div>
+                )}
+              </div>
+              <div className="p-2.5 rounded-md border border-hairline bg-canvas space-y-1">
+                <span className="text-[11px] text-muted block">施加事件 (Event):</span>
+                <div className="inline-flex items-center gap-1.5 font-mono font-semibold text-ink">
+                  <Zap className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
+                  <span>{stDerivation.event}</span>
+                </div>
+              </div>
+            </div>
+
+            {stDerivation.refines && stDerivation.refines.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap text-xs">
+                <span className="text-[11px] text-muted">非法事件专门依据需求:</span>
+                {stDerivation.refines.map((reqId) => (
+                  <span
+                    key={reqId}
+                    className="px-1.5 py-0.5 rounded bg-canvas border border-hairline font-mono text-[11px] text-ink"
+                  >
+                    {reqId}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <p className="text-[11px] text-muted leading-relaxed">
+              依据 SPEC-005 §3：覆盖状态机每条有效迁移及状态—事件表中未定义的非法事件；施加事件由执行适配层读取 derivation.event。
+            </p>
+          </div>
+        )}
+
+        {/* 未知或降级方法推导 */}
+        {!isEcp && !isBva && !(isDt && dtDerivation) && !(isSt && stDerivation) && (
+          <div className="p-3 rounded-lg border border-hairline bg-code-surface text-xs font-mono text-on-code">
+            <pre className="whitespace-pre-wrap text-[11px] leading-relaxed">
               {JSON.stringify(test_case.derivation, null, 2)}
             </pre>
           </div>
@@ -244,7 +441,11 @@ export const TestCaseDetail: React.FC<TestCaseDetailProps> = ({
                 {Object.keys(test_case.inputs).length === 0 && (
                   <tr>
                     <td colSpan={2} className="py-2 px-3 text-muted text-center text-[11px]">
-                      无单独输入字段定义
+                      {isSt
+                        ? "状态转换用例无独立变量输入（施加事件写在 derivation.event）"
+                        : isDt
+                        ? "判定表条件取值见上方规则条件表（inputs 为空）"
+                        : "无单独输入字段定义"}
                     </td>
                   </tr>
                 )}
