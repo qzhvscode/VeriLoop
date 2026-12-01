@@ -562,6 +562,27 @@ paths:
         '422': {description: against 缺失、与新基线 ID 相同、两个基线分属不同模型，或 max_depth 的取值不合法}
         '500': {description: 快照、用例或追溯数据不一致，服务端记录日志}
         '501': {description: 影响分析尚未实现}
+  /api/baselines/{id}/metrics:
+    get:
+      summary: 查询基线的覆盖率、运行结论与缺陷度量
+      description: >-
+        读取基线快照、已保存的用例和运行记录。省略 run_id 时选择该基线按 started_at
+        最近且至少有一条执行记录的 finished 运行。没有可用运行时只返回设计覆盖率和基线缺陷状态统计。
+        基线尚未推导时仍返回 200，设计覆盖数均为零，分母按 SPEC-008 计算。
+      parameters:
+      - $ref: '#/components/parameters/BaselineId'
+      - name: run_id
+        in: query
+        description: 要统计的运行 ID。须属于当前基线，可以指定中止或无执行记录的运行。
+        schema: {type: string}
+      responses:
+        '200':
+          description: 基线度量报告及上一次已完成运行的执行度量
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetricsResponse'}
+        '404':
+          description: 基线不存在，或指定运行不存在或不属于当前基线
   /api/baselines/{id}/runs:
     post:
       summary: 同步执行基线用例
@@ -977,6 +998,124 @@ components:
         reason: {type: string}
         message: {type: string}
         checks: {type: array, items: {$ref: '#/components/schemas/Check'}}
+    MetricsRatio:
+      type: object
+      required: [covered, total, ratio, definition]
+      properties:
+        covered: {type: integer, minimum: 0, description: 已覆盖项数}
+        total: {type: integer, minimum: 0, description: 覆盖项总数}
+        ratio:
+          type: [string, 'null']
+          pattern: '^(0\.[0-9]{4}|1\.0000)$'
+          description: covered 除以 total，按 Decimal 四舍五入保留 4 位小数。total 为零时为 null。
+        definition:
+          type: string
+          description: 对应 SPEC-008 第 3 节或第 4 节的原文口径
+    MetricsCoverage:
+      type: object
+      required: [design, execution]
+      properties:
+        design:
+          $ref: '#/components/schemas/MetricsRatio'
+          description: 统计至少有一条推导用例的覆盖项
+        execution:
+          description: 仅有效结论为 PASS 或 FAIL 的用例产生执行覆盖。没有可用运行时为 null。
+          anyOf:
+          - {$ref: '#/components/schemas/MetricsRatio'}
+          - {type: 'null'}
+    MetricsMethodItem:
+      type: object
+      required: [key, method, item]
+      properties:
+        key: {type: string, enum: [partition, boundary, rule, transition, illegal_event]}
+        method: {type: string, enum: [ECP, BVA, DT, ST]}
+        item: {type: string, enum: [划分, 边界点, 判定规则, 状态迁移, 非法事件]}
+    MetricsMethodCoverage:
+      allOf:
+      - $ref: '#/components/schemas/MetricsMethodItem'
+      - $ref: '#/components/schemas/MetricsCoverage'
+    MetricsVerdictCounts:
+      type: object
+      description: 与对应运行 TestRun.counts 一致。有更正时按更正后的结论统计。
+      required: [PASS, FAIL, ERROR, BLOCKED, INCONCLUSIVE, SKIPPED, pending]
+      properties:
+        PASS: {type: integer, minimum: 0}
+        FAIL: {type: integer, minimum: 0}
+        ERROR: {type: integer, minimum: 0}
+        BLOCKED: {type: integer, minimum: 0}
+        INCONCLUSIVE: {type: integer, minimum: 0}
+        SKIPPED: {type: integer, minimum: 0}
+        pending: {type: integer, minimum: 0, description: 尚无有效结论的执行记录数}
+    MetricsDefects:
+      type: object
+      required: [created_in_run, open, by_status, definition]
+      properties:
+        created_in_run:
+          type: [integer, 'null']
+          minimum: 0
+          description: 由本次运行经 detects 边产生的缺陷数，含后续关闭或撤销的缺陷。没有可用运行时为 null。
+        open:
+          type: integer
+          minimum: 0
+          description: 该基线查询时刻待确认或已确认的缺陷数
+        by_status:
+          type: object
+          required: [待确认, 已确认, 已撤销, 已关闭]
+          properties:
+            待确认: {type: integer, minimum: 0}
+            已确认: {type: integer, minimum: 0}
+            已撤销: {type: integer, minimum: 0}
+            已关闭: {type: integer, minimum: 0}
+        definition:
+          type: string
+          description: SPEC-008 第 5 节的原文口径
+    MetricsPreviousRun:
+      type: object
+      required: [run_id, requirement_coverage, method_coverage, verdicts]
+      properties:
+        run_id: {type: string}
+        requirement_coverage:
+          $ref: '#/components/schemas/MetricsRatio'
+          description: 上一次运行的执行层面需求覆盖率
+        method_coverage:
+          type: array
+          minItems: 5
+          maxItems: 5
+          description: 与当前 method_coverage 顺序相同，仅含执行层面
+          items:
+            allOf:
+            - $ref: '#/components/schemas/MetricsMethodItem'
+            - type: object
+              required: [execution]
+              properties:
+                execution: {$ref: '#/components/schemas/MetricsRatio'}
+        verdicts: {$ref: '#/components/schemas/MetricsVerdictCounts'}
+    MetricsResponse:
+      type: object
+      required: [baseline_id, run_id, requirement_coverage, method_coverage, verdicts, verdicts_definition, defects, previous]
+      properties:
+        baseline_id: {type: string}
+        run_id: {type: [string, 'null'], description: 没有可用运行时为 null}
+        requirement_coverage: {$ref: '#/components/schemas/MetricsCoverage'}
+        method_coverage:
+          type: array
+          minItems: 5
+          maxItems: 5
+          description: 固定顺序为 partition、boundary、rule、transition、illegal_event
+          items: {$ref: '#/components/schemas/MetricsMethodCoverage'}
+        verdicts:
+          anyOf:
+          - {$ref: '#/components/schemas/MetricsVerdictCounts'}
+          - {type: 'null'}
+        verdicts_definition:
+          type: [string, 'null']
+          description: SPEC-008 第 5 节的有效结论统计原文。没有可用运行时为 null。
+        defects: {$ref: '#/components/schemas/MetricsDefects'}
+        previous:
+          description: 同基线中 started_at 严格早于本次、至少有一条执行记录的 finished 运行里最近的一次。没有可用对比时为 null。
+          anyOf:
+          - {$ref: '#/components/schemas/MetricsPreviousRun'}
+          - {type: 'null'}
     TestRun:
       type: object
       required: [id, baseline_id, mode, target, started_at, finished_at, status, selected_case_ids, counts, skipped, corrected_count]
