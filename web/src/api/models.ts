@@ -466,3 +466,117 @@ export async function createChangeRequest(
     }
   );
 }
+
+/**
+ * 预期结果与观察量修改记录（对齐 docs/api/openapi.yaml ModelDefinitionChange）
+ */
+export type ModelDefinitionKind = "outcome" | "observation";
+
+export interface ModelDefinitionChange {
+  id: string;
+  target_id: string;
+  kind: ModelDefinitionKind;
+  changed_by: string;
+  changed_at: string;
+  operation: "create" | "update";
+  before: Outcome | Observation | null;
+  after: Outcome | Observation;
+}
+
+export interface ModelDefinitionWritePayload<T extends Outcome | Observation> {
+  changed_by: string;
+  content: T;
+}
+
+export interface ModelDefinitionEditResponse<T extends Outcome | Observation> {
+  content: T;
+  affected_item_ids: string[];
+  change: ModelDefinitionChange | null;
+}
+
+/**
+ * 在当前模型工作版本中新增预期结果（POST /api/models/{id}/outcomes）
+ */
+export async function createOutcome(
+  modelId: string,
+  payload: ModelDefinitionWritePayload<Outcome>
+): Promise<ModelDefinitionEditResponse<Outcome>> {
+  return apiFetch<ModelDefinitionEditResponse<Outcome>>(
+    `/api/models/${encodeURIComponent(modelId)}/outcomes`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+/**
+ * 替换当前模型工作版本中的预期结果（PUT /api/models/{id}/outcomes/{outcome_id}）
+ */
+export async function updateOutcome(
+  modelId: string,
+  outcomeId: string,
+  payload: ModelDefinitionWritePayload<Outcome>
+): Promise<ModelDefinitionEditResponse<Outcome>> {
+  return apiFetch<ModelDefinitionEditResponse<Outcome>>(
+    `/api/models/${encodeURIComponent(modelId)}/outcomes/${encodeURIComponent(outcomeId)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+/**
+ * 在当前模型工作版本中新增观察量（POST /api/models/{id}/observations）
+ */
+export async function createObservation(
+  modelId: string,
+  payload: ModelDefinitionWritePayload<Observation>
+): Promise<ModelDefinitionEditResponse<Observation>> {
+  return apiFetch<ModelDefinitionEditResponse<Observation>>(
+    `/api/models/${encodeURIComponent(modelId)}/observations`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+/**
+ * 替换当前模型工作版本中的观察量（PUT /api/models/{id}/observations/{observation_id}）
+ */
+export async function updateObservation(
+  modelId: string,
+  observationId: string,
+  payload: ModelDefinitionWritePayload<Observation>
+): Promise<ModelDefinitionEditResponse<Observation>> {
+  return apiFetch<ModelDefinitionEditResponse<Observation>>(
+    `/api/models/${encodeURIComponent(modelId)}/observations/${encodeURIComponent(
+      observationId
+    )}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+/**
+ * 查询当前模型的预期结果与观察量修改历史（GET /api/models/{id}/definition-changes）
+ */
+export async function listDefinitionChanges(
+  modelId: string,
+  targetId?: string | null
+): Promise<ModelDefinitionChange[]> {
+  const query = new URLSearchParams();
+  if (targetId && targetId.trim() !== "") {
+    query.set("target_id", targetId.trim());
+  }
+  const qs = query.toString();
+  return apiFetch<ModelDefinitionChange[]>(
+    `/api/models/${encodeURIComponent(modelId)}/definition-changes${
+      qs ? `?${qs}` : ""
+    }`
+  );
+}
