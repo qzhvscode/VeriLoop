@@ -477,6 +477,7 @@ def create_app(db_url: str | None = None) -> FastAPI:
 
     from veriloop_api.defects import install_defect_routes
     from veriloop_api.impact_routes import install_impact_routes
+    from veriloop_api.metrics import install_metrics_routes
     from veriloop_api.runs import install_run_routes
     from veriloop_api.trace_routes import install_trace_routes
 
@@ -484,6 +485,7 @@ def create_app(db_url: str | None = None) -> FastAPI:
     install_defect_routes(app, engine)
     install_trace_routes(app, engine)
     install_impact_routes(app, engine)
+    install_metrics_routes(app, engine)
     install_model_change_routes(app, engine, get_model)
     return app
 

@@ -567,13 +567,13 @@ paths:
       summary: 查询基线的覆盖率、运行结论与缺陷度量
       description: >-
         读取基线快照、已保存的用例和运行记录。省略 run_id 时选择该基线按 started_at
-        最近的 finished 运行。没有可用运行时只返回设计覆盖率和基线缺陷状态统计。
+        最近且至少有一条执行记录的 finished 运行。没有可用运行时只返回设计覆盖率和基线缺陷状态统计。
         基线尚未推导时仍返回 200，设计覆盖数均为零，分母按 SPEC-008 计算。
       parameters:
       - $ref: '#/components/parameters/BaselineId'
       - name: run_id
         in: query
-        description: 要统计的运行 ID。须属于当前基线，可以指定中止的运行。
+        description: 要统计的运行 ID。须属于当前基线，可以指定中止或无执行记录的运行。
         schema: {type: string}
       responses:
         '200':
@@ -1092,7 +1092,7 @@ components:
         verdicts: {$ref: '#/components/schemas/MetricsVerdictCounts'}
     MetricsResponse:
       type: object
-      required: [baseline_id, run_id, requirement_coverage, method_coverage, verdicts, defects, previous]
+      required: [baseline_id, run_id, requirement_coverage, method_coverage, verdicts, verdicts_definition, defects, previous]
       properties:
         baseline_id: {type: string}
         run_id: {type: [string, 'null'], description: 没有可用运行时为 null}
@@ -1107,9 +1107,12 @@ components:
           anyOf:
           - {$ref: '#/components/schemas/MetricsVerdictCounts'}
           - {type: 'null'}
+        verdicts_definition:
+          type: [string, 'null']
+          description: SPEC-008 第 5 节的有效结论统计原文。没有可用运行时为 null。
         defects: {$ref: '#/components/schemas/MetricsDefects'}
         previous:
-          description: started_at 严格早于本次运行的同基线 finished 运行中最近的一次。没有可用对比时为 null。
+          description: 同基线中 started_at 严格早于本次、至少有一条执行记录的 finished 运行里最近的一次。没有可用对比时为 null。
           anyOf:
           - {$ref: '#/components/schemas/MetricsPreviousRun'}
           - {type: 'null'}

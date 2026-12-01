@@ -54,24 +54,23 @@ class RunInput(BaseModel):
     case_ids: list[str] | None = None
 
 
-def _view(session, run):
-    executions = session.execute(
+def load_run_executions(session, run_id):
+    """Load the execution records and their associated cases for a run."""
+    return session.execute(
         select(ExecutionRow, TestCaseRow)
         .join(TestCaseRow, ExecutionRow.case_pk == TestCaseRow.pk)
-        .where(ExecutionRow.run_id == run.id)
+        .where(ExecutionRow.run_id == run_id)
     ).all()
+
+
+def summarize_run(run, executions, cases):
+    """Compute the effective counts and skip reasons shared by run views and metrics."""
     done = {case.case_id for _, case in executions}
     counts = {
         x: 0 for x in ("PASS", "FAIL", "ERROR", "BLOCKED", "INCONCLUSIVE", "SKIPPED", "pending")
     }
     for execution, _ in executions:
         counts[execution.corrected_verdict or execution.verdict or "pending"] += 1
-    cases = {
-        x.case_id: x
-        for x in session.scalars(
-            select(TestCaseRow).where(TestCaseRow.baseline_id == run.baseline_id)
-        )
-    }
     skipped = []
     for case_id in run.selected_case_ids:
         if case_id in done:
@@ -86,6 +85,18 @@ def _view(session, run):
             reason = "运行中止，未执行" if run.status == "aborted" else "未执行，原用例已替换"
             skipped.append({"case_id": case_id, "reason": reason})
     counts["SKIPPED"] = len(skipped)
+    return counts, skipped
+
+
+def _view(session, run):
+    executions = load_run_executions(session, run.id)
+    cases = {
+        x.case_id: x
+        for x in session.scalars(
+            select(TestCaseRow).where(TestCaseRow.baseline_id == run.baseline_id)
+        )
+    }
+    counts, skipped = summarize_run(run, executions, cases)
     return {
         "id": run.id,
         "baseline_id": run.baseline_id,
