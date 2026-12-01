@@ -71,6 +71,20 @@ class ChangeRequestRow(Base):
     )
 
 
+class DefinitionChangeRow(Base):
+    __tablename__ = "definition_change"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    model_id: Mapped[str] = mapped_column(ForeignKey("constraint_model.id"))
+    target_id: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(16))
+    changed_by: Mapped[str] = mapped_column(Text)
+    changed_at: Mapped[str] = mapped_column(String(64))
+    operation: Mapped[str] = mapped_column(String(16))
+    before: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    after: Mapped[dict] = mapped_column(JSON)
+    __table_args__ = (Index("ix_definition_change_model_time", "model_id", "changed_at", "id"),)
+
+
 class TraceLinkRow(Base):
     __tablename__ = "trace_link"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
