@@ -1119,7 +1119,7 @@ export const ExecutionPage: React.FC = () => {
                             {new Date(run.started_at).toLocaleTimeString()}
                           </span>
                         </div>
-                        <div className="mt-2 pt-1.5 border-t border-hairline/70 flex items-center gap-2 text-[11px] font-mono text-muted flex-wrap">
+                        <div className="mt-2 pt-1.5 border-t border-hairline/70 flex items-center gap-2 text-[11px] font-mono text-muted flex-wrap tabular-nums">
                           <span>用例 {run.selected_case_ids.length}</span>
                           {run.counts.FAIL > 0 && (
                             <span className="text-[#a1202d] dark:text-[#ff9b9b] font-semibold">
@@ -1131,11 +1131,26 @@ export const ExecutionPage: React.FC = () => {
                               PASS {run.counts.PASS}
                             </span>
                           )}
+                          {run.counts.ERROR > 0 && (
+                            <span className="text-[#62479a] dark:text-[#c3aef0]">
+                              ERROR {run.counts.ERROR}
+                            </span>
+                          )}
+                          {run.counts.BLOCKED > 0 && (
+                            <span className="text-[#835600] dark:text-[#efc46b]">
+                              BLOCKED {run.counts.BLOCKED}
+                            </span>
+                          )}
+                          {run.counts.INCONCLUSIVE > 0 && (
+                            <span className="text-[#1d6683] dark:text-[#86c6e0]">
+                              INCONCLUSIVE {run.counts.INCONCLUSIVE}
+                            </span>
+                          )}
                           {run.counts.pending > 0 && (
                             <span>待判定 {run.counts.pending}</span>
                           )}
                           {run.counts.SKIPPED > 0 && (
-                            <span>未执行 {run.counts.SKIPPED}</span>
+                            <span>SKIPPED {run.counts.SKIPPED}</span>
                           )}
                           {Boolean(run.corrected_count && run.corrected_count > 0) && (
                             <span className="text-ink">已更正 {run.corrected_count}</span>
