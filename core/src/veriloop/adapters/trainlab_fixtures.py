@@ -27,3 +27,10 @@ BOOKING_FIXTURE = PassengerFixture(
 
 # 基线 §8「乘车人」：选一名已实名且证件校验正确的种子乘车人建立状态。
 STATE_PASSENGER_IDS = BOOKING_FIXTURE.passenger_ids[:1]
+
+# 基线 §8「乘车人」：7 未实名，8 校验码错误。其余格式错误没有种子乘车人。
+UNVERIFIED_PASSENGER_ID = 7
+INVALID_CHECKSUM_PASSENGER_ID = 8
+# 基线 §8「运行车次」G7101：初始余票和商务座票价用于查询与余票边界夹具。
+G7101_SEATS = {"二等座": 8, "一等座": 8, "商务座": 2}
+G7101_FARES = {"二等座": FIXTURE_FARE, "一等座": Decimal("135.00"), "商务座": Decimal("300.00")}

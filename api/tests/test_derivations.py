@@ -46,28 +46,47 @@ def test_trainlab_baseline_derives_and_executes_all_supported_cases(tmp_path, mo
         run = response.json()
         assert run["status"] == "finished"
         assert run["counts"] == {
-            "PASS": 36,
+            "PASS": 86,
             "FAIL": 2,
             "ERROR": 0,
-            "BLOCKED": 11,
+            "BLOCKED": 14,
             "INCONCLUSIVE": 0,
-            "SKIPPED": 77,
+            "SKIPPED": 24,
             "pending": 0,
         }
         assert Counter(case["reason"] for case in run["skipped"]) == {
-            "暂不支持该字段域": 53,
             "暂不支持状态机 sm.seat": 12,
             "暂不支持状态机 sm.ticket": 2,
             "时钟驱动的非法事件，模型预期待修订": 2,
             "暂不支持判定表用例": 8,
         }
         executions = client.get(f"/api/runs/{run['id']}/executions")
-        assert executions.status_code == 200 and len(executions.json()) == 49
+        assert executions.status_code == 200 and len(executions.json()) == 102
         results = {row["case_id"]: row for row in executions.json()}
         methods = {case["id"]: case["method"] for case in cases}
         assert Counter(
             row["verdict"] for row in results.values() if methods[row["case_id"]] != "ST"
-        ) == {"PASS": 26}
+        ) == {"PASS": 76, "BLOCKED": 3}
+        identity_blocked = [
+            row
+            for row in results.values()
+            if row["case_id"].startswith("TC-dom.identity_valid-") and row["verdict"] == "BLOCKED"
+        ]
+        assert len(identity_blocked) == 3
+        assert all(row["actual"] is None for row in identity_blocked)
+        assert all(
+            "公开接口无法录入" in row["prep"]["failure"]["message"] for row in identity_blocked
+        )
+        assert {"长度不是18位", "前17位非数字", "末位非数字或X"} == {
+            row["prep"]["failure"]["message"].split("「")[1].split("」")[0]
+            for row in identity_blocked
+        }
+        fields = {case["id"]: case["constraint"] for case in cases}
+        assert {
+            fields[row["case_id"]]
+            for row in results.values()
+            if methods[row["case_id"]] in {"ECP", "BVA"}
+        } == {case["constraint"] for case in cases if case["method"] in {"ECP", "BVA"}}
         first_payment = results["TC-sm.order-ST-01"]
         assert first_payment["prep"]["bindings"]["var.passenger_count"] == "1"
         assert first_payment["actual"]["observed"]["order.sold_seat_count_diff"] == "0"

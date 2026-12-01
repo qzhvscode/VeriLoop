@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from functools import partial
 from typing import Any, Protocol
 
 from veriloop.adapters.trainlab import (
@@ -11,6 +12,20 @@ from veriloop.adapters.trainlab import (
     RefundFixture,
     Response,
     execute,
+)
+from veriloop.adapters.trainlab_domains import (
+    BOOKING_DOMAINS,
+    DOMAIN_INPUTS,
+    QUERY_DOMAINS,
+    DomainFixture,
+    Send,
+    amount_diff,
+    bind,
+    booking_fixture,
+    input_value,
+    observe_domain,
+    query_fixture,
+    refund_fixture,
 )
 from veriloop.adapters.trainlab_fixtures import (
     BOOKING_FIXTURE,
@@ -32,6 +47,8 @@ class OrderStateFixture:
     state: str
     event: str
     first_payment: dict | None
+    callback_difference: Decimal = Decimal("0")
+    observe_rejection: bool = False
 
 
 @dataclass(frozen=True)
@@ -41,7 +58,9 @@ class RefundStateFixture:
     refund_id: int | None
 
 
-type Fixture = PassengerFixture | RefundFixture | OrderStateFixture | RefundStateFixture
+type Fixture = (
+    PassengerFixture | RefundFixture | OrderStateFixture | RefundStateFixture | DomainFixture
+)
 
 
 def _decimal(value: Any) -> Decimal | None:
@@ -52,11 +71,11 @@ def _decimal(value: Any) -> Decimal | None:
     return amount if amount is not None and amount.is_finite() else None
 
 
-def _payment(order_id: int) -> dict[str, Any]:
+def _payment(order_id: int, difference: Decimal = Decimal("0")) -> dict[str, Any]:
     return {
         "serial": f"st-order-{order_id}",
         "order_id": order_id,
-        "amount": str(FIXTURE_FARE * len(STATE_PASSENGER_IDS)),
+        "amount": str(FIXTURE_FARE * len(STATE_PASSENGER_IDS) + difference),
     }
 
 
@@ -64,10 +83,6 @@ class TrainLabClient(Protocol):
     def get(self, url: str, **kwargs: Any) -> Response: ...
 
     def post(self, url: str, **kwargs: Any) -> Response: ...
-
-
-class _Send(Protocol):
-    def __call__(self, method: str, path: str, data: dict | None = None) -> Evidence: ...
 
 
 class _Transport:
@@ -125,7 +140,10 @@ class TrainLabTarget:
                 and "refines" not in derivation
             ):
                 return "时钟驱动的非法事件，模型预期待修订"
-        elif constraint not in {"dom.passenger_count", "dom.refund_lead"}:
+        elif (
+            constraint not in {"dom.passenger_count", "dom.refund_lead"}
+            and constraint not in DOMAIN_INPUTS
+        ):
             return "暂不支持该字段域"
         return None
 
@@ -181,6 +199,29 @@ class TrainLabTarget:
         if case.constraint == "dom.passenger_count":
             prep.bindings["var.fare"] = str(FIXTURE_FARE)
             return BOOKING_FIXTURE
+        if case.constraint in DOMAIN_INPUTS:
+            value = input_value(case)
+            step = partial(self._step, prep)
+            if case.constraint in QUERY_DOMAINS:
+                return query_fixture(case, value)
+            if case.constraint in BOOKING_DOMAINS:
+                return booking_fixture(case, value, prep, step)
+            if case.constraint == "dom.payment_amount_diff":
+                difference = amount_diff(value)
+                order = self._book(prep, STATE_PASSENGER_IDS)
+                amount = FIXTURE_FARE * len(STATE_PASSENGER_IDS)
+                status, actual_amount = order.get("status"), order.get("amount")
+                if status != "待支付" or _decimal(actual_amount) != amount:
+                    raise PrepProblem(
+                        "建立待支付订单",
+                        "precondition_unmet",
+                        f"夹具为待支付 {amount} 元，实际状态 {status!r}、金额 {actual_amount!r}",
+                    )
+                bind(case, prep, {"var.passenger_count": str(len(STATE_PASSENGER_IDS))})
+                return OrderStateFixture(order["id"], "待支付", "支付回执", None, difference, True)
+            order = self._book(prep, STATE_PASSENGER_IDS)
+            self._step(prep, "支付", "post", f"/api/orders/{order['id']}/pay")
+            return refund_fixture(value, self._valid_ticket(prep, order["id"]), step)
         order = self._book(prep, BOOKING_FIXTURE.passenger_ids[:1])
         self._step(prep, "支付", "post", f"/api/orders/{order['id']}/pay")
         return RefundFixture(self._valid_ticket(prep, order["id"]), DEPARTURE)
@@ -306,7 +347,9 @@ class TrainLabTarget:
             raise PrepProblem("核对退款状态", "precondition_unmet", f"无法建立退款状态「{state}」")
         return RefundStateFixture(ticket_id, event, refund["id"])
 
-    def _observe_state(self, fixture: OrderStateFixture | RefundStateFixture) -> Actual:
+    def _observe_new_fixture(
+        self, fixture: OrderStateFixture | RefundStateFixture | DomainFixture
+    ) -> Actual:
         evidence: list[Evidence] = []
 
         def send(method: str, path: str, data: dict | None = None) -> Evidence:
@@ -329,8 +372,10 @@ class TrainLabTarget:
         try:
             if isinstance(fixture, OrderStateFixture):
                 business, observed = self._observe_order_state(fixture, send)
-            else:
+            elif isinstance(fixture, RefundStateFixture):
                 business, observed = self._observe_refund_state(fixture, send)
+            else:
+                business, observed = observe_domain(fixture, send)
         except self._timeout_error:
             return Actual(transport="timeout", evidence=evidence)
         except (self._transport_error, AdapterError):
@@ -346,7 +391,7 @@ class TrainLabTarget:
         )
 
     def _observe_order_state(
-        self, fixture: OrderStateFixture, send: _Send
+        self, fixture: OrderStateFixture, send: Send
     ) -> tuple[Evidence, dict[str, str]]:
         order_id = fixture.order_id
         order_path = f"/api/orders/{order_id}"
@@ -375,7 +420,7 @@ class TrainLabTarget:
         if fixture.event == "支付回执":
             before = snapshot() if fixture.state == "已取消" else {}
             tickets_before = tickets()
-            payment = _payment(order_id)
+            payment = _payment(order_id, fixture.callback_difference)
             business = send("POST", "/__test__/payment-callback", payment)
         elif fixture.event == "用户取消":
             business = send("POST", f"{order_path}/cancel")
@@ -394,6 +439,12 @@ class TrainLabTarget:
             if business.status_code != 200:
                 raise AdapterError("推进时钟后无法读取订单状态")
         if business.status_code >= 300:
+            if fixture.observe_rejection:
+                order = send("GET", order_path)
+                if order.status_code == 200 and isinstance(order.response, dict):
+                    status = order.response.get("status")
+                    if isinstance(status, str):
+                        observed["order.status"] = status
             return business, observed
         order = send("GET", order_path) if fixture.event == "支付回执" else business
         if (
@@ -443,7 +494,7 @@ class TrainLabTarget:
         return business, observed
 
     def _observe_refund_state(
-        self, fixture: RefundStateFixture, send: _Send
+        self, fixture: RefundStateFixture, send: Send
     ) -> tuple[Evidence, dict[str, str | None]]:
         query = {"ticket_id": fixture.ticket_id}
         before = send("GET", "/__test__/observations", query)
@@ -480,8 +531,8 @@ class TrainLabTarget:
 
     def observe(self, case: TestCase, fixture: Fixture, prep: Prep) -> Actual:
         """Run the prepared request and capture its actual result and evidence."""
-        if isinstance(fixture, (OrderStateFixture, RefundStateFixture)):
-            return self._observe_state(fixture)
+        if not isinstance(fixture, (PassengerFixture, RefundFixture)):
+            return self._observe_new_fixture(fixture)
         observations_evidence = []
 
         def read_observation(params):
