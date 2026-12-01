@@ -19,7 +19,9 @@ OPS = {
 MODES = {"half_up": ROUND_HALF_UP, "down": ROUND_DOWN, "up": ROUND_UP}
 
 
-def _parse_expression(expression: str, variables: set[str]) -> ast.Expression:
+def _parse_expression(
+    expression: str, variables: set[str] | None, *, allow_list: bool = False
+) -> ast.Expression:
     try:
         tree = ast.parse(expression, mode="eval")
     except (SyntaxError, ValueError) as exc:
@@ -44,7 +46,7 @@ def _parse_expression(expression: str, variables: set[str]) -> ast.Expression:
             and not node.attr.startswith("_")
         ):
             name = f"var.{node.attr}"
-            if name not in variables:
+            if variables is not None and name not in variables:
                 raise ExpressionError(f"未知变量 {name}")
             return
         elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
@@ -70,13 +72,23 @@ def _parse_expression(expression: str, variables: set[str]) -> ast.Expression:
                 return
         raise ExpressionError("表达式包含不允许的语法")
 
-    check(tree.body)
+    if allow_list and isinstance(tree.body, ast.List) and tree.body.elts:
+        for element in tree.body.elts:
+            check(element)
+    else:
+        check(tree.body)
     return tree
 
 
 def validate_expression(expression: str, variables: set[str]) -> None:
     """V9 只检查语法和变量引用，不用虚构变量值试算。"""
     _parse_expression(expression, variables)
+
+
+def referenced_variables(expr: str) -> set[str]:
+    """Return references from a validated scalar or membership-list expression."""
+    tree = _parse_expression(expr, None, allow_list=True)
+    return {f"var.{node.attr}" for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
 
 
 def validate_assertion_type(expression: str, variables: dict[str, str], target_type: str) -> None:

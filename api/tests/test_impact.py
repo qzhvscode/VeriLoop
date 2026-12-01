@@ -199,6 +199,11 @@ def test_impact_unavailable_and_inconsistent_data(impact_env, caplog):
         session.add(DerivationRow(baseline_id=NEW))
     url = f"/api/baselines/{NEW}/impact"
     params = {"against": OLD}
+
+    def unavailable(*_):
+        raise NotImplementedError
+
+    app.dependency_overrides[get_analyzer] = lambda: unavailable
     assert client.get(url, params=params).status_code == 501
 
     def inconsistent(*_):
@@ -207,3 +212,14 @@ def test_impact_unavailable_and_inconsistent_data(impact_env, caplog):
     app.dependency_overrides[get_analyzer] = lambda: inconsistent
     assert client.get(url, params=params).status_code == 500
     assert f"基线 {OLD} → {NEW} 的影响分析数据不一致" in caplog.text
+
+
+def test_impact_identifies_derived_empty_new_baseline(impact_env):
+    app, client, _ = impact_env
+    with Session(app.state.engine) as session, session.begin():
+        session.add(DerivationRow(baseline_id=NEW))
+    response = client.get(f"/api/baselines/{NEW}/impact", params={"against": OLD})
+    assert response.status_code == 200, response.text
+    assert response.json()["to_baseline"] == NEW
+    assert response.json()["regression_case_ids"] == []
+    assert response.json()["old_baseline_derived"] is False
