@@ -1,0 +1,11 @@
+# SPEC-006 §5.1. Each rule lists only the conditions it declares.
+table: dt.refund_fee
+cases:
+  - {rule: R1, conditions: {C1: 否}, expected: out.reject_req_rfd_01}
+  - {rule: R2, conditions: {C1: 是, C2: 是}, expected: out.reject_req_rfd_01}
+  - {rule: R3, conditions: {C1: 是, C2: 否, C3: ge192h}, expected: out.refund_free}
+  - {rule: R4, conditions: {C1: 是, C2: 否, C3: 48to192h, C4: 是, C5: 是}, expected: out.refund_fare}
+  - {rule: R5, conditions: {C1: 是, C2: 否, C3: 48to192h, C4: 是, C5: 否}, expected: out.refund_minimum}
+  - {rule: R6, conditions: {C1: 是, C2: 否, C3: 48to192h, C4: 否, C5: 否}, expected: out.refund_rate5}
+  - {rule: R7, conditions: {C1: 是, C2: 否, C3: 24to48h, C4: 否, C5: 否}, expected: out.refund_rate10}
+  - {rule: R8, conditions: {C1: 是, C2: 否, C3: lt24h, C4: 否, C5: 否}, expected: out.refund_rate20}
