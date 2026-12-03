@@ -2,8 +2,11 @@
 !include ../style.iuml
 hide circle
 hide methods
+hide empty members
 skinparam classAttributeIconSize 0
 
+' v1.5：多对多关联一律用关系类（<<关系类>>）分解为两个一对多；
+' 预期结果按"接受 / 拒绝"泛化（SPEC-001 第 4.6 节）。
 class "项目" as Project {
   名称
   被测系统地址
@@ -33,8 +36,6 @@ class "划分" as Partition {
   取值区间或成员
 }
 class "判定表" as DecisionTable {
-  条件
-  动作
   规则
   不可行组合
 }
@@ -42,12 +43,14 @@ class "状态机" as StateMachine {
   实体
   状态
   事件
-  迁移
 }
-class "预期结果" as Outcome {
-  类别
+abstract class "预期结果" as Outcome {
+  结果编号
+}
+class "接受结果" as AcceptOutcome
+class "拒绝结果" as RejectOutcome {
   错误码
-  断言
+  状态码
 }
 class "观察量" as Observation {
   观察量编号
@@ -99,6 +102,34 @@ class "缺陷" as Defect {
   说明
   状态
 }
+class "精化" as Refines <<关系类>>
+class "判定条件" as Condition <<关系类>> {
+  条件编号
+  条件说明
+  取值集合
+}
+class "动作" as Action <<关系类>> {
+  动作编号
+  动作说明
+}
+class "迁移" as Transition <<关系类>> {
+  迁移编号
+  源状态
+  事件
+  守卫
+  目标状态
+}
+class "非法事件" as IllegalEvent <<关系类>> {
+  状态
+  事件
+}
+class "断言" as Assertion <<关系类>> {
+  运算符
+  表达式
+}
+class "基线条目" as BaselineItem <<关系类>> {
+  条目快照
+}
 
 Project "1" *-- "1..*" Requirement
 Project "1" *-- "0..*" Baseline
@@ -107,17 +138,28 @@ Constraint <|-- Variable
 Constraint <|-- Domain
 Constraint <|-- DecisionTable
 Constraint <|-- StateMachine
-Constraint "0..*" -- "1..*" Requirement : 精化 >
+Outcome <|-- AcceptOutcome
+Outcome <|-- RejectOutcome
+Requirement "1" -- "0..*" Refines
+Refines "1..*" -- "1" Constraint
 Domain "0..*" --> "1" Variable : 约束 >
 Domain "1" *-- "1..*" Partition
-DecisionTable "0..*" --> "1..*" Variable : 条件取自 >
 Partition "0..*" --> "0..1" Outcome : 预期 >
 Domain "0..*" --> "1" Outcome : 无效预期 >
-DecisionTable "0..*" --> "1..*" Outcome : 预期 >
-StateMachine "0..*" --> "1..*" Outcome : 预期 >
-Outcome "0..*" --> "0..*" Observation : 断言 >
-Constraint "1" -- "0..*" Review
-Baseline "0..*" o-- "1..*" Constraint : 快照包含 >
+DecisionTable "1" *-- "1..*" Condition
+Condition "0..*" --> "1" Variable : 取自 >
+DecisionTable "1" *-- "1..*" Action
+Action "0..*" --> "1" Outcome : 预期 >
+StateMachine "1" *-- "1..*" Transition
+Transition "0..*" --> "1" Outcome : 预期 >
+StateMachine "1" *-- "0..*" IllegalEvent
+IllegalEvent "0..*" --> "1" Outcome : 预期 >
+StateMachine "0..*" --> "1" Outcome : 默认非法事件预期 >
+AcceptOutcome "1" *-- "1..*" Assertion
+Assertion "0..*" --> "1" Observation : 检查 >
+Constraint "1" *-- "0..*" Review
+Baseline "1" *-- "1..*" BaselineItem
+BaselineItem "0..*" --> "1" Constraint : 快照自 >
 Baseline "0..1" -- "0..*" Baseline : 上一版本
 ChangeRequest "0..1" -- "1" Baseline : 产生 >
 TestCase "0..*" --> "1" Constraint : 推导自 >

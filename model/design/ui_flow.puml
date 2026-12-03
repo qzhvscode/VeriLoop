@@ -1,0 +1,39 @@
+@startuml ui_flow
+!include ../style.iuml
+' 界面跳转图：按课件 8 与教材的表示法，用顺序图表达，每个界面是一个对象，
+' 消息写"[用户动作]"，表示用户在前一界面执行该动作后转到后一界面。
+' 主页面之间还可以随时经左侧导航栏互相切换，图中只画一次典型闭环。
+hide footbox
+skinparam sequenceMessageAlign center
+skinparam ParticipantPadding 6
+skinparam BoxPadding 4
+
+actor "用户" as U
+participant "UI-01\n项目概览" as O
+participant "UI-02\n需求评审" as R
+participant "UI-02a～02h\n评审类对话框" as RD
+participant "UI-03\n测试设计" as D
+participant "UI-04\n执行与判定" as E
+participant "UI-04a、04b\n执行详情与缺陷" as ED
+participant "UI-05\n追溯图谱" as T
+participant "UI-06\n影响分析" as I
+participant "UI-07\n度量报告" as M
+
+U -> O : [打开系统]
+O -> R : [导航栏：需求评审]
+R -> RD : [导入模型 / 评审 / 编辑 / 建立基线]
+RD --> R : [提交成功或取消]
+R -> D : [导航栏：测试设计]
+D -> D : [选择基线，推导用例]
+D -> E : [导航栏：执行与判定]
+E -> E : [勾选用例，发起运行]
+E -> ED : [选择一条执行记录]
+ED --> E : [确认缺陷 / 更正结论]
+ED -> T : [追溯该执行记录]
+T -> I : [变更影响分析]
+I -> T : [追溯 →]
+I -> E : [前往执行页完整运行新基线]
+E -> M : [导航栏：度量报告]
+M -> E : [前往执行页发起运行]
+M -> R : [前往需求评审建立基线]（尚无基线时）
+@enduml

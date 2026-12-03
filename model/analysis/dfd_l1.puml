@@ -1,0 +1,88 @@
+@startdot dfd_l1
+digraph dfd_l1 {
+  // 1 层（L1）数据流图：把加工 0 分解为 5 个子系统，与需求获取报告第 3.1 节的五个功能模块一一对应。
+  // 图符：方框 = 外部实体，圆 = 加工，左侧封口、右侧开口的框 = 数据存储，箭头 = 数据流。
+  // 为减少交叉，同一外部实体或数据存储可以重复画出，重复的一份在名称后加 *。
+  graph [dpi=180, rankdir=TB, nodesep=0.35, ranksep=0.7, fontname="Microsoft YaHei"];
+  node [fontname="Microsoft YaHei", fontsize=11];
+  edge [fontname="Microsoft YaHei", fontsize=10, arrowsize=0.7];
+
+  node [shape=box, width=1.1, height=0.45];
+  analyst [label="需求分析员"];
+  lead [label="项目负责人"];
+  llm [label="大模型服务"];
+  tester [label="测试工程师"];
+  sut [label="被测系统\nTrainLab"];
+  llm2 [label="大模型服务*"];
+  analyst2 [label="需求分析员*"];
+  lead2 [label="项目负责人*"];
+
+  node [shape=circle, fixedsize=true, width=1.25];
+  p1 [label="1\n需求管理\n与评审"];
+  p2 [label="2\n测试设计"];
+  p3 [label="3\n测试执行\n与判定"];
+  p4 [label="4\n追溯与\n变更影响"];
+  p5 [label="5\n度量与报告"];
+
+  node [shape=none, margin=0, fixedsize=false, width=0, height=0];
+  d1 [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D1</TD><TD SIDES="TB">约束模型库</TD></TR></TABLE>>];
+  d1b [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D1</TD><TD SIDES="TB">约束模型库*</TD></TR></TABLE>>];
+  d2 [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D2</TD><TD SIDES="TB">需求基线库</TD></TR></TABLE>>];
+  d3 [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D3</TD><TD SIDES="TB">测试用例库</TD></TR></TABLE>>];
+  d4 [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D4</TD><TD SIDES="TB">执行记录库</TD></TR></TABLE>>];
+  d5 [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D5</TD><TD SIDES="TB">变更请求库</TD></TR></TABLE>>];
+  d5b [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D5</TD><TD SIDES="TB">变更请求库*</TD></TR></TABLE>>];
+
+  // 1 需求管理与评审
+  analyst -> p1 [label="需求条目"];
+  analyst -> p1 [label="约束模型"];
+  analyst -> p1 [label="评审意见"];
+  p1 -> analyst [label="校验报告", constraint=false];
+  lead -> p1 [label="基线批准"];
+  llm -> p1 [label="约束草稿"];
+  p1 -> llm [label="抽取提示", constraint=false];
+  d1 -> p1 [label="约束模型", dir=both];
+  d5 -> p1 [label="变更请求"];
+  p1 -> d2 [label="基线快照"];
+
+  // 2 测试设计
+  d2 -> p2 [label="基线快照"];
+  p2 -> d3 [label="测试用例"];
+  p2 -> tester [label="测试用例集"];
+
+  // 3 测试执行与判定
+  tester -> p3 [label="运行范围"];
+  tester -> p3 [label="脚本审查意见"];
+  tester -> p3 [label="缺陷处置"];
+  p3 -> tester [label="执行报告", constraint=false];
+  d3 -> p3 [label="测试用例"];
+  p3 -> d3 [label="执行脚本", constraint=false];
+  d2 -> p3 [label="基线快照"];
+  p3 -> sut [label="测试请求"];
+  sut -> p3 [label="响应与观察量", constraint=false];
+  p3 -> llm2 [label="编译提示"];
+  llm2 -> p3 [label="脚本草稿", constraint=false];
+  p3 -> d4 [label="执行记录", dir=both];
+
+  // 4 追溯与变更影响
+  analyst2 -> p4 [label="变更请求"];
+  p4 -> d5b [label="变更请求"];
+  p4 -> d1b [label="需求修订"];
+  lead2 -> p4 [label="查询条件"];
+  lead2 -> p4 [label="基线对"];
+  d2 -> p4 [label="基线快照"];
+  d3 -> p4 [label="测试用例"];
+  d4 -> p4 [label="执行记录"];
+  p4 -> lead2 [label="追溯报告", constraint=false];
+  p4 -> lead2 [label="影响分析报告", constraint=false];
+
+  // 5 度量与报告
+  d2 -> p5 [label="基线快照"];
+  d3 -> p5 [label="测试用例"];
+  d4 -> p5 [label="执行记录"];
+  p5 -> lead2 [label="度量报告"];
+
+  { rank=same; analyst; lead; llm; d1; d5; }
+  { rank=same; analyst2; d5b; d1b; }
+}
+@enddot

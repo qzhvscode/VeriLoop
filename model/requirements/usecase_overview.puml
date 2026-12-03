@@ -1,0 +1,66 @@
+@startuml usecase_overview
+!include ../style.iuml
+' 分层用例图：外框为整个系统（对应 DFD 的 L0），框内按 DFD 的 L1 子系统分区，
+' 每个分区内放该子系统的用例（对应 DFD 的 L2 加工）。
+' 被多个用例共用的 UC06 放在分区之外、系统边界之内。
+left to right direction
+skinparam ranksep 70
+skinparam nodesep 30
+skinparam packageStyle rectangle
+
+actor "需求分析员" as Analyst
+actor "项目负责人" as Lead
+actor "测试工程师" as Tester
+actor "大模型服务" as LLM
+actor "被测系统" as SUT
+
+rectangle "VeriLoop 测试平台（L0）" {
+  rectangle "1 需求管理与评审" as S1 {
+    usecase "UC01 导入需求" as UC01
+    usecase "UC02 抽取约束模型" as UC02
+    usecase "UC03 编辑约束模型" as UC03
+    usecase "UC04 评审约束模型" as UC04
+    usecase "UC05 建立需求基线" as UC05
+  }
+  rectangle "4 追溯与变更影响" as S4 {
+    usecase "UC11 查询追溯关系" as UC11
+    usecase "UC12 提交需求变更" as UC12
+    usecase "UC13 分析变更影响" as UC13
+  }
+  rectangle "5 度量与报告" as S5 {
+    usecase "UC14 查看度量报告" as UC14
+  }
+  rectangle "2 测试设计" as S2 {
+    usecase "UC07 推导测试用例" as UC07
+  }
+  rectangle "3 测试执行与判定" as S3 {
+    usecase "UC08 执行测试" as UC08
+    usecase "UC09 编译执行脚本" as UC09
+    usecase "UC10 处理缺陷" as UC10
+  }
+  usecase "UC06 校验约束模型" as UC06
+}
+
+Analyst -- UC01
+Analyst -- UC02
+Analyst -- UC03
+Analyst -- UC04
+Analyst -- UC12
+Lead -- UC05
+Lead -- UC11
+Lead -- UC13
+Lead -- UC14
+Tester -- UC07
+Tester -- UC08
+Tester -- UC09
+Tester -- UC10
+
+UC02 ..> UC06 : <<include>>
+UC03 ..> UC06 : <<include>>
+UC05 ..> UC06 : <<include>>
+UC12 ..> UC13 : <<include>>
+
+UC02 --> LLM
+UC09 --> LLM
+UC08 --> SUT
+@enduml
