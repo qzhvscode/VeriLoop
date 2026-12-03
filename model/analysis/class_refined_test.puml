@@ -14,7 +14,6 @@ class "需求基线" as Baseline {
   建立时间 : 日期时间
   批准人 : 字符串
   内容摘要 : 字符串
-  快照 : 文档
   --
   查找条目(条目编号)
 }
@@ -71,13 +70,17 @@ class "缺陷" as Defect {
   撤销(理由)
   关闭()
 }
+class "基线条目" as BaselineItem <<关系类>> {
+  条目快照 : 文档
+}
 class "需求" as Requirement
 abstract class "约束条目" as Constraint
 class "预期结果" as Outcome
 Project "1" *-- "1..*" Requirement
 Project "1" *-- "0..*" Baseline
 Project "1" *-- "0..*" TestRun
-Baseline "0..*" o-- "1..*" Constraint : 快照包含 >
+Baseline "1" *-- "1..*" BaselineItem
+BaselineItem "0..*" --> "1" Constraint : 快照自 >
 Baseline "0..1" -- "0..*" Baseline : 上一版本
 ChangeRequest "0..1" -- "1" Baseline : 产生 >
 TestCase "0..*" --> "1" Constraint : 推导自 >

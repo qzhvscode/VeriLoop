@@ -3,6 +3,8 @@
 hide circle
 hide members
 
+' v1.1：按课件 7 的建模规则，多对多关联一律用关系类分解为两个一对多；
+' 关系类加构造型 <<关系类>>，与 E-R 图中的菱形联系对应。
 class "项目" as Project
 class "需求" as Requirement
 abstract class "约束条目" as Constraint
@@ -11,7 +13,9 @@ class "字段域" as Domain
 class "划分" as Partition
 class "判定表" as DecisionTable
 class "状态机" as StateMachine
-class "预期结果" as Outcome
+abstract class "预期结果" as Outcome
+class "接受结果" as AcceptOutcome
+class "拒绝结果" as RejectOutcome
 class "观察量" as Observation
 class "评审记录" as Review
 class "需求基线" as Baseline
@@ -21,6 +25,13 @@ class "执行脚本" as Script
 class "测试运行" as TestRun
 class "执行记录" as Execution
 class "缺陷" as Defect
+class "精化" as Refines <<关系类>>
+class "判定条件" as Condition <<关系类>>
+class "动作" as Action <<关系类>>
+class "迁移" as Transition <<关系类>>
+class "非法事件" as IllegalEvent <<关系类>>
+class "断言" as Assertion <<关系类>>
+class "基线条目" as BaselineItem <<关系类>>
 
 Project "1" *-- "1..*" Requirement
 Project "1" *-- "0..*" Baseline
@@ -29,17 +40,28 @@ Constraint <|-- Variable
 Constraint <|-- Domain
 Constraint <|-- DecisionTable
 Constraint <|-- StateMachine
-Constraint "0..*" -- "1..*" Requirement : 精化 >
+Outcome <|-- AcceptOutcome
+Outcome <|-- RejectOutcome
+Requirement "1" -- "0..*" Refines
+Refines "1..*" -- "1" Constraint
 Domain "0..*" --> "1" Variable : 约束 >
 Domain "1" *-- "1..*" Partition
-DecisionTable "0..*" --> "1..*" Variable : 条件取自 >
 Partition "0..*" --> "0..1" Outcome : 预期 >
 Domain "0..*" --> "1" Outcome : 无效预期 >
-DecisionTable "0..*" --> "1..*" Outcome : 预期 >
-StateMachine "0..*" --> "1..*" Outcome : 预期 >
-Outcome "0..*" --> "0..*" Observation : 断言 >
-Constraint "1" -- "0..*" Review
-Baseline "0..*" o-- "1..*" Constraint : 快照包含 >
+DecisionTable "1" *-- "1..*" Condition
+Condition "0..*" --> "1" Variable : 取自 >
+DecisionTable "1" *-- "1..*" Action
+Action "0..*" --> "1" Outcome : 预期 >
+StateMachine "1" *-- "1..*" Transition
+Transition "0..*" --> "1" Outcome : 预期 >
+StateMachine "1" *-- "0..*" IllegalEvent
+IllegalEvent "0..*" --> "1" Outcome : 预期 >
+StateMachine "0..*" --> "1" Outcome : 默认非法事件预期 >
+AcceptOutcome "1" *-- "1..*" Assertion
+Assertion "0..*" --> "1" Observation : 检查 >
+Constraint "1" *-- "0..*" Review
+Baseline "1" *-- "1..*" BaselineItem
+BaselineItem "0..*" --> "1" Constraint : 快照自 >
 Baseline "0..1" -- "0..*" Baseline : 上一版本
 ChangeRequest "0..1" -- "1" Baseline : 产生 >
 TestCase "0..*" --> "1" Constraint : 推导自 >

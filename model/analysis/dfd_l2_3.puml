@@ -1,0 +1,38 @@
+@startdot dfd_l2_3
+digraph dfd_l2_3 {
+  // 2 层（L2）数据流图：展开加工 3 测试执行与判定
+  // 图符：方框 = 外部实体，圆 = 加工，左侧封口、右侧开口的框 = 数据存储，箭头 = 数据流。
+  graph [dpi=180, rankdir=TB, nodesep=0.4, ranksep=0.65, fontname="Microsoft YaHei"];
+  node [fontname="Microsoft YaHei", fontsize=11];
+  edge [fontname="Microsoft YaHei", fontsize=10, arrowsize=0.7];
+  node [shape=box, width=1.1, height=0.45, fixedsize=false];
+  tester [label="测试工程师"];
+  llm [label="大模型服务"];
+  sut [label="被测系统\nTrainLab"];
+  node [shape=circle, fixedsize=true, width=1.25];
+  p31 [label="3.1\n编译\n执行脚本"];
+  p32 [label="3.2\n准备并\n执行用例"];
+  p33 [label="3.3\n判定\n执行结果"];
+  p34 [label="3.4\n处理缺陷"];
+  node [shape=none, margin=0, fixedsize=false, width=0, height=0];
+  d2 [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D2</TD><TD SIDES="TB">需求基线库</TD></TR></TABLE>>];
+  d3 [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D3</TD><TD SIDES="TB">测试用例库</TD></TR></TABLE>>];
+  d4 [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D4</TD><TD SIDES="TB">执行记录库</TD></TR></TABLE>>];
+  d3 -> p31 [label="测试用例"];
+  p31 -> llm [label="编译提示"];
+  llm -> p31 [label="脚本草稿", constraint=false];
+  tester -> p31 [label="脚本审查意见"];
+  p31 -> d3 [label="执行脚本", constraint=false];
+  tester -> p32 [label="运行范围"];
+  d3 -> p32 [label="测试用例"];
+  d2 -> p32 [label="基线快照"];
+  p32 -> sut [label="测试请求"];
+  sut -> p32 [label="响应与观察量", constraint=false];
+  p32 -> p33 [label="执行证据"];
+  d2 -> p33 [label="基线快照"];
+  p33 -> d4 [label="执行记录"];
+  tester -> p34 [label="缺陷处置"];
+  d4 -> p34 [label="执行记录", dir=both];
+  p34 -> tester [label="执行报告", constraint=false];
+}
+@enddot

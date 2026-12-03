@@ -1,0 +1,31 @@
+@startdot dfd_l2_5
+digraph dfd_l2_5 {
+  // 2 层（L2）数据流图：展开加工 5 度量与报告
+  // 图符：方框 = 外部实体，圆 = 加工，左侧封口、右侧开口的框 = 数据存储，箭头 = 数据流。
+  graph [dpi=180, rankdir=TB, nodesep=0.4, ranksep=0.65, fontname="Microsoft YaHei"];
+  node [fontname="Microsoft YaHei", fontsize=11];
+  edge [fontname="Microsoft YaHei", fontsize=10, arrowsize=0.7];
+  node [shape=box, width=1.1, height=0.45, fixedsize=false];
+  lead [label="项目负责人"];
+  node [shape=circle, fixedsize=true, width=1.25];
+  p51 [label="5.1\n统计需求\n覆盖率"];
+  p52 [label="5.2\n统计方法学\n覆盖率"];
+  p53 [label="5.3\n统计结论\n与缺陷"];
+  p54 [label="5.4\n汇总\n度量报告"];
+  node [shape=none, margin=0, fixedsize=false, width=0, height=0];
+  d2 [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D2</TD><TD SIDES="TB">需求基线库</TD></TR></TABLE>>];
+  d3 [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D3</TD><TD SIDES="TB">测试用例库</TD></TR></TABLE>>];
+  d4 [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4"><TR><TD SIDES="LTBR">D4</TD><TD SIDES="TB">执行记录库</TD></TR></TABLE>>];
+  d2 -> p51 [label="基线快照"];
+  d3 -> p51 [label="测试用例"];
+  d4 -> p51 [label="执行记录"];
+  d2 -> p52 [label="基线快照"];
+  d3 -> p52 [label="测试用例"];
+  d4 -> p52 [label="执行记录"];
+  d4 -> p53 [label="执行记录"];
+  p51 -> p54 [label="需求覆盖率"];
+  p52 -> p54 [label="方法学覆盖率"];
+  p53 -> p54 [label="结论统计"];
+  p54 -> lead [label="度量报告"];
+}
+@enddot
