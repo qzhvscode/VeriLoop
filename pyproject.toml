@@ -24,7 +24,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 known-first-party = ["veriloop", "veriloop_api", "trainlab"]
 
 [tool.pytest.ini_options]
-testpaths = ["core/tests", "api/tests", "targets/trainlab/tests"]
+testpaths = ["core/tests", "api/tests", "targets/trainlab/tests", "experiments/tests"]
 addopts = "--import-mode=importlib"
 
 # 分层依赖契约，见 docs/adr/ADR-003
