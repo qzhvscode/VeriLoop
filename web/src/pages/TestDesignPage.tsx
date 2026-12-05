@@ -21,6 +21,7 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
 import { MethodBadge } from "@/components/test-design/MethodBadge";
 import { TestCaseDetail } from "@/components/test-design/TestCaseDetail";
+import { ScriptReviewPanel } from "@/components/test-design/ScriptReviewPanel";
 import {
   Sparkles,
   FlaskConical,
@@ -768,6 +769,13 @@ export const TestDesignPage: React.FC = () => {
                   activeBaselineId && void loadBaselineDecisionTables(activeBaselineId)
                 }
               />
+              {selectedCase && activeBaselineId && (
+                <ScriptReviewPanel
+                  key={`${activeBaselineId}-${selectedCase.test_case.id}`}
+                  baselineId={activeBaselineId}
+                  derivedCase={selectedCase}
+                />
+              )}
             </div>
           </div>
         </div>
