@@ -868,6 +868,99 @@ describe("RequirementsPage 组件测试 (T14.5 第 3 条)", () => {
     expect(container.textContent).toContain("已退回「草稿」");
   });
 
+  it("预期结果类型用中性标签，页签带读屏标注；切到拒绝清空默认 200，编辑时不允许在 JSON 中改编号", async () => {
+    const modelWithDefs: modelsApi.ConstraintModel = {
+      ...sampleModel,
+      outcomes: [
+        { id: "out.ok", kind: "accept", http_status: 200, error_code: null, assertions: [] },
+        { id: "out.reject", kind: "reject", http_status: 422, error_code: null, assertions: [] },
+      ],
+      observations: [],
+    };
+    vi.spyOn(modelsApi, "getModel").mockResolvedValue({ id: "m-def-2", model: modelWithDefs });
+    vi.spyOn(modelsApi, "validateModel").mockResolvedValue({ valid: true, errors: [] });
+    vi.spyOn(modelsApi, "listRequirements").mockResolvedValue(sampleReqViews);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([]);
+    vi.spyOn(modelsApi, "listChangeRequests").mockResolvedValue([]);
+    vi.spyOn(modelsApi, "listDefinitionChanges").mockResolvedValue([]);
+    const updateOutcomeSpy = vi.spyOn(modelsApi, "updateOutcome");
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/requirements?id=m-def-2&panel=definitions"]}>
+          <RequirementsPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 类型标签：中文 + 原值，且不使用判定结论 PASS / BLOCKED 的配色
+    expect(container.textContent).toContain("接受 accept");
+    expect(container.textContent).toContain("拒绝 reject");
+    expect(container.innerHTML).not.toContain("#2e7346");
+    expect(container.innerHTML).not.toContain("#835600");
+
+    // 页签的读屏标注
+    expect(container.querySelector("[role='tablist']")).not.toBeNull();
+    const tabs = Array.from(container.querySelectorAll("[role='tab']"));
+    expect(tabs).toHaveLength(3);
+    expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
+    await act(async () => {
+      (tabs[1] as HTMLButtonElement).click();
+    });
+    expect(tabs[0]!.getAttribute("aria-selected")).toBe("false");
+    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
+    await act(async () => {
+      (tabs[0] as HTMLButtonElement).click();
+    });
+
+    // 新增时切到拒绝，默认 200 被清空
+    await act(async () => {
+      (container.querySelector("button[aria-label='新增预期结果']") as HTMLButtonElement).click();
+    });
+    const httpInput = container.querySelector("#outcome-http-status-input") as HTMLInputElement;
+    expect(httpInput.value).toBe("200");
+    await act(async () => {
+      setNativeValue(container.querySelector("#outcome-kind-select") as HTMLSelectElement, "reject");
+    });
+    expect(httpInput.value).toBe("");
+    const cancelBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "取消"
+    ) as HTMLButtonElement;
+    await act(async () => {
+      cancelBtn.click();
+    });
+
+    // 编辑时在 JSON 模式改编号，前端拦截，不调用接口
+    await act(async () => {
+      (
+        container.querySelector("button[aria-label='编辑预期结果 out.reject']") as HTMLButtonElement
+      ).click();
+    });
+    await act(async () => {
+      setNativeValue(container.querySelector("#def-changed-by-input") as HTMLInputElement, "负责人");
+    });
+    const toggleBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("切换 JSON 模式")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      toggleBtn.click();
+    });
+    const editor = container.querySelector("#def-json-editor") as HTMLTextAreaElement;
+    await act(async () => {
+      setNativeValue(editor, editor.value.replace('"out.reject"', '"out.renamed"'));
+    });
+    const saveBtn = Array.from(container.querySelectorAll("button[type='submit']")).find((b) =>
+      b.textContent?.includes("保存修改并校验")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveBtn.click();
+    });
+    await flushPromises();
+    expect(updateOutcomeSpy).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("编辑时不能修改编号，请保持为 out.reject");
+  });
+
   it("修改记录加载失败时提示错误与重试且不显示成 0 条，重试后可浏览记录并编辑观察量", async () => {
     const modelWithObs: modelsApi.ConstraintModel = {
       ...sampleModel,

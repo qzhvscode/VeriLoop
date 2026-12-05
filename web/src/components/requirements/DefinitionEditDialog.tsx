@@ -301,6 +301,14 @@ export const DefinitionEditDialog: React.FC<DefinitionEditDialogProps> = ({
       if (!contentToSubmit) return;
     }
 
+    if (mode === "edit") {
+      const originalId = kind === "outcome" ? initialOutcome?.id : initialObservation?.id;
+      if (originalId && contentToSubmit.id !== originalId) {
+        setClientError(`编辑时不能修改编号，请保持为 ${originalId}`);
+        return;
+      }
+    }
+
     try {
       setIsSubmitting(true);
       let res: ModelDefinitionEditResponse<Outcome | Observation>;
@@ -543,9 +551,14 @@ export const DefinitionEditDialog: React.FC<DefinitionEditDialogProps> = ({
                   <select
                     id="outcome-kind-select"
                     value={outcomeKind}
-                    onChange={(e) =>
-                      setOutcomeKind(e.target.value === "reject" ? "reject" : "accept")
-                    }
+                    onChange={(e) => {
+                      const next = e.target.value === "reject" ? "reject" : "accept";
+                      setOutcomeKind(next);
+                      // 新增时切到拒绝，清掉接受结果的默认 200，避免误存
+                      if (mode === "create" && next === "reject" && httpStatusInput.trim() === "200") {
+                        setHttpStatusInput("");
+                      }
+                    }}
                     className="w-full h-9 px-2.5 rounded-md border border-hairline bg-canvas text-xs text-ink focus:outline-none focus:ring-2 focus:ring-focus-ring"
                   >
                     <option value="accept">接受处理 (accept)</option>
@@ -568,7 +581,11 @@ export const DefinitionEditDialog: React.FC<DefinitionEditDialogProps> = ({
                     inputMode="numeric"
                     value={httpStatusInput}
                     onChange={(e) => setHttpStatusInput(e.target.value)}
-                    placeholder="例如: 200 或 422，留空表示不限"
+                    placeholder={
+                      outcomeKind === "reject"
+                        ? "拒绝通常为 4xx，如 409、422"
+                        : "例如: 200，留空表示不限"
+                    }
                     className="w-full h-9 px-3 rounded-md border border-hairline bg-canvas text-xs font-mono text-ink focus:outline-none focus:ring-2 focus:ring-focus-ring"
                   />
                 </div>
@@ -595,7 +612,7 @@ export const DefinitionEditDialog: React.FC<DefinitionEditDialogProps> = ({
               <div className="space-y-2 pt-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-ink">
-                    Oracle 机器断言列表（assertions）
+                    断言（assertions）
                   </span>
                   <button
                     type="button"

@@ -187,9 +187,11 @@ export const DefinitionsPanel: React.FC<DefinitionsPanelProps> = ({
         <div className="pt-3 border-t border-hairline space-y-3">
           {/* 页签与检索栏 */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1 rounded-md border border-hairline bg-canvas p-0.5 text-xs">
+            <div role="tablist" aria-label="预期结果与观察量" className="flex items-center gap-1 rounded-md border border-hairline bg-canvas p-0.5 text-xs">
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === "outcomes"}
                 onClick={() => setActiveTab("outcomes")}
                 className={cn(
                   "px-2.5 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1 transition-colors",
@@ -203,6 +205,8 @@ export const DefinitionsPanel: React.FC<DefinitionsPanelProps> = ({
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === "observations"}
                 onClick={() => setActiveTab("observations")}
                 className={cn(
                   "px-2.5 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1 transition-colors",
@@ -216,6 +220,8 @@ export const DefinitionsPanel: React.FC<DefinitionsPanelProps> = ({
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === "changes"}
                 onClick={() => setActiveTab("changes")}
                 className={cn(
                   "px-2.5 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1 transition-colors",
@@ -262,15 +268,9 @@ export const DefinitionsPanel: React.FC<DefinitionsPanelProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono font-bold text-ink">{out.id}</span>
-                        <span
-                          className={cn(
-                            "px-2 py-0.5 rounded-full border text-[10px] font-mono font-medium",
-                            out.kind === "accept"
-                              ? "bg-[#e1eee3] text-[#2e7346] border-[#b8d7be] dark:bg-[#1f3326] dark:text-[#86d19f] dark:border-[#2d4d38]"
-                              : "bg-[#f5e9cc] text-[#835600] border-[#d6bc82] dark:bg-[#3a2e14] dark:text-[#efc46b] dark:border-[#634f25]"
-                          )}
-                        >
-                          {out.kind}
+                        <span className="px-2 py-0.5 rounded-full border border-hairline bg-surface text-ink text-[10px] font-medium">
+                          {out.kind === "accept" ? "接受" : "拒绝"}{" "}
+                          <span className="font-mono text-muted">{out.kind}</span>
                         </span>
                         {out.http_status !== null && out.http_status !== undefined && (
                           <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface border border-hairline text-ink">
