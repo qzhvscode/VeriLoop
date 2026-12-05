@@ -63,6 +63,8 @@ import {
 } from "@/components/execution/RunVerdictSummary";
 import { ExecutionDetail } from "@/components/execution/ExecutionDetail";
 import { cn } from "@/lib/utils";
+import { modelLabel } from "@/utils/labels";
+import { RunConfirmDialog } from "@/components/execution/RunConfirmDialog";
 
 interface RunErrorBanner {
   status: 503 | 409 | 404;
@@ -193,6 +195,7 @@ export const ExecutionPage: React.FC = () => {
   const [isLoadingExecutions, setIsLoadingExecutions] = useState(false);
   const [isStartingRun, setIsStartingRun] = useState(false);
   const [executor, setExecutor] = useState<"adapter" | "script">("adapter");
+  const [confirmingRun, setConfirmingRun] = useState(false);
   const [runErrorBanner, setRunErrorBanner] = useState<RunErrorBanner | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>("");
@@ -446,7 +449,8 @@ export const ExecutionPage: React.FC = () => {
     selectedCaseIds !== null && selectedCaseIds.length === 0;
 
   // 5. 发起同步测试运行（仅用户点击触发 POST /api/baselines/{id}/runs）
-  const handleStartRun = async () => {
+  const performStartRun = async () => {
+    setConfirmingRun(false);
     // 防御：执行范围全部取消勾选时绝不允许回落为「不限范围」，直接阻断发起
     if (!activeBaselineId || isStartingRun || hasEmptyCaseSelection) return;
 
@@ -679,9 +683,8 @@ export const ExecutionPage: React.FC = () => {
                   className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer min-w-0 max-w-full truncate"
                 >
                   {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      模型: {m.id.slice(0, 8)}... (
-                      {m.latest_baseline_id ? `最新 ${m.latest_baseline_id}` : "未封版"})
+                    <option key={m.id} value={m.id} title={m.id}>
+                      {modelLabel(m)}
                     </option>
                   ))}
                 </select>
@@ -749,8 +752,9 @@ export const ExecutionPage: React.FC = () => {
             {/* 发起测试运行按钮 */}
             <button
               type="button"
-              onClick={handleStartRun}
+              onClick={() => setConfirmingRun(true)}
               disabled={!canStartRun || hasEmptyCaseSelection}
+              aria-haspopup="dialog"
               aria-label={
                 hasEmptyCaseSelection
                   ? "未勾选任何用例，已禁用发起测试运行"
@@ -775,6 +779,17 @@ export const ExecutionPage: React.FC = () => {
           </div>
         }
       />
+
+      {confirmingRun && activeBaselineId && (
+        <RunConfirmDialog
+          baselineId={activeBaselineId}
+          caseCount={selectedCaseIds !== null ? selectedCaseIds.length : null}
+          totalCases={baselineCases.length}
+          executor={executor}
+          onConfirm={() => void performStartRun()}
+          onCancel={() => setConfirmingRun(false)}
+        />
+      )}
 
       {/* 顶部六类判定结论轻量图例 */}
       <VerdictLegend variant="bar" />
@@ -916,7 +931,7 @@ export const ExecutionPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={handleStartRun}
+                    onClick={performStartRun}
                     disabled={isStartingRun || hasEmptyCaseSelection}
                     className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md border border-hairline bg-canvas text-ink text-xs font-semibold hover:bg-surface-strong disabled:opacity-50"
                   >
@@ -950,7 +965,7 @@ export const ExecutionPage: React.FC = () => {
               ) : (
                 <button
                   type="button"
-                  onClick={handleStartRun}
+                  onClick={performStartRun}
                   disabled={isStartingRun || hasEmptyCaseSelection}
                   className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md border border-hairline bg-surface text-ink text-xs font-semibold hover:bg-surface-strong disabled:opacity-50"
                 >

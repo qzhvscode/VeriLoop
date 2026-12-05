@@ -65,6 +65,51 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
     });
   };
 
+  // 点击「发起测试运行」只打开确认框，在确认框中点「确认发起」才发 POST
+  const confirmRun = async () => {
+    const dialog = document.querySelector('[role="dialog"][aria-labelledby="run-confirm-title"]');
+    expect(dialog).not.toBeNull();
+    const confirmBtn = Array.from(dialog!.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "确认发起"
+    ) as HTMLButtonElement;
+    await act(async () => {
+      confirmBtn.click();
+    });
+  };
+
+  it("点击发起运行先弹出确认框，取消后不发 POST", async () => {
+    vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
+    vi.spyOn(runsApi, "listBaselineRuns").mockResolvedValue([]);
+    vi.spyOn(runsApi, "listBaselineTestCases").mockResolvedValue([]);
+    const startRunSpy = vi.spyOn(runsApi, "startRun").mockResolvedValue({} as runsApi.TestRun);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/execution"]}>
+          <ExecutionPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    const startBtn = container.querySelector("button[aria-label*='发起测试运行']") as HTMLButtonElement;
+    await act(async () => {
+      startBtn.click();
+    });
+    const dialog = document.querySelector('[role="dialog"][aria-labelledby="run-confirm-title"]');
+    expect(dialog?.textContent).toContain("TL-B1");
+    expect(dialog?.textContent).toContain("手写适配层");
+    const cancelBtn = Array.from(dialog!.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "取消"
+    ) as HTMLButtonElement;
+    await act(async () => {
+      cancelBtn.click();
+    });
+    expect(document.querySelector('[aria-labelledby="run-confirm-title"]')).toBeNull();
+    expect(startRunSpy).not.toHaveBeenCalled();
+  });
+
   it("打开页面时只调用 GET 接口查询模型、基线与运行历史，绝不自动发起 POST 运行请求", async () => {
     const listModelsSpy = vi.spyOn(modelsApi, "listModels").mockResolvedValue([mockModel]);
     const listBaselinesSpy = vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([mockBaseline]);
@@ -118,6 +163,7 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
     await act(async () => {
       startBtn.click();
     });
+    await confirmRun();
 
     await flushPromises();
 
@@ -137,6 +183,7 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
     await act(async () => {
       startBtn.click();
     });
+    await confirmRun();
     await flushPromises();
     expect(startRunSpy).toHaveBeenLastCalledWith("TL-B1", undefined, "script");
   });
@@ -345,6 +392,7 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
     await act(async () => {
       startBtn.click();
     });
+    await confirmRun();
     await flushPromises();
 
     expect(startRunSpy).toHaveBeenCalledTimes(1);
@@ -394,6 +442,7 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
     await act(async () => {
       startBtn.click();
     });
+    await confirmRun();
     await flushPromises();
 
     expect(container.textContent).toContain("所选用例不存在或不属于当前基线（HTTP 404）");

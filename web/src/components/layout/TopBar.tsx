@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
   Menu,
@@ -12,6 +12,7 @@ import {
   BookOpen,
   CircleCheck,
   PlugZap,
+  CircleHelp,
 } from "lucide-react";
 import { useTheme } from "@/design-tokens/theme-context";
 import { useHealthQuery } from "@/api/health";
@@ -34,6 +35,16 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
   const { data: health, isSuccess, isFetching, refetch } = useHealthQuery();
 
   const [isLegendOpen, setIsLegendOpen] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isHelpOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsHelpOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isHelpOpen]);
 
   const isConnected = isSuccess && health?.status === "ok";
 
@@ -47,7 +58,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
 
   return (
     <>
-      <header className="h-14 border-b border-hairline bg-surface/90 backdrop-blur-xs sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-6 shrink-0">
+      <header className="h-14 border-b border-hairline bg-surface sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-6 shrink-0">
         {/* 左侧：移动端菜单按钮 + 当前页面标题（DESIGN.md: 左侧为当前页面标题） */}
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -155,6 +166,20 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
             )}
           </div>
 
+          {/* 本页说明：当前页面的操作步骤 */}
+          {currentNav && (
+            <button
+              type="button"
+              onClick={() => setIsHelpOpen(true)}
+              aria-label={`打开「${pageTitle}」页面说明`}
+              aria-haspopup="dialog"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-hairline text-xs font-medium text-body bg-canvas hover:bg-surface-card transition-colors whitespace-nowrap shrink-0"
+            >
+              <CircleHelp className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
+              <span className="hidden md:inline">本页说明</span>
+            </button>
+          )}
+
           {/* 判定图例速查入口按钮 */}
           <button
             type="button"
@@ -183,6 +208,42 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
           </button>
         </div>
       </header>
+
+      {isHelpOpen && currentNav && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsHelpOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="page-help-title"
+            className="relative w-full max-w-lg rounded-xl bg-canvas border border-hairline p-6 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-hairline">
+              <h2 id="page-help-title" className="font-serif font-semibold text-base text-ink">
+                {pageTitle} · 本页说明
+              </h2>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setIsHelpOpen(false)}
+                aria-label="关闭本页说明"
+                className="p-1 rounded-md text-muted hover:text-ink hover:bg-surface-card"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+            <ol className="list-decimal pl-5 space-y-2 text-xs text-body leading-relaxed">
+              {currentNav.help.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      )}
 
       {/* 判定图例弹窗（移除不实 AAA 认证说明，采用规范暖色编辑风格卡片） */}
       {isLegendOpen && (
