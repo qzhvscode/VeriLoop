@@ -125,6 +125,7 @@ class TestRunRow(Base):
     finished_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(32))
     selected_case_ids: Mapped[list] = mapped_column(JSON)
+    executor: Mapped[str] = mapped_column(String(16), server_default="adapter")
 
 
 class ExecutionRow(Base):
@@ -144,6 +145,8 @@ class ExecutionRow(Base):
     correction_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     corrected_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     corrected_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    script_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    script_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     __table_args__ = (UniqueConstraint("run_id", "case_pk", name="uq_execution_run_case"),)
 
 
@@ -159,3 +162,44 @@ class DefectRow(Base):
     confirmed_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
     closed_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class ScriptCompilationRow(Base):
+    """SPEC-009 第 6 节：每次编译一条记录，不论成败。不含密钥。"""
+
+    __tablename__ = "script_compilation"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    baseline_id: Mapped[str] = mapped_column(ForeignKey("baseline.id"))
+    case_id: Mapped[str] = mapped_column(String(128))
+    script_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    provider: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    prompt_version: Mapped[str] = mapped_column(String(128))
+    temperature: Mapped[str] = mapped_column(String(16))
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    started_at: Mapped[str] = mapped_column(String(64))
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    result: Mapped[str] = mapped_column(String(32))
+    detail: Mapped[str] = mapped_column(Text)
+    __table_args__ = (Index("ix_script_compilation_case", "baseline_id", "case_id", "started_at"),)
+
+
+class ScriptRow(Base):
+    """SPEC-009 第 5 节：脚本版本。已批准、已驳回的版本不可修改。"""
+
+    __tablename__ = "script"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    baseline_id: Mapped[str] = mapped_column(ForeignKey("baseline.id"))
+    case_id: Mapped[str] = mapped_column(String(128))
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))
+    content: Mapped[dict] = mapped_column(JSON)
+    check_issues: Mapped[list] = mapped_column(JSON)
+    compilation_id: Mapped[str] = mapped_column(ForeignKey("script_compilation.id"))
+    reviewer: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    review_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    __table_args__ = (
+        UniqueConstraint("baseline_id", "case_id", "version", name="uq_script_case_version"),
+    )

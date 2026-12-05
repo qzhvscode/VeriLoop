@@ -108,6 +108,8 @@ def execution_view(execution: ExecutionRow, case: TestCaseRow, defects: list[dic
         "run_id": execution.run_id,
         "case_id": case.case_id,
         "expected": case.content["expected"],
+        "script_id": execution.script_id,
+        "script_version": execution.script_version,
         "started_at": execution.started_at,
         "finished_at": execution.finished_at,
         "prep": execution.prep,

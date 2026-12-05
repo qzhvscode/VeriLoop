@@ -26,10 +26,7 @@ def test_upgrade_existing_sqlite_database(tmp_path):
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT id FROM constraint_model")) == "old-model"
         assert connection.scalar(text("PRAGMA foreign_keys")) == 1
-        assert (
-            connection.scalar(text("SELECT version_num FROM alembic_version"))
-            == "t1603_definition_changes"
-        )
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "t1604_scripts"
     schema = inspect(engine)
     assert {"test_run", "execution"}.issubset(schema.get_table_names())
     assert "selected_case_ids" in {column["name"] for column in schema.get_columns("test_run")}
