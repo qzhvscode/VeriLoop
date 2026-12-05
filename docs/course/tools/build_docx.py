@@ -45,6 +45,8 @@ DOCUMENTS = {
     "06_数据库设计说明书.md": ("数据库设计说明书", "report"),
     "07_详细设计说明书.md": ("详细设计说明书", "report"),
     "08_系统测试计划.md": ("系统测试计划", "report"),
+    "09_用户手册.md": ("用户手册", "report"),
+    "10_结项报告.md": ("结项报告", "report"),
 }
 FIGURE_MAX_CM = 15.0  # 版心宽度
 FIGURE_MAX_HEIGHT_CM = 21.0
