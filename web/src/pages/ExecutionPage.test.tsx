@@ -121,10 +121,24 @@ describe("ExecutionPage 页面测试 (T13.3 第 2 项 / Issue #46)", () => {
 
     await flushPromises();
 
-    expect(startRunSpy).toHaveBeenCalledWith("TL-B1", undefined);
+    expect(startRunSpy).toHaveBeenCalledWith("TL-B1", undefined, "adapter");
     expect(container.textContent).toContain("未配置靶场实例地址（HTTP 503）");
     expect(container.textContent).toContain("VERILOOP_TRAINLAB_URL");
     expect(container.textContent).toContain("重试发起运行");
+
+    // 选择「已批准脚本」后以 executor=script 发起
+    const executorSelect = container.querySelector("#run-executor-select") as HTMLSelectElement;
+    expect(executorSelect).not.toBeNull();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+      setter?.call(executorSelect, "script");
+      executorSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {
+      startBtn.click();
+    });
+    await flushPromises();
+    expect(startRunSpy).toHaveBeenLastCalledWith("TL-B1", undefined, "script");
   });
 
   it("verdict 为空时在汇总条与执行明细中显示「待判定」，并正确展示 SKIPPED 与 FAIL 行", async () => {

@@ -192,6 +192,7 @@ export const ExecutionPage: React.FC = () => {
   const [isLoadingRuns, setIsLoadingRuns] = useState(false);
   const [isLoadingExecutions, setIsLoadingExecutions] = useState(false);
   const [isStartingRun, setIsStartingRun] = useState(false);
+  const [executor, setExecutor] = useState<"adapter" | "script">("adapter");
   const [runErrorBanner, setRunErrorBanner] = useState<RunErrorBanner | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>("");
@@ -457,7 +458,7 @@ export const ExecutionPage: React.FC = () => {
 
       const payloadCaseIds = selectedCaseIds !== null ? selectedCaseIds : undefined;
 
-      const createdRun = await startRun(activeBaselineId, payloadCaseIds);
+      const createdRun = await startRun(activeBaselineId, payloadCaseIds, executor);
 
       // 刷新运行列表并选中新建运行
       setRuns((prev) => [createdRun, ...prev.filter((r) => r.id !== createdRun.id)]);
@@ -725,6 +726,24 @@ export const ExecutionPage: React.FC = () => {
                     : `已选 ${selectedCaseIds.length} / ${baselineCases.length}`}
                 </span>
               </button>
+            )}
+
+            {/* 执行方式：手写适配层或已批准的接口脚本（SPEC-009） */}
+            {activeBaseline?.derived && (
+              <div className="h-9 px-2 rounded-md border border-hairline bg-canvas flex items-center gap-1 shrink-0">
+                <label htmlFor="run-executor-select" className="text-[11px] text-muted whitespace-nowrap">
+                  执行方式
+                </label>
+                <select
+                  id="run-executor-select"
+                  value={executor}
+                  onChange={(e) => setExecutor(e.target.value === "script" ? "script" : "adapter")}
+                  className="bg-transparent text-ink text-xs focus:outline-none cursor-pointer"
+                >
+                  <option value="adapter">手写适配层</option>
+                  <option value="script">已批准脚本</option>
+                </select>
+              </div>
             )}
 
             {/* 发起测试运行按钮 */}
@@ -1557,7 +1576,9 @@ export const ExecutionPage: React.FC = () => {
                       </div>
                       <div className="text-xs font-mono text-muted">
                         {activeRun
-                          ? `运行 #${activeRun.id.slice(0, 8)} 目标地址：${activeRun.target}`
+                          ? `运行 #${activeRun.id.slice(0, 8)} 目标地址：${activeRun.target} · 执行方式：${
+                              activeRun.executor === "script" ? "已批准脚本" : "手写适配层"
+                            }`
                           : "尚未选择运行记录；发起运行后将显示后端实际连接的靶场地址"}
                       </div>
                     </div>

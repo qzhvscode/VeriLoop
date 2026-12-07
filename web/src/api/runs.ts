@@ -124,6 +124,8 @@ export interface TestRun {
   id: string;
   baseline_id: string;
   mode: "deterministic";
+  /** adapter：手写适配层；script：已批准的接口脚本（SPEC-009） */
+  executor?: "adapter" | "script";
   target: string;
   started_at: string;
   finished_at: string | null;
@@ -179,9 +181,13 @@ export interface BaselineTestCaseItem {
  */
 export async function startRun(
   baselineId: string,
-  caseIds?: string[]
+  caseIds?: string[],
+  executor: "adapter" | "script" = "adapter"
 ): Promise<TestRun> {
-  const body = caseIds !== undefined ? JSON.stringify({ case_ids: caseIds }) : JSON.stringify({});
+  const payload: Record<string, unknown> = {};
+  if (caseIds !== undefined) payload.case_ids = caseIds;
+  if (executor === "script") payload.executor = "script";
+  const body = JSON.stringify(payload);
   return apiFetch<TestRun>(`/api/baselines/${encodeURIComponent(baselineId)}/runs`, {
     method: "POST",
     body,
