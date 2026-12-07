@@ -12,12 +12,16 @@ import {
   DecisionTable,
   StateMachine,
   Variable,
+  Outcome,
+  Observation,
+  ModelDefinitionChange,
   getModel,
   validateModel,
   listModels,
   listRequirements,
   listBaselines,
   listChangeRequests,
+  listDefinitionChanges,
   getBaseline,
 } from "@/api/models";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -31,6 +35,8 @@ import { EditItemDialog } from "@/components/requirements/EditItemDialog";
 import { ClarificationDialog } from "@/components/requirements/ClarificationDialog";
 import { EditRequirementDialog } from "@/components/requirements/EditRequirementDialog";
 import { ChangeRequestDialog } from "@/components/requirements/ChangeRequestDialog";
+import { DefinitionsPanel } from "@/components/requirements/DefinitionsPanel";
+import { DefinitionEditDialog } from "@/components/requirements/DefinitionEditDialog";
 import { ValidationPanel } from "@/components/requirements/ValidationPanel";
 import { CreateBaselineDialog } from "@/components/requirements/CreateBaselineDialog";
 import { BaselineDiffDialog } from "@/components/requirements/BaselineDiffDialog";
@@ -92,6 +98,16 @@ export const RequirementsPage: React.FC = () => {
   const [editItemTarget, setEditItemTarget] = useState<{ item: AnyItem; category: ItemCategory } | null>(null);
   const [clarifyTarget, setClarifyTarget] = useState<RequirementView | null>(null);
   const [editReqTarget, setEditReqTarget] = useState<RequirementView | null>(null);
+  const [definitionChanges, setDefinitionChanges] = useState<ModelDefinitionChange[]>([]);
+  const [definitionChangesError, setDefinitionChangesError] = useState<string | null>(null);
+  const [isLoadingDefChanges, setIsLoadingDefChanges] = useState(false);
+  const [definitionDialogState, setDefinitionDialogState] = useState<{
+    kind: "outcome" | "observation";
+    mode: "create" | "edit";
+    outcome?: Outcome | null;
+    observation?: Observation | null;
+  } | null>(null);
+  const [lastDefChangedBy, setLastDefChangedBy] = useState("");
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   // 选中的需求与约束条目
@@ -162,6 +178,23 @@ export const RequirementsPage: React.FC = () => {
     }
   }, []);
 
+  // 加载预期结果与观察量修改历史（独立处理错误与重试）
+  const loadDefinitionChangesList = useCallback(async (id: string) => {
+    try {
+      setIsLoadingDefChanges(true);
+      setDefinitionChangesError(null);
+      const list = await listDefinitionChanges(id);
+      setDefinitionChanges(list);
+    } catch (err: unknown) {
+      setDefinitionChanges([]);
+      setDefinitionChangesError(
+        err instanceof Error ? err.message : "加载修改记录失败"
+      );
+    } finally {
+      setIsLoadingDefChanges(false);
+    }
+  }, []);
+
   // 加载模型工作版本需求视图、基线与变更请求（全部只读 GET，出错保留错误状态）
   const refreshWorkflowMetadata = useCallback(
     async (id: string) => {
@@ -176,6 +209,7 @@ export const RequirementsPage: React.FC = () => {
         listBaselines(id),
         listChangeRequests(id),
       ]);
+      void loadDefinitionChangesList(id);
 
       if (reqRes.status === "fulfilled") {
         setRequirementViews(reqRes.value);
@@ -208,7 +242,7 @@ export const RequirementsPage: React.FC = () => {
         );
       }
     },
-    [loadBaselineSnapshots]
+    [loadBaselineSnapshots, loadDefinitionChangesList]
   );
 
   // 加载模型数据
@@ -792,6 +826,33 @@ export const RequirementsPage: React.FC = () => {
             )}
           </div>
 
+          {/* 预期结果、观察量与修改记录管理面板（T16.6 第 1 条） */}
+          <DefinitionsPanel
+            outcomes={modelData.outcomes || []}
+            observations={modelData.observations || []}
+            definitionChanges={definitionChanges}
+            changesError={definitionChangesError}
+            isLoadingChanges={isLoadingDefChanges}
+            onRetryChanges={() => modelId && void loadDefinitionChangesList(modelId)}
+            onCreateOutcome={() =>
+              setDefinitionDialogState({ kind: "outcome", mode: "create" })
+            }
+            onEditOutcome={(outcome) =>
+              setDefinitionDialogState({ kind: "outcome", mode: "edit", outcome })
+            }
+            onCreateObservation={() =>
+              setDefinitionDialogState({ kind: "observation", mode: "create" })
+            }
+            onEditObservation={(observation) =>
+              setDefinitionDialogState({
+                kind: "observation",
+                mode: "edit",
+                observation,
+              })
+            }
+            defaultExpanded={searchParams.get("panel") === "definitions"}
+          />
+
           {/* 模型校验结果看板 */}
           <ValidationPanel
             result={validationResult}
@@ -1210,6 +1271,39 @@ export const RequirementsPage: React.FC = () => {
         isOpen={isDiffOpen}
         onClose={() => setIsDiffOpen(false)}
       />
+
+      {modelId && modelData && definitionDialogState && (
+        <DefinitionEditDialog
+          isOpen={Boolean(definitionDialogState)}
+          onClose={() => setDefinitionDialogState(null)}
+          modelId={modelId}
+          kind={definitionDialogState.kind}
+          mode={definitionDialogState.mode}
+          initialOutcome={definitionDialogState.outcome}
+          initialObservation={definitionDialogState.observation}
+          existingObservations={modelData.observations || []}
+          defaultChangedBy={lastDefChangedBy}
+          onSuccess={(res, changedBy) => {
+            setLastDefChangedBy(changedBy);
+            if (!res.change) {
+              setActionNotice(
+                `定义 ${res.content.id} 与当前工作版本内容一致，未产生变更记录。`
+              );
+            } else if (res.change.operation === "create") {
+              setActionNotice(`已新增定义 ${res.content.id} 并记录修改历史。`);
+            } else if (res.affected_item_ids.length > 0) {
+              setActionNotice(
+                `已保存定义 ${res.content.id}；受影响的 ${res.affected_item_ids.length} 条约束条目（${res.affected_item_ids.join(
+                  "、"
+                )}）已退回「草稿」，基线快照保持不变。`
+              );
+            } else {
+              setActionNotice(`已保存定义 ${res.content.id} 并写入修改记录。`);
+            }
+            void loadModel(modelId);
+          }}
+        />
+      )}
     </div>
   );
 };

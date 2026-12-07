@@ -665,4 +665,419 @@ describe("RequirementsPage 组件测试 (T14.5 第 3 条)", () => {
       change_request: null,
     });
   });
+
+  it("支持新增与编辑预期结果，422 校验失败时逐条显示规则和路径，保存后提示受影响条目退回草稿", async () => {
+    const modelWithDefs: modelsApi.ConstraintModel = {
+      ...sampleModel,
+      outcomes: [
+        {
+          id: "out.reject",
+          kind: "reject",
+          http_status: 422,
+          error_code: "INVALID_PASSENGER",
+          assertions: [{ target: "order.status", op: "eq", expr: "'已取消'" }],
+        },
+      ],
+      observations: [
+        {
+          id: "order.status",
+          type: "string",
+          definition: "订单状态文字",
+        },
+      ],
+    };
+
+    vi.spyOn(modelsApi, "getModel").mockResolvedValue({
+      id: "m-def-1",
+      model: modelWithDefs,
+    });
+    vi.spyOn(modelsApi, "validateModel").mockResolvedValue({ valid: true, errors: [] });
+    vi.spyOn(modelsApi, "listRequirements").mockResolvedValue(sampleReqViews);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([]);
+    vi.spyOn(modelsApi, "listChangeRequests").mockResolvedValue([]);
+    vi.spyOn(modelsApi, "listDefinitionChanges").mockResolvedValue([]);
+
+    const createOutcomeSpy = vi
+      .spyOn(modelsApi, "createOutcome")
+      .mockRejectedValueOnce(
+        new ApiError("模型校验失败", 422, "Unprocessable Entity", {
+          errors: [
+            {
+              rule: "V9",
+              path: "outcomes.out.bad.assertions.0.target",
+              message: "观察量未声明",
+            },
+          ],
+        })
+      )
+      .mockResolvedValueOnce({
+        content: {
+          id: "out.new_accept",
+          kind: "accept",
+          http_status: 200,
+          error_code: null,
+          assertions: [{ target: "order.status", op: "eq", expr: "'已支付'" }],
+        },
+        affected_item_ids: [],
+        change: {
+          id: "chg-1",
+          target_id: "out.new_accept",
+          kind: "outcome",
+          changed_by: "负责人",
+          changed_at: "2026-12-01T13:00:00Z",
+          operation: "create",
+          before: null,
+          after: {
+            id: "out.new_accept",
+            kind: "accept",
+            http_status: 200,
+            error_code: null,
+            assertions: [{ target: "order.status", op: "eq", expr: "'已支付'" }],
+          },
+        },
+      });
+
+    const updateOutcomeSpy = vi.spyOn(modelsApi, "updateOutcome").mockResolvedValue({
+      content: {
+        id: "out.reject",
+        kind: "reject",
+        http_status: 409,
+        error_code: "INVALID_PASSENGER",
+        assertions: [{ target: "order.status", op: "eq", expr: "'已取消'" }],
+      },
+      affected_item_ids: ["dom.passenger_count"],
+      change: {
+        id: "chg-2",
+        target_id: "out.reject",
+        kind: "outcome",
+        changed_by: "负责人",
+        changed_at: "2026-12-01T13:05:00Z",
+        operation: "update",
+        before: modelWithDefs.outcomes[0]!,
+        after: {
+          id: "out.reject",
+          kind: "reject",
+          http_status: 409,
+          error_code: "INVALID_PASSENGER",
+          assertions: [{ target: "order.status", op: "eq", expr: "'已取消'" }],
+        },
+      },
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/requirements?id=m-def-1"]}>
+          <RequirementsPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 1. 点击「新增预期结果」
+    const newOutcomeBtn = container.querySelector(
+      "button[aria-label='新增预期结果']"
+    ) as HTMLButtonElement;
+    expect(newOutcomeBtn).not.toBeNull();
+    await act(async () => {
+      newOutcomeBtn.click();
+    });
+
+    const changedByInput = container.querySelector("#def-changed-by-input") as HTMLInputElement;
+    const idInput = container.querySelector("#def-id-input") as HTMLInputElement;
+    const submitBtn = Array.from(container.querySelectorAll("button[type='submit']")).find((b) =>
+      b.textContent?.includes("确认新增并校验")
+    ) as HTMLButtonElement;
+
+    // 修改人为空应先被前端校验拦截
+    await act(async () => {
+      setNativeValue(idInput, "out.new_accept");
+      submitBtn.click();
+    });
+    expect(createOutcomeSpy).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("请填写修改人姓名或标识（changed_by）");
+
+    // 填入修改人并添加一条引用未声明观察量的断言，触发 422 并校验 rule/path 显示
+    const addAstBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("添加断言")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      setNativeValue(changedByInput, "负责人");
+      addAstBtn.click();
+    });
+    const astTarget = container.querySelector("#ast-target-0") as HTMLInputElement;
+    const astExpr = container.querySelector("#ast-expr-0") as HTMLInputElement;
+    await act(async () => {
+      setNativeValue(astTarget, "obs.unknown");
+      setNativeValue(astExpr, "'ok'");
+    });
+    await act(async () => {
+      submitBtn.click();
+    });
+    await flushPromises();
+
+    expect(createOutcomeSpy).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain("规则 V9");
+    expect(container.textContent).toContain("outcomes.out.bad.assertions.0.target");
+    expect(container.textContent).toContain("观察量未声明");
+
+    // 修正观察量为 order.status 后再次提交成功
+    await act(async () => {
+      setNativeValue(astTarget, "order.status");
+      setNativeValue(astExpr, "'已支付'");
+    });
+    await act(async () => {
+      submitBtn.click();
+    });
+    await flushPromises();
+
+    expect(createOutcomeSpy).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("已新增定义 out.new_accept");
+
+    // 2. 点击「编辑预期结果 out.reject」，保存后提示受影响条目退回草稿
+    const editOutcomeBtn = container.querySelector(
+      "button[aria-label='编辑预期结果 out.reject']"
+    ) as HTMLButtonElement;
+    expect(editOutcomeBtn).not.toBeNull();
+    await act(async () => {
+      editOutcomeBtn.click();
+    });
+
+    const httpInput = container.querySelector("#outcome-http-status-input") as HTMLInputElement;
+    const saveEditBtn = Array.from(container.querySelectorAll("button[type='submit']")).find((b) =>
+      b.textContent?.includes("保存修改并校验")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      setNativeValue(httpInput, "409");
+    });
+    await act(async () => {
+      saveEditBtn.click();
+    });
+    await flushPromises();
+
+    expect(updateOutcomeSpy).toHaveBeenCalledWith("m-def-1", "out.reject", {
+      changed_by: "负责人",
+      content: {
+        id: "out.reject",
+        kind: "reject",
+        http_status: 409,
+        error_code: "INVALID_PASSENGER",
+        assertions: [{ target: "order.status", op: "eq", expr: "'已取消'" }],
+      },
+    });
+    expect(container.textContent).toContain("dom.passenger_count");
+    expect(container.textContent).toContain("已退回「草稿」");
+  });
+
+  it("预期结果类型用中性标签，页签带读屏标注；切到拒绝清空默认 200，编辑时不允许在 JSON 中改编号", async () => {
+    const modelWithDefs: modelsApi.ConstraintModel = {
+      ...sampleModel,
+      outcomes: [
+        { id: "out.ok", kind: "accept", http_status: 200, error_code: null, assertions: [] },
+        { id: "out.reject", kind: "reject", http_status: 422, error_code: null, assertions: [] },
+      ],
+      observations: [],
+    };
+    vi.spyOn(modelsApi, "getModel").mockResolvedValue({ id: "m-def-2", model: modelWithDefs });
+    vi.spyOn(modelsApi, "validateModel").mockResolvedValue({ valid: true, errors: [] });
+    vi.spyOn(modelsApi, "listRequirements").mockResolvedValue(sampleReqViews);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([]);
+    vi.spyOn(modelsApi, "listChangeRequests").mockResolvedValue([]);
+    vi.spyOn(modelsApi, "listDefinitionChanges").mockResolvedValue([]);
+    const updateOutcomeSpy = vi.spyOn(modelsApi, "updateOutcome");
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/requirements?id=m-def-2&panel=definitions"]}>
+          <RequirementsPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 类型标签：中文 + 原值，且不使用判定结论 PASS / BLOCKED 的配色
+    expect(container.textContent).toContain("接受 accept");
+    expect(container.textContent).toContain("拒绝 reject");
+    expect(container.innerHTML).not.toContain("#2e7346");
+    expect(container.innerHTML).not.toContain("#835600");
+
+    // 页签的读屏标注
+    expect(container.querySelector("[role='tablist']")).not.toBeNull();
+    const tabs = Array.from(container.querySelectorAll("[role='tab']"));
+    expect(tabs).toHaveLength(3);
+    expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
+    await act(async () => {
+      (tabs[1] as HTMLButtonElement).click();
+    });
+    expect(tabs[0]!.getAttribute("aria-selected")).toBe("false");
+    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
+    await act(async () => {
+      (tabs[0] as HTMLButtonElement).click();
+    });
+
+    // 新增时切到拒绝，默认 200 被清空
+    await act(async () => {
+      (container.querySelector("button[aria-label='新增预期结果']") as HTMLButtonElement).click();
+    });
+    const httpInput = container.querySelector("#outcome-http-status-input") as HTMLInputElement;
+    expect(httpInput.value).toBe("200");
+    await act(async () => {
+      setNativeValue(container.querySelector("#outcome-kind-select") as HTMLSelectElement, "reject");
+    });
+    expect(httpInput.value).toBe("");
+    const cancelBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "取消"
+    ) as HTMLButtonElement;
+    await act(async () => {
+      cancelBtn.click();
+    });
+
+    // 编辑时在 JSON 模式改编号，前端拦截，不调用接口
+    await act(async () => {
+      (
+        container.querySelector("button[aria-label='编辑预期结果 out.reject']") as HTMLButtonElement
+      ).click();
+    });
+    await act(async () => {
+      setNativeValue(container.querySelector("#def-changed-by-input") as HTMLInputElement, "负责人");
+    });
+    const toggleBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("切换 JSON 模式")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      toggleBtn.click();
+    });
+    const editor = container.querySelector("#def-json-editor") as HTMLTextAreaElement;
+    await act(async () => {
+      setNativeValue(editor, editor.value.replace('"out.reject"', '"out.renamed"'));
+    });
+    const saveBtn = Array.from(container.querySelectorAll("button[type='submit']")).find((b) =>
+      b.textContent?.includes("保存修改并校验")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      saveBtn.click();
+    });
+    await flushPromises();
+    expect(updateOutcomeSpy).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("编辑时不能修改编号，请保持为 out.reject");
+  });
+
+  it("修改记录加载失败时提示错误与重试且不显示成 0 条，重试后可浏览记录并编辑观察量", async () => {
+    const modelWithObs: modelsApi.ConstraintModel = {
+      ...sampleModel,
+      observations: [
+        {
+          id: "order.status",
+          type: "string",
+          definition: "订单状态文字",
+        },
+      ],
+    };
+
+    const changesList: modelsApi.ModelDefinitionChange[] = [
+      {
+        id: "chg-obs-1",
+        target_id: "order.status",
+        kind: "observation",
+        changed_by: "审查员",
+        changed_at: "2026-12-01T12:00:00Z",
+        operation: "update",
+        before: { id: "order.status", type: "string", definition: "旧定义" },
+        after: { id: "order.status", type: "string", definition: "订单状态文字" },
+      },
+    ];
+
+    vi.spyOn(modelsApi, "getModel").mockResolvedValue({
+      id: "m-obs-1",
+      model: modelWithObs,
+    });
+    vi.spyOn(modelsApi, "validateModel").mockResolvedValue({ valid: true, errors: [] });
+    vi.spyOn(modelsApi, "listRequirements").mockResolvedValue(sampleReqViews);
+    vi.spyOn(modelsApi, "listBaselines").mockResolvedValue([]);
+    vi.spyOn(modelsApi, "listChangeRequests").mockResolvedValue([]);
+    const listChangesSpy = vi
+      .spyOn(modelsApi, "listDefinitionChanges")
+      .mockRejectedValueOnce(new ApiError("查询审计表失败", 503))
+      .mockResolvedValue(changesList);
+    const updateObsSpy = vi.spyOn(modelsApi, "updateObservation").mockResolvedValue({
+      content: { id: "order.status", type: "string", definition: "订单状态实时值" },
+      affected_item_ids: [],
+      change: changesList[0]!,
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/requirements?id=m-obs-1&panel=definitions"]}>
+          <RequirementsPage />
+        </MemoryRouter>
+      );
+    });
+    await flushPromises();
+
+    // 1. 失败时不显示 "修改记录 0 条"，而显示错误与重试按钮
+    expect(container.textContent).toContain("修改记录加载失败");
+    expect(container.textContent).not.toContain("修改记录 0 条");
+
+    // 切换到「修改记录」页签后也应有错误提示与「重试加载记录」按钮，而不是「暂无修改记录」
+    const changesTab = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("修改记录 (加载失败)")
+    ) as HTMLButtonElement;
+    expect(changesTab).not.toBeUndefined();
+    await act(async () => {
+      changesTab.click();
+    });
+    expect(container.textContent).toContain("查询审计表失败");
+    expect(container.textContent).not.toContain("暂无符合条件的预期结果或观察量修改记录");
+
+    const retryChangesBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("重试加载记录")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      retryChangesBtn.click();
+    });
+    await flushPromises();
+
+    expect(listChangesSpy).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("审查员");
+    expect(container.textContent).toContain("旧定义");
+
+    // 2. 切回「观察量」页签，打开「编辑观察量 order.status」并提交更新
+    const obsTab = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("观察量 (1)")
+    ) as HTMLButtonElement;
+    await act(async () => {
+      obsTab.click();
+    });
+
+    const editObsBtn = container.querySelector(
+      "button[aria-label='编辑观察量 order.status']"
+    ) as HTMLButtonElement;
+    expect(editObsBtn).not.toBeNull();
+    await act(async () => {
+      editObsBtn.click();
+    });
+
+    const changedByInput = container.querySelector("#def-changed-by-input") as HTMLInputElement;
+    const defTextarea = container.querySelector("#obs-definition-input") as HTMLTextAreaElement;
+    const saveObsBtn = Array.from(container.querySelectorAll("button[type='submit']")).find((b) =>
+      b.textContent?.includes("保存修改并校验")
+    ) as HTMLButtonElement;
+
+    await act(async () => {
+      setNativeValue(changedByInput, "模型维护员");
+      setNativeValue(defTextarea, "订单状态实时值");
+    });
+    await act(async () => {
+      saveObsBtn.click();
+    });
+    await flushPromises();
+
+    expect(updateObsSpy).toHaveBeenCalledWith("m-obs-1", "order.status", {
+      changed_by: "模型维护员",
+      content: {
+        id: "order.status",
+        type: "string",
+        definition: "订单状态实时值",
+      },
+    });
+  });
 });
