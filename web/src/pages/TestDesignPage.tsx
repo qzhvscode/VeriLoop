@@ -22,6 +22,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { MethodBadge } from "@/components/test-design/MethodBadge";
 import { TestCaseDetail } from "@/components/test-design/TestCaseDetail";
 import { ScriptReviewPanel } from "@/components/test-design/ScriptReviewPanel";
+import { modelLabel } from "@/utils/labels";
 import {
   Sparkles,
   FlaskConical,
@@ -359,8 +360,8 @@ export const TestDesignPage: React.FC = () => {
                   className="bg-transparent text-ink font-mono text-xs focus:outline-none cursor-pointer min-w-0 max-w-full truncate"
                 >
                   {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      模型: {m.id.slice(0, 8)}... ({m.latest_baseline_id ? `最新 ${m.latest_baseline_id}` : "未封版"})
+                    <option key={m.id} value={m.id} title={m.id}>
+                      {modelLabel(m)}
                     </option>
                   ))}
                 </select>
