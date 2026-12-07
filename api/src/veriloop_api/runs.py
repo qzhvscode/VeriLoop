@@ -6,6 +6,7 @@ import hashlib
 import logging
 import os
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import uuid4
 
 import httpx
@@ -14,10 +15,13 @@ from pydantic import BaseModel
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from veriloop.adapters.trainlab_script import FIXTURES, ROUTES
 from veriloop.adapters.trainlab_target import TrainLabTarget
 from veriloop.execution import Executor
+from veriloop.execution.script import ScriptTarget
 from veriloop.model.execution import Actual, Prep
 from veriloop.model.schema import ConstraintModel, TestCase
+from veriloop.model.script import CompiledScript
 from veriloop.oracle.judge import judge
 from veriloop_api.db.models import (
     BaselineRow,
@@ -34,6 +38,7 @@ from veriloop_api.defects import (
     finish_run_defects,
     lock_baseline,
 )
+from veriloop_api.scripts import latest_approved
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +57,7 @@ TRANSPORT_DEPENDENCY = Depends(get_transport_factory)
 
 class RunInput(BaseModel):
     case_ids: list[str] | None = None
+    executor: Literal["adapter", "script"] = "adapter"
 
 
 def load_run_executions(session, run_id):
@@ -76,7 +82,11 @@ def summarize_run(run, executions, cases):
         if case_id in done:
             continue
         item = cases.get(case_id)
-        skip_reason = TrainLabTarget.skip_reason(item.content) if item else None
+        if run.executor == "script":
+            # SPEC-009 第 7 节：脚本运行中未执行的用例，原因是没有已批准的脚本。
+            skip_reason = "无已批准的脚本" if item and run.status == "finished" else None
+        else:
+            skip_reason = TrainLabTarget.skip_reason(item.content) if item else None
         if skip_reason:
             skipped.append({"case_id": case_id, "reason": skip_reason})
         elif item and item.content["method"] == "ST" and run.status == "finished":
@@ -101,6 +111,7 @@ def _view(session, run):
         "id": run.id,
         "baseline_id": run.baseline_id,
         "mode": run.mode,
+        "executor": run.executor,
         "target": run.target,
         "started_at": run.started_at,
         "finished_at": run.finished_at,
@@ -165,10 +176,23 @@ def install_run_routes(app, engine):
                     ).all()
                     all_ids = [row.case_id for row in rows]
                     selected = all_ids if data.case_ids is None else data.case_ids
-                    has_supported = any(
-                        row.case_id in selected and TrainLabTarget.skip_reason(row.content) is None
-                        for row in rows
-                    )
+                    scripts: dict[str, tuple[str, int, CompiledScript]] = {}
+                    if data.executor == "script":
+                        scripts = {
+                            case_id: (
+                                script.id,
+                                script.version,
+                                CompiledScript.model_validate(script.content),
+                            )
+                            for case_id, script in latest_approved(session, id).items()
+                        }
+                        has_supported = any(case_id in scripts for case_id in selected)
+                    else:
+                        has_supported = any(
+                            row.case_id in selected
+                            and TrainLabTarget.skip_reason(row.content) is None
+                            for row in rows
+                        )
                     missing = [x for x in selected if x not in all_ids]
                     if missing:
                         raise HTTPException(404, detail={"missing_case_ids": missing})
@@ -189,6 +213,7 @@ def install_run_routes(app, engine):
                             started_at=datetime.now(UTC).isoformat(),
                             status="running",
                             selected_case_ids=selected,
+                            executor=data.executor,
                         )
                     )
                     snapshot = baseline.snapshot
@@ -211,7 +236,18 @@ def install_run_routes(app, engine):
                 ):
                     return oracle(case, model, prep, actual, unclear_requirements)
 
-                executor = Executor(model, lab, judge_case)
+                if data.executor == "script":
+                    script_target = ScriptTarget(
+                        client,
+                        {case_id: script for case_id, (_, _, script) in scripts.items()},
+                        routes=ROUTES,
+                        fixtures=FIXTURES,
+                        transport_error=httpx.TransportError,
+                        timeout_error=httpx.TimeoutException,
+                    )
+                    executor = Executor(model, script_target, judge_case)
+                else:
+                    executor = Executor(model, lab, judge_case)
                 if not has_supported:
                     lab.reset()
                 for case_id in selected:
@@ -221,7 +257,13 @@ def install_run_routes(app, engine):
                                 TestCaseRow.baseline_id == id, TestCaseRow.case_id == case_id
                             )
                         )
-                        if TrainLabTarget.skip_reason(row.content):
+                        script_id: str | None = None
+                        script_version: int | None = None
+                        if data.executor == "script":
+                            if case_id not in scripts:
+                                continue
+                            script_id, script_version, _ = scripts[case_id]
+                        elif TrainLabTarget.skip_reason(row.content):
                             continue
                         case = TestCase.model_validate(row.content)
                         execution_id = str(uuid4())
@@ -231,6 +273,8 @@ def install_run_routes(app, engine):
                                 run_id=run_id,
                                 case_pk=row.pk,
                                 started_at=datetime.now(UTC).isoformat(),
+                                script_id=script_id,
+                                script_version=script_version,
                             )
                         )
                         session.add(

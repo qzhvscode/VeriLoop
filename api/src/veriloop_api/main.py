@@ -30,6 +30,7 @@ from veriloop_api.db.models import (
     ModelRow,
     RequirementRow,
     ReviewRecordRow,
+    ScriptRow,
     TestCaseRow,
     TestRunRow,
     TraceLinkRow,
@@ -403,6 +404,9 @@ def create_app(db_url: str | None = None) -> FastAPI:
                 )
                 if protected or running:
                     raise HTTPException(409, detail="基线已有执行记录或正在运行，不能替换用例")
+                # SPEC-009 第 5 节：脚本与审查记录是审计数据，已有脚本时同样不能替换。
+                if session.scalar(select(ScriptRow.id).where(ScriptRow.baseline_id == id).limit(1)):
+                    raise HTTPException(409, detail="基线用例已有接口脚本，不能替换用例")
                 session.execute(delete(TestCaseRow).where(TestCaseRow.baseline_id == id))
                 session.execute(
                     delete(TraceLinkRow).where(
@@ -480,9 +484,11 @@ def create_app(db_url: str | None = None) -> FastAPI:
     from veriloop_api.impact_routes import install_impact_routes
     from veriloop_api.metrics import install_metrics_routes
     from veriloop_api.runs import install_run_routes
+    from veriloop_api.scripts import install_script_routes
     from veriloop_api.trace_routes import install_trace_routes
 
     install_run_routes(app, engine)
+    install_script_routes(app, engine)
     install_defect_routes(app, engine)
     install_trace_routes(app, engine)
     install_impact_routes(app, engine)
