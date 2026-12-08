@@ -4,7 +4,8 @@
 
     uv run --with python-docx --with pillow python docs/course/tools/build_docx.py --seq 15
 
-生成结果写入 docs/course/dist/，文件名遵守课设要求"序号-学号-姓名-文件类别"，作业要求带组号时加"-组号"。
+生成结果写入 docs/course/dist/，文件名遵守课设要求"序号-学号-姓名-文件类别"，
+作业要求带组号时加"-组号"。
 只支持本仓库课程文档用到的 Markdown 子集：标题、段落、无序/有序列表、表格、
 代码块、加粗与行内代码，以及独占一行的插图 `![图题](相对路径)`。
 插图引用 model/out/ 下由 model/render.py 渲染好的 PNG。
@@ -358,7 +359,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seq", default="XX", help="学生名单中的序号，未知时为 XX")
     parser.add_argument("--group", default="", help="组号，如 301A；作业要求带组号时填写")
-    parser.add_argument("--only", nargs="*", default=None, help="只生成这些源文件，如 03_需求获取报告.md")
+    parser.add_argument(
+        "--only", nargs="*", default=None, help="只生成这些源文件，如 03_需求获取报告.md"
+    )
     args = parser.parse_args()
     suffix = f"-{args.group}" if args.group else ""
     DIST_DIR.mkdir(exist_ok=True)
