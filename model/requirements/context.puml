@@ -1,0 +1,31 @@
+@startuml context
+!include ../style.iuml
+' 系统方框图（GB8567-88 软件需求说明书 2.1 节）：VeriLoop 与相关系统的组成和接口。
+' 实线为本系统负责的接口，虚线为可选接口。自上而下排列，便于在 A4 页宽内阅读。
+skinparam ranksep 45
+skinparam nodesep 30
+
+rectangle "浏览器\n（需求分析员、测试工程师、项目负责人）" as Browser
+
+rectangle "VeriLoop 测试平台" as VL {
+  rectangle "前端单页应用" as Web
+  rectangle "后端服务\n需求与评审 | 测试设计 M1 | 执行与判定 M2\n追溯与变更 M3 | 度量" as Api
+  database "MySQL 8\n模型、基线、用例、\n执行记录、追溯关系" as DB
+  folder "证据目录\n响应、截图、轨迹" as Evidence
+}
+
+rectangle "被测系统 TrainLab（测试模式）" as SUT {
+  rectangle "业务接口与页面" as Biz
+  rectangle "测试支持接口\n复位 | 时钟 | 外部结果预设" as Hook
+}
+
+rectangle "大模型服务\n兼容 OpenAI 协议（可选）" as LLM
+
+Browser --> Web : HTTP
+Web --> Api : REST / JSON
+Api --> DB : SQL
+Api --> Evidence : 文件
+Api --> Biz : HTTP（接口方式）\nPlaywright（页面方式）
+Api --> Hook : HTTP
+Api ..> LLM : HTTPS\n抽取、编译
+@enduml

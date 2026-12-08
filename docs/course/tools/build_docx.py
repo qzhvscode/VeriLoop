@@ -86,7 +86,7 @@ def parse_markdown(source: str) -> list[Block]:
             continue
         if m := re.match(r"^!\[(.*)\]\((.+)\)$", line.strip()):
             blocks.append(Block("figure", m.group(1), rows=[[m.group(2)]]))
-        elif m := re.match(r"^(#{1,4})\s+(.*)$", line):
+        elif m := re.match(r"^(#{1,6})\s+(.*)$", line):
             blocks.append(Block("heading", m.group(2).strip(), level=len(m.group(1))))
         elif line.startswith("|"):
             rows = []
