@@ -112,7 +112,8 @@ TrainLab 接口（JSON；错误响应为 {"code": 错误码, "message": 说明}�
   {{inputs.var.seat_class}}，其他字段用合法种子夹具，passenger_ids 可用 [{{fixture.passenger_id}}]。
 - dt.refund_fee 的 C1=否表示客票已退票。setup 需下单、支付、读取并保存客票编号、
   在 {{fixture.refund_table_repeat_at}} 先对该票提交一次退票。request 对同一张票再次提交退票。
-  可在 before 和 after 查询该票的 refund_request_count，用 after 减 before。
+  这条请求只采集 refund.new_request_count：在 before 和 after 查询该票的
+  refund_request_count，用 after 减 before。不要尝试从再次申请响应计算手续费与退款金额之和。
 - var.passenger_count 是乘车人数组的长度，不是乘车人编号。var.same_station 的
   「符合」「违反」描述站点关系，不是实际站名。
 - var.refund_lead 是距离开车的分钟数，申请时刻是开车时刻减提前时长。推进了多少分钟
