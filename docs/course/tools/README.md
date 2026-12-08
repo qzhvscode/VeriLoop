@@ -3,10 +3,12 @@
 把 `docs/course/` 下的 Markdown 源文件生成为提交用的 Word 文件，输出到 `docs/course/dist/`。
 
 ```bash
-uv run --with python-docx --with pillow python docs/course/tools/build_docx.py --seq 15
+uv run --with python-docx --with pillow python docs/course/tools/build_docx.py --seq 76 --group 303A
 ```
 
-- `--seq`：学生名单中的序号，未知时省略，文件名中显示为 `XX`。
+- `--seq`：学生名单中的序号（本人为 76），未知时省略，文件名中显示为 `XX`。
+- `--group`：组号（本人为 303A），作业要求文件名带组号时填写，加在文件名末尾。
+- `--only`：只生成指定的源文件，如 `--only 03_需求获取报告.md`。
 - 文件名遵守课设要求：`序号-学号-姓名-文件类别.docx`。
 - 开题报告按课程案例的表格形式排版（每个二级标题对应表格中的一个栏目）；其余文档按普通报告排版。
 - 新增文档时，在脚本中的 `DOCUMENTS` 里登记源文件名、文件类别和版式。

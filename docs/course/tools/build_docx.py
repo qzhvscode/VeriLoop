@@ -4,7 +4,8 @@
 
     uv run --with python-docx --with pillow python docs/course/tools/build_docx.py --seq 15
 
-生成结果写入 docs/course/dist/，文件名遵守课设要求"序号-学号-姓名-文件类别"。
+生成结果写入 docs/course/dist/，文件名遵守课设要求"序号-学号-姓名-文件类别"，
+作业要求带组号时加"-组号"。
 只支持本仓库课程文档用到的 Markdown 子集：标题、段落、无序/有序列表、表格、
 代码块、加粗与行内代码，以及独占一行的插图 `![图题](相对路径)`。
 插图引用 model/out/ 下由 model/render.py 渲染好的 PNG。
@@ -39,7 +40,7 @@ TABLE_SIZE = Pt(10.5)  # 五号
 DOCUMENTS = {
     "01_开题报告.md": ("开题报告", "form"),
     "02_项目计划.md": ("项目计划", "report"),
-    "03_需求获取报告.md": ("需求获取报告", "report"),
+    "03_需求获取报告.md": ("软件需求说明书", "report"),
     "04_需求分析报告.md": ("需求分析报告", "report"),
     "05_概要设计说明书.md": ("概要设计说明书", "report"),
     "06_数据库设计说明书.md": ("数据库设计说明书", "report"),
@@ -86,7 +87,7 @@ def parse_markdown(source: str) -> list[Block]:
             continue
         if m := re.match(r"^!\[(.*)\]\((.+)\)$", line.strip()):
             blocks.append(Block("figure", m.group(1), rows=[[m.group(2)]]))
-        elif m := re.match(r"^(#{1,4})\s+(.*)$", line):
+        elif m := re.match(r"^(#{1,6})\s+(.*)$", line):
             blocks.append(Block("heading", m.group(2).strip(), level=len(m.group(1))))
         elif line.startswith("|"):
             rows = []
@@ -357,13 +358,20 @@ def build_report(blocks: list[Block], title: str) -> Document:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seq", default="XX", help="学生名单中的序号，未知时为 XX")
+    parser.add_argument("--group", default="", help="组号，如 301A；作业要求带组号时填写")
+    parser.add_argument(
+        "--only", nargs="*", default=None, help="只生成这些源文件，如 03_需求获取报告.md"
+    )
     args = parser.parse_args()
+    suffix = f"-{args.group}" if args.group else ""
     DIST_DIR.mkdir(exist_ok=True)
     for source_name, (category, layout) in DOCUMENTS.items():
+        if args.only and source_name not in args.only:
+            continue
         blocks = parse_markdown((COURSE_DIR / source_name).read_text(encoding="utf-8"))
         build = build_form if layout == "form" else build_report
         document = build(blocks, category)
-        target = DIST_DIR / f"{args.seq}-{STUDENT_ID}-{STUDENT_NAME}-{category}.docx"
+        target = DIST_DIR / f"{args.seq}-{STUDENT_ID}-{STUDENT_NAME}-{category}{suffix}.docx"
         document.save(target)
         print(f"已生成 {target.relative_to(COURSE_DIR.parents[1])}")
 
