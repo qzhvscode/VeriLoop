@@ -1,0 +1,72 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 颜色只在这里定义，组件一律通过变量取色，深浅主题切换不改组件代码。 */
+:root {
+  --ink: 24 24 27;
+  --muted: 100 100 112;
+  --paper: 246 245 241;
+  --panel: 255 255 255;
+  --line: 222 220 212;
+  --signal: 37 99 235;
+  --pass: 22 128 61;
+  --fail: 190 18 60;
+  --warn: 180 83 9;
+  color-scheme: light;
+}
+
+.dark {
+  --ink: 236 236 240;
+  --muted: 150 150 164;
+  --paper: 12 12 16;
+  --panel: 22 22 28;
+  --line: 44 44 54;
+  --signal: 96 165 250;
+  --pass: 74 222 128;
+  --fail: 251 113 133;
+  --warn: 251 191 36;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  @apply bg-paper font-sans text-ink antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--signal));
+  outline-offset: 2px;
+}
+
+/* Uiverse.io by Bodyhc（MIT）：斜纹进度条，改为取主题色，尊重减少动态效果设置。 */
+.lab-loader {
+  width: calc(90px / 0.707);
+  height: 20px;
+  background:
+    repeating-linear-gradient(135deg, rgb(var(--signal)) 0 15px, #0000 0 20px) left top,
+    repeating-linear-gradient(45deg, rgb(var(--signal)) 0 15px, #0000 0 20px) left bottom;
+  background-size: 300% 50%;
+  background-repeat: no-repeat;
+  animation: lab-loader-slide 2s infinite linear;
+}
+
+@keyframes lab-loader-slide {
+  100% {
+    background-position:
+      top right,
+      bottom right;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-loader {
+    animation: none;
+    background-position: center;
+  }
+}
