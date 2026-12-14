@@ -122,7 +122,9 @@ export const api = {
   baselines: (modelId: string) => get<BaselineSummary[]>(`/api/models/${enc(modelId)}/baselines`),
   baseline: (id: string) => get<BaselineDetail>(`/api/baselines/${enc(id)}`),
   testCases: (baselineId: string) =>
-    get<{ test_case: { id: string; method: string } }[]>(`/api/baselines/${enc(baselineId)}/test-cases`),
+    get<{ test_case: { id: string; method: string; constraint: string; requirements: string[] } }[]>(`/api/baselines/${enc(baselineId)}/test-cases`),
+  executions: (runId: string) =>
+    get<{ case_id: string; verdict: string; corrected_verdict: string | null; defects?: unknown[] }[]>(`/api/runs/${enc(runId)}/executions`),
   runs: (baselineId: string) => get<RunSummary[]>(`/api/baselines/${enc(baselineId)}/runs`),
   metrics: (baselineId: string, runId?: string | null) =>
     get<Metrics>(

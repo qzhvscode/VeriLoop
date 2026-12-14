@@ -77,3 +77,9 @@ SOFTWARE.
 ## 其他开源依赖（v0.2）
 
 - three.js（MIT）、@react-three/fiber / drei / postprocessing（MIT）、react-force-graph-2d（MIT）
+
+## v0.3 新增
+
+- React Bits：DotGrid、SplitText（依赖 gsap 及其 SplitText 插件、@gsap/react）
+- d3-sankey（ISC）
+- 字体（SIL Open Font License 1.1）：Fraunces、Outfit、JetBrains Mono、Instrument Serif、Noto Sans SC、Noto Serif SC、霞鹜文楷屏幕阅读版，经 @fontsource 与 lxgw-wenkai-screen-webfont 包引入

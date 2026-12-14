@@ -17,23 +17,23 @@ export function useStats(baselineId: string | null) {
 }
 
 export const KIND_HEX = {
-  requirement: "#F0A000",
-  constraint: "#7C5CFF",
-  test_case: "#00A8D6",
-  execution: "#16B364",
-  defect: "#F0437A",
+  requirement: "#D99A0B",
+  constraint: "#7B61E8",
+  test_case: "#0C9CC4",
+  execution: "#1F9D5C",
+  defect: "#E2486F",
 } as const;
 
-export const SIGNAL_HEX = "#F2622E";
+export const SIGNAL_HEX = "#EA5A26";
 
 export const VERDICT_HEX: Record<string, string> = {
-  PASS: "#16B364",
-  FAIL: "#F0437A",
-  ERROR: "#F2622E",
-  BLOCKED: "#F0A000",
-  INCONCLUSIVE: "#7C5CFF",
-  SKIPPED: "#B4BCCD",
-  pending: "#D5DAE5",
+  PASS: "#1F9D5C",
+  FAIL: "#E2486F",
+  ERROR: "#EA5A26",
+  BLOCKED: "#D99A0B",
+  INCONCLUSIVE: "#7B61E8",
+  SKIPPED: "#C3C6D6",
+  pending: "#E3E4EE",
 };
 
 export interface StepInfo {

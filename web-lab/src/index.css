@@ -2,43 +2,30 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 配色：借鉴 Archify 的"语义色词汇"——五类追溯对象各有固定颜色，流程图、追溯页共用；
-   其余界面只用中性色加一个强调色（参考 diagram-design 的"单一强调色、无阴影"原则）。 */
+/*
+ * v0.3「实验记录本」：介于 v0.1 的克制与 v0.2 的炫目之间。
+ * 文字不用纯黑：正文是深靛墨色，次级是石板蓝；数据用语义色着色。
+ * 五类追溯对象的语义色比 v0.2 收一档饱和度，比 v0.1 亮一档。
+ */
 :root {
-  --ink: 27 26 23;
-  --muted: 110 106 98;
-  --paper: 247 248 252;
+  --ink: 30 34 72;
+  --ink2: 72 78 120;
+  --muted: 120 126 158;
+  --paper: 250 249 245;
   --panel: 255 255 255;
-  --line: 224 228 238;
-  --signal: 242 98 46;
-  --pass: 30 122 74;
-  --fail: 190 38 72;
-  --warn: 168 98 0;
-  --k-req: 176 116 0;
-  --k-con: 110 72 196;
-  --k-case: 0 122 150;
-  --k-exe: 30 122 74;
-  --k-def: 190 38 72;
+  --line: 226 224 236;
+  --signal: 234 90 38;
+  --pass: 31 157 92;
+  --fail: 226 72 111;
+  --warn: 217 154 11;
+  --k-req: 217 154 11;
+  --k-con: 123 97 232;
+  --k-case: 12 156 196;
+  --k-exe: 31 157 92;
+  --k-def: 226 72 111;
   color-scheme: light;
 }
 
-.dark {
-  --ink: 232 230 225;
-  --muted: 138 145 160;
-  --paper: 5 7 13;
-  --panel: 13 17 27;
-  --line: 34 41 58;
-  --signal: 255 122 69;
-  --pass: 74 222 150;
-  --fail: 255 107 138;
-  --warn: 250 190 70;
-  --k-req: 250 190 70;
-  --k-con: 167 139 250;
-  --k-case: 56 207 235;
-  --k-exe: 74 222 150;
-  --k-def: 255 107 138;
-  color-scheme: dark;
-}
 html,
 body,
 #root {
@@ -47,6 +34,11 @@ body,
 
 body {
   @apply bg-paper font-sans text-ink antialiased;
+  font-feature-settings: "tnum";
+  background-image:
+    linear-gradient(rgb(var(--line) / 0.45) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--line) / 0.45) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
 :focus-visible {
@@ -54,7 +46,27 @@ body {
   outline-offset: 2px;
 }
 
-/* Uiverse.io by Bodyhc（MIT）：斜纹进度条，改为取主题色，尊重减少动态效果设置。 */
+@layer components {
+  .card {
+    @apply rounded-2xl border border-line bg-panel/90 shadow-[0_1px_0_rgb(255_255_255),0_12px_32px_-20px_rgb(30_34_72_/_0.25)];
+  }
+  .eyebrow {
+    @apply font-caption text-[15px] italic tracking-wide text-ink2;
+  }
+  .code {
+    @apply font-mono text-[12px] tracking-tight;
+  }
+  .num {
+    font-family: "Fraunces Variable", serif;
+    font-variation-settings: "opsz" 144, "SOFT" 50, "WONK" 1;
+    font-feature-settings: "tnum", "lnum";
+  }
+  .note {
+    @apply font-kai leading-relaxed text-ink2;
+  }
+}
+
+/* Uiverse.io by Bodyhc（MIT）：斜纹进度条 */
 .lab-loader {
   width: calc(90px / 0.707);
   height: 20px;
@@ -65,7 +77,6 @@ body {
   background-repeat: no-repeat;
   animation: lab-loader-slide 2s infinite linear;
 }
-
 @keyframes lab-loader-slide {
   100% {
     background-position:
@@ -73,22 +84,8 @@ body {
       bottom right;
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
   .lab-loader {
     animation: none;
-    background-position: center;
   }
-}
-
-/* v0.2：玻璃面板与发光描边 */
-.glass {
-  background: rgb(255 255 255 / 0.66);
-  border: 1px solid rgb(20 30 60 / 0.08);
-  box-shadow: 0 10px 40px -18px rgb(40 50 90 / 0.25);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-}
-.hud-label {
-  @apply font-mono text-[11px] uppercase tracking-[0.18em] text-muted;
 }
