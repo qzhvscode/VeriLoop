@@ -124,6 +124,85 @@ def use(app, llm):
 ROOT = "/api/baselines/TL-B1/test-cases"
 
 
+def test_compiler_fixture_for_repeated_refund_keeps_request_and_oracle_separate(env):
+    app, client = env
+    case_id = "TC-dt.refund_fee-DT-01"
+    table_case = {
+        **SEAT,
+        "id": case_id,
+        "method": "DT",
+        "constraint": "dt.refund_fee",
+        "inputs": {},
+        "derivation": {"rule": "R1", "conditions": {"C1": "否"}},
+        "derivation_key": "table-repeat",
+        "expected": "out.reject_req_rfd_01",
+    }
+    with Session(app.state.engine) as session, session.begin():
+        session.add(CaseRow(baseline_id="TL-B1", case_id=case_id, position=2, content=table_case))
+    order = {
+        **SCRIPT["request"],
+        "json": {**SCRIPT["request"]["json"], "seat_class": "{{fixture.seat_class}}"},
+        "save": {"order_id": "/id"},
+    }
+    refund = "/api/tickets/{{saved.ticket_id}}/refund"
+    observations = {
+        "method": "GET",
+        "path": "/__test__/observations",
+        "params": {"ticket_id": "{{saved.ticket_id}}"},
+    }
+    script = {
+        "case_id": case_id,
+        "setup": [
+            *SCRIPT["setup"],
+            order,
+            {"name": "支付", "method": "POST", "path": "/api/orders/{{saved.order_id}}/pay"},
+            {
+                "name": "出票",
+                "method": "GET",
+                "path": "/api/tickets",
+                "save": {"ticket_id": "/0/id"},
+            },
+            {
+                "name": "设定申请时刻",
+                "method": "POST",
+                "path": "/__test__/clock",
+                "json": {"set_time": "{{fixture.refund_table_repeat_at}}"},
+            },
+            {"name": "首次申请", "method": "POST", "path": refund},
+        ],
+        "before": [{"name": "申请前", **observations}],
+        "request": {"name": "再次申请", "method": "POST", "path": refund},
+        "after": [{"name": "申请后", **observations}],
+        "observe": [
+            {
+                "target": "refund.new_request_count",
+                "diff": [
+                    {"from": "申请后", "pointer": "/refund_request_count"},
+                    {"from": "申请前", "pointer": "/refund_request_count"},
+                ],
+            }
+        ],
+    }
+    fake = FakeLLM(json.dumps(script))
+    use(app, fake)
+    compiled = client.post(f"{ROOT}/{case_id}/scripts")
+    assert compiled.status_code == 201 and compiled.json()["status"] == "draft", compiled.text
+    assert "{{fixture.refund_table_repeat_at}}" in fake.prompts[0]
+    assert "out.reject_req_rfd_01" not in fake.prompts[0]
+    assert "REFUND_NOT_ALLOWED" not in fake.prompts[0]
+    script_id = compiled.json()["id"]
+    assert (
+        client.post(
+            f"/api/scripts/{script_id}/approve", json={"reviewer": "test", "comment": ""}
+        ).status_code
+        == 200
+    )
+    run = client.post(
+        "/api/baselines/TL-B1/runs", json={"executor": "script", "case_ids": [case_id]}
+    ).json()
+    assert run["counts"]["PASS"] == 1, run
+
+
 def test_offline_compile_is_503_and_recorded(env):
     _, client = env
     response = client.post(f"{ROOT}/s1/scripts")
