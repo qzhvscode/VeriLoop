@@ -48,7 +48,7 @@
 
 ## 运行
 
-先启动 VeriLoop 后端（默认 `http://127.0.0.1:8010`，可用环境变量 `VITE_LAB_API` 改地址），再：
+先启动 VeriLoop 后端（默认 `http://127.0.0.1:8000`，与主线 `web/` 相同；可用环境变量 `VITE_LAB_API` 改地址），再：
 
 ```powershell
 cd web-lab; npm install; npm run dev
