@@ -7,10 +7,10 @@
 :root {
   --ink: 27 26 23;
   --muted: 110 106 98;
-  --paper: 244 241 234;
-  --panel: 252 251 247;
-  --line: 221 215 203;
-  --signal: 201 66 20;
+  --paper: 247 248 252;
+  --panel: 255 255 255;
+  --line: 224 228 238;
+  --signal: 242 98 46;
   --pass: 30 122 74;
   --fail: 190 38 72;
   --warn: 168 98 0;
@@ -25,9 +25,9 @@
 .dark {
   --ink: 232 230 225;
   --muted: 138 145 160;
-  --paper: 10 13 19;
-  --panel: 17 21 30;
-  --line: 36 42 56;
+  --paper: 5 7 13;
+  --panel: 13 17 27;
+  --line: 34 41 58;
   --signal: 255 122 69;
   --pass: 74 222 150;
   --fail: 255 107 138;
@@ -79,4 +79,16 @@ body {
     animation: none;
     background-position: center;
   }
+}
+
+/* v0.2：玻璃面板与发光描边 */
+.glass {
+  background: rgb(255 255 255 / 0.66);
+  border: 1px solid rgb(20 30 60 / 0.08);
+  box-shadow: 0 10px 40px -18px rgb(40 50 90 / 0.25);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+.hud-label {
+  @apply font-mono text-[11px] uppercase tracking-[0.18em] text-muted;
 }

@@ -5,7 +5,7 @@
 ## React Bits
 
 - 来源：https://github.com/DavidHDev/react-bits（TS + Tailwind 版本）
-- 使用的组件：CountUp、BlurText、ShinyText、SpotlightCard、Aurora（WebGL 背景，仅首页）、AnimatedContent（依赖 gsap），位于 `src/components/reactbits/`，除文件头注释外未修改
+- 使用的组件：CountUp、BlurText、ShinyText、SpotlightCard、Aurora、AnimatedContent（v0.1）；LiquidEther、DecryptedText、TextType、Counter、ScrollStack、GradientText、GooeyNav、ClickSpark、GridScan、ElectricBorder（v0.2），位于 `src/components/reactbits/`，除文件头注释外未修改
 - 许可：MIT + Commons Clause。允许作为应用的一部分使用；不得单独出售、再许可或再分发这些组件本身
 
 ```text
@@ -73,3 +73,7 @@ SOFTWARE.
 ## GSAP
 
 - AnimatedContent 依赖的动画库，npm 包 `gsap`，按其官方 Standard License 免费使用，许可见 https://gsap.com/standard-license
+
+## 其他开源依赖（v0.2）
+
+- three.js（MIT）、@react-three/fiber / drei / postprocessing（MIT）、react-force-graph-2d（MIT）

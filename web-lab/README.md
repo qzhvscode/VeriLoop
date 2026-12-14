@@ -1,42 +1,39 @@
 # web-lab：VeriLoop 展台（前端实验）
 
-与主线工作台 `web/` 相互独立的第二个前端，用来尝试第三方动画组件库能否为演示和答辩所用。主线前端的代码、依赖和设计都不受影响。
+与主线工作台 `web/` 相互独立的第二个前端，用于演示与答辩，尝试第三方动画组件库。主线前端的代码、依赖和设计都不受影响。
+
+## 版本
+
+| 版本 | 位置 | 风格 |
+|---|---|---|
+| v0.1 简洁版 | 标签 `web-lab-v0.1` | 纸色底、单一强调色、克制动画；闭环、流水线、看板、追溯四页 |
+| v0.2 观测站 | 当前 | 明亮底色、高饱和语义色、WebGL 与 3D；序章、闭环、追溯星图、仪表四页 |
 
 ## 定位
 
 - **只读**：只调用 GET 接口，不发起推导、执行、评审或任何修改，也不调用 TrainLab 的测试接口和故障开关。
-- **讲清楚闭环**：面向答辩和演示，不替代工作台的日常操作。
-- **数据真实**：所有数字来自后端接口。动画只负责过渡，结束时显示的值与接口一致（`src/lib/format.ts` 有单元测试）。
+- **数据真实**：所有数字来自后端接口，动画结束时显示的值与接口一致。
 
-## 页面
+## v0.2 页面
 
-| 路径 | 内容 | 用到的组件 |
+| 路径 | 内容 | 主要技术 |
 |---|---|---|
-| `/` | 七步闭环与当前模型的规模 | Aurora、BlurText、ShinyText、SpotlightCard、AnimatedContent、CountUp |
-| `/flow` | 需求流水线：数据包依次经过七个工位，每个工位标出当前基线的实际产出；07 经回路回到 04 | motion、SVG |
-| `/board` | 选定基线和测试运行的需求覆盖率、方法学覆盖率、判定结论、缺陷 | CountUp、SpotlightCard |
-| `/trace` | 选一条需求，按需求、约束、用例、执行、缺陷分列显示正向追溯结果 | motion 逐项进场 |
+| `/` 序章 | 流体背景跟随鼠标；乱码解密标题、打字机标语；规模计数；七步卡片随滚动层层堆叠，每张卡标出当前基线的真实产出 | LiquidEther、DecryptedText、TextType、Counter、ScrollStack、GradientText |
+| `/loop` 闭环 | 3D 圆环上的七个工位；环上流动的每个光点是一条真实用例，颜色是最近一次运行的结论；07 → 04 的回归弧线；可旋转缩放，点工位看说明 | three.js、@react-three/fiber、drei、postprocessing |
+| `/graph` 追溯星图 | 基线内所有需求的正向追溯合成一张力导向图；点节点高亮上下游整条链；连线光点从需求流向缺陷；按对象类型开关图层 | react-force-graph-2d |
+| `/board` 仪表 | 需求覆盖率主环、五个方法学小环、结论光谱条、缺陷电弧卡（有未关闭缺陷时为红色） | GridScan、Counter、ElectricBorder、motion |
 
-顶栏可以切换基线和深浅主题，选择保存在浏览器本地。
+全局：GooeyNav 导航、ClickSpark 点击火花。
 
-## 组件来源
+## 设计取材
 
-- React Bits（DavidHDev/react-bits，MIT + Commons Clause）：CountUp、BlurText、ShinyText、SpotlightCard。除 motion 外允许 gsap 与原生 WebGL；WebGL 背景只放在首页，工作页面不放持续动画。
-- Uiverse.io galaxy（MIT）：斜纹进度条、主题开关。
-- 许可原文见 `THIRD_PARTY_NOTICES.md`。
+- **React Bits**：上表各组件，源码原样复制，保留版权头。
+- **Uiverse galaxy**：斜纹进度条、主题开关（v0.1）。
+- **Archify**：语义色词汇——需求、约束、用例、执行、缺陷各有固定颜色，3D 场景、星图、仪表共用（`src/lib/useStats.ts` 的 `KIND_HEX`）。
+- **diagram-design**：动画只解释图、不承载缺失的信息；每处状态同时用文字或数字表达，不只靠颜色。
+- **Google Stitch taste-design**：不用 emoji、不用纯黑、单一主强调色、标题左对齐的非对称首屏。Stitch 本身需要 Stitch MCP 与 Google 账号，未接入。
 
-## 配色与图表
-
-- 借鉴 Archify（tt-a1i/archify）的语义色词汇：需求、约束、用例、执行、缺陷五类对象各有固定颜色（`--k-req` 等），流水线、追溯页、图例共用。
-- 借鉴 diagram-design（cathrynlavery/diagram-design）的图表原则：单一强调色（`--signal`，朱橙）、无阴影、文字写在图内、图例紧跟图表。
-- Google Stitch skills 需要 Stitch MCP 和 Google 账号，本目录未接入；其 DESIGN.md 设计令牌写法可在后续把 `index.css` 变量导出成设计文档时采用。
-
-## 约束
-
-- 所有动画遵守系统的"减少动态效果"设置：React Bits 组件自带判断，其余动画由 `MotionConfig reducedMotion="user"` 统一处理，进度条在 CSS 中停用动画。
-- 颜色只在 `src/index.css` 的变量中定义，深浅主题共用一套组件。
-- 界面不使用 emoji 和 Unicode 符号作图标。
-- 主要操作可用键盘完成：导航、基线和运行选择、需求列表、主题开关。
+许可原文见 `THIRD_PARTY_NOTICES.md`。
 
 ## 运行
 
