@@ -22,6 +22,7 @@ from veriloop.design.derive import derive as derive_cases
 from veriloop.model.codec import baseline_diff, canonical_json, content_hash, load_yaml
 from veriloop.model.schema import ConstraintModel, TestCase
 from veriloop.model.validation import validate_model
+from veriloop_api.custom_methods import install_custom_method_routes
 from veriloop_api.db.models import (
     BaselineRow,
     ConstraintItemRow,
@@ -495,6 +496,7 @@ def create_app(db_url: str | None = None) -> FastAPI:
     install_metrics_routes(app, engine)
     install_model_change_routes(app, engine, get_model)
     install_definition_change_routes(app, engine, get_model)
+    install_custom_method_routes(app, engine, get_model, get_baseline)
     return app
 
 

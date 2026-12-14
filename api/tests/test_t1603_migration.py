@@ -41,7 +41,7 @@ def test_definition_change_migration(tmp_path, submit):
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT id FROM constraint_model")) == "existing"
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == (
-            "t1604_scripts"
+            "t1701_custom_methods"
         )
     engine.dispose()
     model = load_yaml(Path("core/tests/golden/trainlab/model.yaml").read_text(encoding="utf-8"))

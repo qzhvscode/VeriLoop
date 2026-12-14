@@ -80,7 +80,13 @@ def _population(snapshot: dict, cases: dict[str, TestCaseRow]) -> dict[str, set]
             for domain in snapshot["domains"]
             for part in domain["partitions"]
         },
-        "boundary": {case.case_id for case in cases.values() if case.content["method"] == "BVA"},
+        # 边界点总体只算内置 BVA 用例；自定义方法（如健壮边界值）的点不改变 SPEC-008 口径
+        "boundary": {
+            case.case_id
+            for case in cases.values()
+            if case.content["method"] == "BVA"
+            and not case.content["derivation"].get("custom_method")
+        },
         "rule": {
             (table["id"], rule["id"])
             for table in snapshot["decision_tables"]
