@@ -6,6 +6,7 @@ import { approveScript, compileScript, listCompilations, listScripts, rejectScri
 import { useLoad, useWorkbench } from "../../lib/workbench";
 import { STEPS } from "../../lib/useStats";
 import { ErrorNote, fmtTime, Loading, Stat, Tabs, useAction } from "./shared";
+import { customOf } from "../../lib/reportData";
 
 const METHOD_TEXT: Record<string, string> = { ECP: "等价类", BVA: "边界值", DT: "判定表", ST: "状态转换" };
 const METHOD_HEX: Record<string, string> = { ECP: "#0C9CC4", BVA: "#7B61E8", DT: "#D99A0B", ST: "#E2486F" };
@@ -62,7 +63,7 @@ export function CasesPage() {
                   <button type="button" onClick={() => setSelected(x.test_case.id)} className={`w-full rounded-xl px-3 py-2 text-left transition ${selected === x.test_case.id ? "bg-kcase/10 ring-1 ring-kcase/40" : "hover:bg-ink/[0.03]"}`}>
                     <div className="flex items-center gap-2">
                       <span className="code text-kcase">{x.test_case.id}</span>
-                      <span className="ml-auto"><Badge hex={METHOD_HEX[x.test_case.method] ?? "#888"}>{METHOD_TEXT[x.test_case.method] ?? x.test_case.method}</Badge></span>
+                      <span className="ml-auto flex gap-1">{customOf(x) && <Badge hex="#EA5A26">X.{customOf(x)}</Badge>}<Badge hex={METHOD_HEX[x.test_case.method] ?? "#888"}>{METHOD_TEXT[x.test_case.method] ?? x.test_case.method}</Badge></span>
                     </div>
                     <div className="mt-0.5 flex gap-2 text-xs text-muted"><span className="code">{x.test_case.constraint}</span><span>{x.test_case.requirements.join(" ")}</span><span className="ml-auto">{x.outcome.kind === "accept" ? "期望受理" : `期望拒绝 ${x.outcome.error_code ?? ""}`}</span></div>
                   </button>

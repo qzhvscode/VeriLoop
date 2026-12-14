@@ -12,6 +12,10 @@ import { CasesPage } from "./pages/work/CasesPage";
 import { RunsPage } from "./pages/work/RunsPage";
 import { DefectsPage } from "./pages/work/DefectsPage";
 import { ChangePage } from "./pages/work/ChangePage";
+import { MethodsPage } from "./pages/work/MethodsPage";
+import { AnalysisPage } from "./pages/AnalysisPage";
+import { FullReportPage } from "./pages/FullReportPage";
+import { ReplayPage } from "./pages/ReplayPage";
 
 /**
  * v0.4「工作台」：在 v0.3 实验记录本的视觉上，把七步流程做成可操作的页面。
@@ -22,12 +26,15 @@ const SHOW = [
   { to: "/flow", no: "II", label: "流程" },
   { to: "/trace", no: "III", label: "流向" },
   { to: "/report", no: "IV", label: "报表" },
+  { to: "/analysis", no: "V", label: "分析" },
+  { to: "/replay", no: "VI", label: "回放" },
 ];
 
 const WORK = [
   { to: "/w/requirements", no: "01", label: "需求", hex: STEPS[0].hex },
   { to: "/w/constraints", no: "02–03", label: "约束与基线", hex: STEPS[1].hex },
   { to: "/w/cases", no: "04", label: "用例与脚本", hex: STEPS[3].hex },
+  { to: "/w/methods", no: "04+", label: "自定义方法", hex: "#EA5A26" },
   { to: "/w/runs", no: "05", label: "执行判定", hex: STEPS[4].hex },
   { to: "/w/defects", no: "06", label: "缺陷与覆盖", hex: STEPS[5].hex },
   { to: "/w/change", no: "07", label: "变更回归", hex: STEPS[6].hex },
@@ -39,7 +46,7 @@ export function App() {
 
   return (
     <div className="min-h-[100dvh]">
-      <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b print:hidden border-line bg-paper/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-8 gap-y-2 px-8 pt-4">
           <div className="flex items-baseline gap-3">
             <span className="font-display text-2xl font-semibold tracking-tight text-ink [font-variation-settings:'opsz'_72,'SOFT'_100]">VeriLoop</span>
@@ -48,7 +55,7 @@ export function App() {
 
           <nav aria-label="展示" className="flex gap-1">
             {SHOW.map((n) => (
-              <NavLink key={n.to} to={n.to} end={n.to === "/"} className={({ isActive }) => `flex items-baseline gap-1.5 rounded-full px-3 py-1.5 text-sm transition ${isActive ? "bg-ink text-paper" : "text-muted hover:text-ink"}`}>
+              <NavLink key={n.to} to={n.to} end={n.to === "/" || n.to === "/report"} className={({ isActive }) => `flex items-baseline gap-1.5 rounded-full px-3 py-1.5 text-sm transition ${isActive ? "bg-ink text-paper" : "text-muted hover:text-ink"}`}>
                 <span className="font-display italic opacity-70">{n.no}</span>
                 {n.label}
               </NavLink>
@@ -112,6 +119,10 @@ export function App() {
           <Route path="/w/runs" element={<RunsPage />} />
           <Route path="/w/defects" element={<DefectsPage />} />
           <Route path="/w/change" element={<ChangePage />} />
+          <Route path="/w/methods" element={<MethodsPage />} />
+          <Route path="/analysis" element={<AnalysisPage />} />
+          <Route path="/replay" element={<ReplayPage />} />
+          <Route path="/report/full" element={<FullReportPage />} />
         </Routes>
       </main>
 
