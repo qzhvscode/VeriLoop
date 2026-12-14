@@ -5,7 +5,7 @@
 ## React Bits
 
 - 来源：https://github.com/DavidHDev/react-bits（TS + Tailwind 版本）
-- 使用的组件：CountUp、BlurText、ShinyText、SpotlightCard，位于 `src/components/reactbits/`，除文件头注释外未修改
+- 使用的组件：CountUp、BlurText、ShinyText、SpotlightCard、Aurora（WebGL 背景，仅首页）、AnimatedContent（依赖 gsap），位于 `src/components/reactbits/`，除文件头注释外未修改
 - 许可：MIT + Commons Clause。允许作为应用的一部分使用；不得单独出售、再许可或再分发这些组件本身
 
 ```text
@@ -69,3 +69,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## GSAP
+
+- AnimatedContent 依赖的动画库，npm 包 `gsap`，按其官方 Standard License 免费使用，许可见 https://gsap.com/standard-license

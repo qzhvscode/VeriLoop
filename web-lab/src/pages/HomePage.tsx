@@ -1,4 +1,6 @@
 import { Link } from "react-router-dom";
+import AnimatedContent from "../components/reactbits/AnimatedContent";
+import Aurora from "../components/reactbits/Aurora";
 import BlurText from "../components/reactbits/BlurText";
 import CountUp from "../components/reactbits/CountUp";
 import ShinyText from "../components/reactbits/ShinyText";
@@ -19,7 +21,11 @@ const STEPS = [
 export function HomePage({ source, dark }: { source: Source; dark: boolean }) {
   return (
     <>
-      <section className="pb-16 pt-20 sm:pt-28">
+      <section className="relative isolate pb-16 pt-20 sm:pt-28">
+        {/* 只在首页使用的背景：WebGL 极光，配色取五类追溯对象的语义色，减少动态效果时静止 */}
+        <div className="pointer-events-none absolute inset-x-[-1.5rem] top-0 -z-10 h-[420px] overflow-hidden opacity-70" aria-hidden="true">
+          <Aurora colorStops={dark ? ["#FABE46", "#A78BFA", "#38CFEB"] : ["#F2B33D", "#9D7BF0", "#3BC4DE"]} lightMode={!dark} amplitude={0.9} speed={0.6} />
+        </div>
         <p className="mb-6 font-mono text-sm text-muted">需求驱动、全程可追溯的自动化测试</p>
         <h1 className="max-w-4xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
           <BlurText text="需求进，结论出，" animateBy="letters" delay={40} className="text-ink" />
@@ -44,8 +50,9 @@ export function HomePage({ source, dark }: { source: Source; dark: boolean }) {
         </h2>
         <p className="mb-8 text-muted">把光标移到卡片上看每一步由谁负责。</p>
         <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {STEPS.map((step) => (
+          {STEPS.map((step, i) => (
             <li key={step.no}>
+              <AnimatedContent distance={40} duration={0.6} delay={(i % 3) * 0.08} className="h-full">
               <SpotlightCard
                 theme={dark ? "dark" : "light"}
                 className="h-full !rounded-2xl !p-6"
@@ -58,6 +65,7 @@ export function HomePage({ source, dark }: { source: Source; dark: boolean }) {
                 <h3 className="mt-4 text-xl font-semibold">{step.title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{step.text}</p>
               </SpotlightCard>
+              </AnimatedContent>
             </li>
           ))}
         </ol>
@@ -88,8 +96,8 @@ function LiveStrip({ source }: { source: Source }) {
           <span className="ml-2 text-muted">{item.label}</span>
         </div>
       ))}
-      <Link to="/board" className="rounded-full bg-ink px-5 py-2 text-sm text-paper hover:opacity-90">
-        看当前基线的度量
+      <Link to="/flow" className="rounded-full bg-signal px-5 py-2 text-sm text-paper hover:opacity-90">
+        看需求流水线
       </Link>
     </div>
   );

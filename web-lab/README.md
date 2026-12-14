@@ -12,7 +12,8 @@
 
 | 路径 | 内容 | 用到的组件 |
 |---|---|---|
-| `/` | 七步闭环与当前模型的规模 | BlurText、ShinyText、SpotlightCard、CountUp |
+| `/` | 七步闭环与当前模型的规模 | Aurora、BlurText、ShinyText、SpotlightCard、AnimatedContent、CountUp |
+| `/flow` | 需求流水线：数据包依次经过七个工位，每个工位标出当前基线的实际产出；07 经回路回到 04 | motion、SVG |
 | `/board` | 选定基线和测试运行的需求覆盖率、方法学覆盖率、判定结论、缺陷 | CountUp、SpotlightCard |
 | `/trace` | 选一条需求，按需求、约束、用例、执行、缺陷分列显示正向追溯结果 | motion 逐项进场 |
 
@@ -20,9 +21,15 @@
 
 ## 组件来源
 
-- React Bits（DavidHDev/react-bits，MIT + Commons Clause）：CountUp、BlurText、ShinyText、SpotlightCard。只选依赖 `motion` 的组件，与主线前端用同一个动画库；依赖 gsap、three 或图标库的组件不引入。
+- React Bits（DavidHDev/react-bits，MIT + Commons Clause）：CountUp、BlurText、ShinyText、SpotlightCard。除 motion 外允许 gsap 与原生 WebGL；WebGL 背景只放在首页，工作页面不放持续动画。
 - Uiverse.io galaxy（MIT）：斜纹进度条、主题开关。
 - 许可原文见 `THIRD_PARTY_NOTICES.md`。
+
+## 配色与图表
+
+- 借鉴 Archify（tt-a1i/archify）的语义色词汇：需求、约束、用例、执行、缺陷五类对象各有固定颜色（`--k-req` 等），流水线、追溯页、图例共用。
+- 借鉴 diagram-design（cathrynlavery/diagram-design）的图表原则：单一强调色（`--signal`，朱橙）、无阴影、文字写在图内、图例紧跟图表。
+- Google Stitch skills 需要 Stitch MCP 和 Google 账号，本目录未接入；其 DESIGN.md 设计令牌写法可在后续把 `index.css` 变量导出成设计文档时采用。
 
 ## 约束
 

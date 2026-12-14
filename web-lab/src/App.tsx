@@ -3,11 +3,13 @@ import { NavLink, Route, Routes } from "react-router-dom";
 import { ThemeSwitch } from "./components/uiverse/ThemeSwitch";
 import { useSource } from "./lib/useSource";
 import { BoardPage } from "./pages/BoardPage";
+import { FlowPage } from "./pages/FlowPage";
 import { HomePage } from "./pages/HomePage";
 import { TracePage } from "./pages/TracePage";
 
 const NAV = [
   { to: "/", label: "闭环" },
+  { to: "/flow", label: "流水线" },
   { to: "/board", label: "看板" },
   { to: "/trace", label: "追溯" },
 ];
@@ -43,7 +45,7 @@ export function App() {
                 end={item.to === "/"}
                 className={({ isActive }) =>
                   `rounded-full px-4 py-1.5 text-sm transition-colors ${
-                    isActive ? "bg-ink text-paper" : "text-muted hover:text-ink"
+                    isActive ? "bg-signal text-paper" : "text-muted hover:text-ink"
                   }`
                 }
               >
@@ -82,6 +84,7 @@ export function App() {
             path="/board"
             element={<BoardPage key={source.baselineId ?? "none"} source={source} dark={dark} />}
           />
+          <Route path="/flow" element={<FlowPage source={source} />} />
           <Route path="/trace" element={<TracePage source={source} />} />
         </Routes>
       </main>

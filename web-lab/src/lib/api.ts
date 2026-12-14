@@ -121,6 +121,8 @@ export const api = {
   models: () => get<ModelSummary[]>("/api/models"),
   baselines: (modelId: string) => get<BaselineSummary[]>(`/api/models/${enc(modelId)}/baselines`),
   baseline: (id: string) => get<BaselineDetail>(`/api/baselines/${enc(id)}`),
+  testCases: (baselineId: string) =>
+    get<{ test_case: { id: string; method: string } }[]>(`/api/baselines/${enc(baselineId)}/test-cases`),
   runs: (baselineId: string) => get<RunSummary[]>(`/api/baselines/${enc(baselineId)}/runs`),
   metrics: (baselineId: string, runId?: string | null) =>
     get<Metrics>(

@@ -7,6 +7,7 @@ import { useQuery, type Source } from "../lib/useSource";
 import { PageState } from "./BoardPage";
 
 const COLUMN_LIMIT = 12;
+const KIND_VAR: Record<string, string> = { requirement: "k-req", constraint: "k-con", test_case: "k-case", execution: "k-exe", defect: "k-def" };
 
 export function TracePage({ source }: { source: Source }) {
   const baselineId = source.baselineId;
@@ -57,7 +58,7 @@ export function TracePage({ source }: { source: Source }) {
         <section aria-live="polite">
           {selected && (
             <blockquote className="rounded-2xl border border-line bg-panel p-6">
-              <div className="font-mono text-sm text-signal">{selected.id}</div>
+              <div className="font-mono text-sm text-kreq">{selected.id}</div>
               <p className="mt-2 text-lg leading-relaxed">{selected.text}</p>
             </blockquote>
           )}
@@ -70,7 +71,7 @@ export function TracePage({ source }: { source: Source }) {
                 return (
                   <div key={col.kind} className="rounded-2xl border border-line bg-panel p-4">
                     <div className="flex items-baseline justify-between">
-                      <h2 className="font-semibold">{col.title}</h2>
+                      <h2 className="flex items-center gap-2 font-semibold"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: `rgb(var(--${KIND_VAR[col.kind]}))` }} aria-hidden="true" />{col.title}</h2>
                       <span className="font-mono text-sm text-muted">{nodes.length}</span>
                     </div>
                     <ul className="mt-3 space-y-1.5">
@@ -80,7 +81,8 @@ export function TracePage({ source }: { source: Source }) {
                           initial={{ opacity: 0, x: -8 }}
                           animate={{ opacity: 1, x: 0 }}
                           transition={{ delay: ci * 0.12 + i * 0.03, duration: 0.25 }}
-                          className="rounded-md bg-paper px-2 py-1"
+                          className="rounded-md border-l-2 bg-paper px-2 py-1"
+                          style={{ borderColor: `rgb(var(--${KIND_VAR[col.kind]}))` }}
                           title={n.label ? `${n.id}\n${n.label}` : n.id}
                         >
                           <div className="truncate font-mono text-xs">{n.id}</div>
