@@ -105,7 +105,21 @@ def _expected(domain: FieldDomain, outcome: str | None, valid: bool) -> str:
     return result
 
 
-def _numeric(domain: FieldDomain, variable: Variable):
+@dataclass(frozen=True)
+class NumericLayout:
+    """Discretised partitions of one numeric domain, shared with custom strategies."""
+
+    grid: _Grid
+    bounds: _Span
+    classes: list[_Class]
+    boundaries: list[Decimal]
+
+    def outcome_at(self, point: int) -> str | None:
+        return next((item.outcome for item in self.classes if item.span.includes(point)), None)
+
+
+def numeric_layout(domain: FieldDomain, variable: Variable) -> NumericLayout:
+    """Build the class layout used by ECP/BVA; raises ValueError like the derivation."""
     anchor = variable.bounds.lower if variable.bounds else None
     step = Decimal(1) if variable.type == "date" else variable.step
     if step is None or not step.is_finite() or step <= 0:
@@ -148,6 +162,12 @@ def _numeric(domain: FieldDomain, variable: Variable):
             name = f"invalid_gap_{gap_count}"
         classes.append(_Class(name, False, domain.on_invalid, gap))
     classes.sort(key=lambda item: (item.span.lower is not None, item.span.lower))
+    return NumericLayout(grid, bounds, classes, sorted(boundaries))
+
+
+def _numeric(domain: FieldDomain, variable: Variable):
+    layout = numeric_layout(domain, variable)
+    grid, bounds, classes = layout.grid, layout.bounds, layout.classes
     for item in classes:
         yield (
             "ECP",
@@ -157,7 +177,7 @@ def _numeric(domain: FieldDomain, variable: Variable):
         )
 
     sources = defaultdict(list)
-    for boundary in sorted(boundaries):
+    for boundary in layout.boundaries:
         index = grid.index(boundary)
         candidates = [(-1, ceil(index) - 1), (1, floor(index) + 1)]
         if index.denominator == 1:

@@ -85,6 +85,20 @@ class DefinitionChangeRow(Base):
     __table_args__ = (Index("ix_definition_change_model_time", "model_id", "changed_at", "id"),)
 
 
+class CustomMethodRow(Base):
+    """User-defined derivation method of one model, stored with its admission report."""
+
+    __tablename__ = "custom_method"
+    pk: Mapped[int] = mapped_column(Integer, primary_key=True)
+    model_id: Mapped[str] = mapped_column(ForeignKey("constraint_model.id"), index=True)
+    key: Mapped[str] = mapped_column(String(32))
+    definition: Mapped[dict] = mapped_column(JSON)
+    admission: Mapped[dict] = mapped_column(JSON)
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(String(64))
+    __table_args__ = (UniqueConstraint("model_id", "key"),)
+
+
 class TraceLinkRow(Base):
     __tablename__ = "trace_link"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

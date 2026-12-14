@@ -53,7 +53,7 @@ def test_script_migration_backfills_executor(tmp_path):
             "adapter"
         )
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == (
-            "t1604_scripts"
+            "t1701_custom_methods"
         )
         tables = set(inspect(connection).get_table_names())
         assert {"script", "script_compilation"} <= tables
