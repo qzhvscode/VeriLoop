@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, type BaselineSummary, type ModelSummary } from "./api";
+import type { BaselineSummary, ModelSummary } from "../api/models";
+import { useWorkbench } from "./workbench";
 
 /**
  * 展台的数据源：第一个模型及其基线。默认选最新的基线，用户可在顶栏切换。
@@ -14,48 +15,17 @@ export interface Source {
 }
 
 export function useSource(): Source {
-  const [status, setStatus] = useState<Source["status"]>("loading");
-  const [error, setError] = useState<string | null>(null);
-  const [model, setModel] = useState<ModelSummary | null>(null);
-  const [baselines, setBaselines] = useState<BaselineSummary[]>([]);
-  const [baselineId, setBaselineId] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const models = await api.models();
-        if (!alive) return;
-        if (models.length === 0) {
-          setStatus("empty");
-          return;
-        }
-        const first = models[0];
-        const list = await api.baselines(first.id);
-        if (!alive) return;
-        setModel(first);
-        setBaselines(list);
-        const saved = localStorage.getItem("lab-baseline");
-        const keep = list.some((b) => b.id === saved) ? saved : null;
-        setBaselineId(keep ?? first.latest_baseline_id ?? list.at(-1)?.id ?? null);
-        setStatus(list.length > 0 ? "ready" : "empty");
-      } catch (e) {
-        if (!alive) return;
-        setError(e instanceof Error ? e.message : String(e));
-        setStatus("offline");
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const choose = (id: string) => {
-    localStorage.setItem("lab-baseline", id);
-    setBaselineId(id);
+  // 展示页与工作台共用同一份模型与基线选择，写操作后自动刷新。
+  const wb = useWorkbench();
+  const status = wb.status === "ready" && wb.baselines.length === 0 ? "empty" : wb.status;
+  return {
+    status,
+    error: wb.error,
+    model: wb.model,
+    baselines: wb.baselines,
+    baselineId: wb.baselineId,
+    setBaselineId: wb.setBaselineId,
   };
-
-  return { status, error, model, baselines, baselineId, setBaselineId: choose };
 }
 
 /** 通用的只读请求钩子：依赖变化时重新请求，丢弃过期响应。 */

@@ -10,13 +10,19 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
+import { ToastHost } from "./components/ui";
+import { WorkbenchProvider } from "./lib/workbench";
 import "./index.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
-        <App />
+        <WorkbenchProvider>
+          <ToastHost>
+            <App />
+          </ToastHost>
+        </WorkbenchProvider>
       </BrowserRouter>
     </MotionConfig>
   </StrictMode>,
