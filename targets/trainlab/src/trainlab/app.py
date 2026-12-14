@@ -93,6 +93,9 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
     next_refund_result: list[bool] = []
     refund_lock = Lock()
     enabled = (os.environ.get("TRAINLAB_TEST_MODE") == "1") if test_mode is None else test_mode
+    preserve_faults_on_reset = (
+        enabled and os.environ.get("TRAINLAB_PRESERVE_FAULTS_ON_RESET") == "1"
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -166,7 +169,8 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
         if not enabled:
             raise HTTPException(status_code=404)
         seed(engine, clock.now())
-        faults.clear()
+        if not preserve_faults_on_reset:
+            faults.clear()
         with refund_lock:
             next_refund_result.clear()
         return {"status": "ok"}

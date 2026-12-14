@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from trainlab import app as trainlab_app
 from trainlab.app import create_app
 from trainlab.domain import OrderStatus, SeatStatus, TicketStatus
 from trainlab.models import Order, Passenger, Seat, Ticket, TrainRun
@@ -37,6 +38,43 @@ def payload(ids=None, cls="二等座", **changes):
     }
     data.update(changes)
     return data
+
+
+@pytest.mark.parametrize(
+    ("test_mode", "preserve", "expected_status", "expected_flags"),
+    [
+        (True, False, 200, set()),
+        (True, True, 200, {"sentinel"}),
+        (False, True, 404, {"sentinel"}),
+    ],
+)
+def test_e1_reset_preserves_only_opted_in_fault_state(
+    tmp_path, monkeypatch, test_mode, preserve, expected_status, expected_flags
+):
+    # The sentinel is not a TrainLab fault identifier and cannot change business behavior.
+    fault_state = {"sentinel"}
+    monkeypatch.setenv("TRAINLAB_PRESERVE_FAULTS_ON_RESET", "1" if preserve else "0")
+    monkeypatch.setattr(trainlab_app, "set", lambda: fault_state, raising=False)
+    app = create_app(str(tmp_path / "reset.db"), test_mode=test_mode)
+    with TestClient(app) as client:
+        if test_mode:
+            assert (
+                client.post(
+                    "/__test__/clock", json={"set_time": "2026-11-01T07:00:00+08:00"}
+                ).status_code
+                == 200
+            )
+            assert client.post("/__test__/reset").status_code == 200
+            # Simulate configuration made between two seed resets.
+            fault_state.add("sentinel")
+            booked = client.post("/api/orders", json=payload())
+            assert booked.status_code == 201, booked.text
+            order_path = f"/api/orders/{booked.json()['id']}"
+            assert client.get(order_path).status_code == 200
+        assert client.post("/__test__/reset").status_code == expected_status
+        assert fault_state == expected_flags
+        if test_mode:
+            assert client.get(order_path).status_code == 404
 
 
 def mutate(client, model, key, **values):

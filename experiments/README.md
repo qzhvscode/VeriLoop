@@ -18,6 +18,11 @@
 | `VL_LLM_*` | E1 B 组生成用例时使用（ADR-006）。E2 编译使用 API 进程自己的配置 |
 | `VERILOOP_EXPERIMENT_RESULTS` | 演练时把结果写到临时目录。正式实验不设置，默认写到 `experiments/results` |
 
+E1 使用独立的干净实例与故障实例，两个实例分别使用不同的 TrainLab 数据库。
+仅在故障实例的启动环境中同时设置 `TRAINLAB_TEST_MODE=1` 和
+`TRAINLAB_PRESERVE_FAULTS_ON_RESET=1`。负责人手工设置的开关会在用例间复位时保留。
+故障轮次中，确保 A 组使用的 API 进程和 B 组脚本都指向同一个故障实例。
+
 ## E1
 
 ```powershell
