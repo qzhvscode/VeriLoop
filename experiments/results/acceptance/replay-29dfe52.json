@@ -1,0 +1,61 @@
+{
+  "baseline_hash": "7af4c1cfd401615f2e798816c11da4fba8ac7256f4a9f9bdfe3dd746ca9fc2f3",
+  "baseline": "TL-B2",
+  "case_count": 126,
+  "counts": {
+    "PASS": 110,
+    "FAIL": 0,
+    "ERROR": 0,
+    "BLOCKED": 16,
+    "INCONCLUSIVE": 0,
+    "SKIPPED": 0,
+    "pending": 0
+  },
+  "run_ids": [
+    "a3265763-2756-4e32-988b-f1046dd2a9c6",
+    "83046f57-90dd-4f46-801d-cbd31e4a0dd5"
+  ],
+  "identical_cases": true,
+  "identical_counts": true,
+  "P03": {
+    "samples": [
+      {
+        "run_id": "a0b19c9e-0b7e-442c-9052-8fe1b5d4681b",
+        "total_seconds": 0.265402,
+        "target_dispatch_seconds": 0.228674,
+        "overhead_seconds": 0.036728,
+        "target_requests": 5
+      },
+      {
+        "run_id": "d316e41f-9bf3-4a71-a144-1fe8c412a04b",
+        "total_seconds": 0.299754,
+        "target_dispatch_seconds": 0.264269,
+        "overhead_seconds": 0.035485,
+        "target_requests": 5
+      },
+      {
+        "run_id": "736a1a0d-1754-417e-99a8-aa184c1953e5",
+        "total_seconds": 0.280448,
+        "target_dispatch_seconds": 0.242941,
+        "overhead_seconds": 0.037507,
+        "target_requests": 5
+      },
+      {
+        "run_id": "2ef0006e-f79d-475b-8094-29fe4b13b287",
+        "total_seconds": 0.271185,
+        "target_dispatch_seconds": 0.234528,
+        "overhead_seconds": 0.036657,
+        "target_requests": 5
+      },
+      {
+        "run_id": "ed6f52bb-6f26-4539-84f4-73074aaf33b1",
+        "total_seconds": 0.277879,
+        "target_dispatch_seconds": 0.239582,
+        "overhead_seconds": 0.038296,
+        "target_requests": 5
+      }
+    ],
+    "mean_total_seconds": 0.278934,
+    "mean_overhead_seconds": 0.036935
+  }
+}

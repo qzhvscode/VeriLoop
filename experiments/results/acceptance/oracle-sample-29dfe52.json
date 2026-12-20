@@ -1,0 +1,363 @@
+[
+  {
+    "case_id": "TC-dom.identity_valid-ECP-01",
+    "constraint": "dom.identity_valid",
+    "review": "approved",
+    "requirements": [
+      "REQ-ORD-08",
+      "REQ-ORD-11"
+    ],
+    "derivation": {
+      "class": "valid",
+      "valid": true
+    },
+    "expected": "out.order_created"
+  },
+  {
+    "case_id": "TC-dom.identity_valid-ECP-02",
+    "constraint": "dom.identity_valid",
+    "review": "approved",
+    "requirements": [
+      "REQ-ORD-08",
+      "REQ-ORD-11"
+    ],
+    "derivation": {
+      "class": "invalid_length",
+      "valid": false
+    },
+    "expected": "out.reject_req_ord_08"
+  },
+  {
+    "case_id": "TC-dom.identity_valid-ECP-03",
+    "constraint": "dom.identity_valid",
+    "review": "approved",
+    "requirements": [
+      "REQ-ORD-08",
+      "REQ-ORD-11"
+    ],
+    "derivation": {
+      "class": "invalid_prefix",
+      "valid": false
+    },
+    "expected": "out.reject_req_ord_08"
+  },
+  {
+    "case_id": "TC-dom.identity_valid-ECP-04",
+    "constraint": "dom.identity_valid",
+    "review": "approved",
+    "requirements": [
+      "REQ-ORD-08",
+      "REQ-ORD-11"
+    ],
+    "derivation": {
+      "class": "invalid_last",
+      "valid": false
+    },
+    "expected": "out.reject_req_ord_08"
+  },
+  {
+    "case_id": "TC-dom.identity_valid-ECP-05",
+    "constraint": "dom.identity_valid",
+    "review": "approved",
+    "requirements": [
+      "REQ-ORD-08",
+      "REQ-ORD-11"
+    ],
+    "derivation": {
+      "class": "invalid_checksum",
+      "valid": false
+    },
+    "expected": "out.reject_req_ord_08"
+  },
+  {
+    "case_id": "TC-dom.order_presale_day-BVA-01",
+    "constraint": "dom.order_presale_day",
+    "review": "approved",
+    "requirements": [
+      "REQ-ORD-02",
+      "REQ-ORD-11"
+    ],
+    "derivation": {
+      "value": "-1",
+      "sources": [
+        {
+          "boundary": "0",
+          "offset": -1
+        }
+      ]
+    },
+    "expected": "out.reject_req_ord_02"
+  },
+  {
+    "case_id": "TC-dom.order_presale_day-BVA-02",
+    "constraint": "dom.order_presale_day",
+    "review": "approved",
+    "requirements": [
+      "REQ-ORD-02",
+      "REQ-ORD-11"
+    ],
+    "derivation": {
+      "value": "0",
+      "sources": [
+        {
+          "boundary": "0",
+          "offset": 0
+        }
+      ]
+    },
+    "expected": "out.order_created"
+  },
+  {
+    "case_id": "TC-dom.order_presale_day-BVA-03",
+    "constraint": "dom.order_presale_day",
+    "review": "approved",
+    "requirements": [
+      "REQ-ORD-02",
+      "REQ-ORD-11"
+    ],
+    "derivation": {
+      "value": "1",
+      "sources": [
+        {
+          "boundary": "0",
+          "offset": 1
+        }
+      ]
+    },
+    "expected": "out.order_created"
+  },
+  {
+    "case_id": "TC-dom.order_presale_day-BVA-04",
+    "constraint": "dom.order_presale_day",
+    "review": "approved",
+    "requirements": [
+      "REQ-ORD-02",
+      "REQ-ORD-11"
+    ],
+    "derivation": {
+      "value": "13",
+      "sources": [
+        {
+          "boundary": "14",
+          "offset": -1
+        }
+      ]
+    },
+    "expected": "out.order_created"
+  },
+  {
+    "case_id": "TC-dom.order_presale_day-BVA-05",
+    "constraint": "dom.order_presale_day",
+    "review": "approved",
+    "requirements": [
+      "REQ-ORD-02",
+      "REQ-ORD-11"
+    ],
+    "derivation": {
+      "value": "14",
+      "sources": [
+        {
+          "boundary": "14",
+          "offset": 0
+        }
+      ]
+    },
+    "expected": "out.order_created"
+  },
+  {
+    "case_id": "TC-dt.refund_fee-DT-01",
+    "constraint": "dt.refund_fee",
+    "review": "approved",
+    "requirements": [
+      "REQ-RFD-01",
+      "REQ-RFD-02",
+      "REQ-RFD-03"
+    ],
+    "derivation": {
+      "rule": "R1",
+      "conditions": {
+        "C1": "否"
+      }
+    },
+    "expected": "out.reject_req_rfd_01"
+  },
+  {
+    "case_id": "TC-dt.refund_fee-DT-02",
+    "constraint": "dt.refund_fee",
+    "review": "approved",
+    "requirements": [
+      "REQ-RFD-01",
+      "REQ-RFD-02",
+      "REQ-RFD-03"
+    ],
+    "derivation": {
+      "rule": "R2",
+      "conditions": {
+        "C1": "是",
+        "C2": "是"
+      }
+    },
+    "expected": "out.reject_req_rfd_01"
+  },
+  {
+    "case_id": "TC-dt.refund_fee-DT-03",
+    "constraint": "dt.refund_fee",
+    "review": "approved",
+    "requirements": [
+      "REQ-RFD-01",
+      "REQ-RFD-02",
+      "REQ-RFD-03"
+    ],
+    "derivation": {
+      "rule": "R3",
+      "conditions": {
+        "C1": "是",
+        "C2": "否",
+        "C3": "ge192h"
+      }
+    },
+    "expected": "out.refund_free"
+  },
+  {
+    "case_id": "TC-dt.refund_fee-DT-04",
+    "constraint": "dt.refund_fee",
+    "review": "approved",
+    "requirements": [
+      "REQ-RFD-01",
+      "REQ-RFD-02",
+      "REQ-RFD-03"
+    ],
+    "derivation": {
+      "rule": "R4",
+      "conditions": {
+        "C1": "是",
+        "C2": "否",
+        "C3": "48to192h",
+        "C4": "是",
+        "C5": "是"
+      }
+    },
+    "expected": "out.refund_fare"
+  },
+  {
+    "case_id": "TC-dt.refund_fee-DT-05",
+    "constraint": "dt.refund_fee",
+    "review": "approved",
+    "requirements": [
+      "REQ-RFD-01",
+      "REQ-RFD-02",
+      "REQ-RFD-03"
+    ],
+    "derivation": {
+      "rule": "R5",
+      "conditions": {
+        "C1": "是",
+        "C2": "否",
+        "C3": "48to192h",
+        "C4": "是",
+        "C5": "否"
+      }
+    },
+    "expected": "out.refund_minimum"
+  },
+  {
+    "case_id": "TC-sm.order-ST-01",
+    "constraint": "sm.order",
+    "review": "approved",
+    "requirements": [
+      "REQ-PAY-01",
+      "REQ-PAY-02",
+      "REQ-PAY-03",
+      "REQ-PAY-04",
+      "REQ-PAY-05",
+      "REQ-PAY-06"
+    ],
+    "derivation": {
+      "kind": "transition",
+      "transition": "sm.order/T1",
+      "state": "待支付",
+      "event": "支付回执"
+    },
+    "expected": "out.sm_order_t1"
+  },
+  {
+    "case_id": "TC-sm.order-ST-02",
+    "constraint": "sm.order",
+    "review": "approved",
+    "requirements": [
+      "REQ-PAY-01",
+      "REQ-PAY-02",
+      "REQ-PAY-03",
+      "REQ-PAY-04",
+      "REQ-PAY-05",
+      "REQ-PAY-06"
+    ],
+    "derivation": {
+      "kind": "transition",
+      "transition": "sm.order/T2",
+      "state": "待支付",
+      "event": "超时"
+    },
+    "expected": "out.sm_order_t2"
+  },
+  {
+    "case_id": "TC-sm.order-ST-03",
+    "constraint": "sm.order",
+    "review": "approved",
+    "requirements": [
+      "REQ-PAY-01",
+      "REQ-PAY-02",
+      "REQ-PAY-03",
+      "REQ-PAY-04",
+      "REQ-PAY-05",
+      "REQ-PAY-06"
+    ],
+    "derivation": {
+      "kind": "transition",
+      "transition": "sm.order/T3",
+      "state": "待支付",
+      "event": "用户取消"
+    },
+    "expected": "out.sm_order_t3"
+  },
+  {
+    "case_id": "TC-sm.order-ST-04",
+    "constraint": "sm.order",
+    "review": "approved",
+    "requirements": [
+      "REQ-PAY-01",
+      "REQ-PAY-02",
+      "REQ-PAY-03",
+      "REQ-PAY-04",
+      "REQ-PAY-05",
+      "REQ-PAY-06"
+    ],
+    "derivation": {
+      "kind": "transition",
+      "transition": "sm.order/T4",
+      "state": "已取消",
+      "event": "支付回执"
+    },
+    "expected": "out.sm_order_t4"
+  },
+  {
+    "case_id": "TC-sm.order-ST-05",
+    "constraint": "sm.order",
+    "review": "approved",
+    "requirements": [
+      "REQ-PAY-01",
+      "REQ-PAY-02",
+      "REQ-PAY-03",
+      "REQ-PAY-04",
+      "REQ-PAY-05",
+      "REQ-PAY-06"
+    ],
+    "derivation": {
+      "kind": "transition",
+      "transition": "sm.order/T5",
+      "state": "已支付",
+      "event": "支付回执"
+    },
+    "expected": "out.sm_order_t5"
+  }
+]
