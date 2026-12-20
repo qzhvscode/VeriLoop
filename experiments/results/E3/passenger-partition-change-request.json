@@ -1,0 +1,1 @@
+{"problem":"E3 第二组：验证仅划分标识变更时的影响分析粒度","change":"将 dom.passenger_count 有效划分 valid 改为 one_to_five；范围、步长、预期与需求保持一致","affected":["REQ-ORD-01","REQ-ORD-11"],"from_baseline":"TL-B2","id":"CR-002","legacy":false,"to_baseline":null,"created_at":"2026-12-20T11:57:24.962092+00:00"}
