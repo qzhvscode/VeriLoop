@@ -1,0 +1,56 @@
+@startuml sdd_seq_execute
+!include ../style.iuml
+hide footbox
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 118
+actor "：测试工程师" as QA
+participant "：Execution\nPage" as UI <<boundary>>
+participant "：Run\nService" as S <<control>>
+participant "：Executor" as X <<control>>
+participant "：Judge" as J <<control>>
+participant "：Defect\nService" as DS <<control>>
+participant "：TestRun" as R <<entity>>
+participant "：Execution" as E <<entity>>
+participant "：Execution\nTarget" as T <<boundary>>
+actor "：TrainLab" as L
+QA -> UI : 1: 选择用例与执行方式，确认发起
+activate UI
+UI -> S : 1.1: start_run(基线, 用例, 方式)
+activate S
+S -> S : 1.1.1: 取运行锁，检查基线、用例、占用
+S -> R ** : 1.1.2: <<create>>(status=running)
+loop 对每条可执行的用例
+  S -> E ** : 1.1.3: <<create>> 执行记录与验证边
+  S -> X : 1.1.4: run(case)
+  activate X
+  X -> T : 1.1.4.1: prepare(case, prep)
+  activate T
+  T -> L : 1.1.4.1.1: 复位、设时钟、建立前置状态
+  T --> X : 夹具，或 PrepProblem
+  deactivate T
+  opt 准备成功
+    X -> T : 1.1.4.2: observe(case, fixture, prep)
+    activate T
+    T -> L : 1.1.4.2.1: 发被测请求，读观察量
+    T --> X : actual
+    deactivate T
+  end
+  X -> J : 1.1.4.3: judge()
+  activate J
+  J --> X : verdict
+  deactivate J
+  X --> S : prep、actual、verdict
+  deactivate X
+  S -> E : 1.1.5: 保存证据与结论
+end
+S -> R : 1.1.6: status=finished
+S -> DS : 1.1.7: finish_run_defects(run)
+activate DS
+DS -> DS : 1.1.7.1: FAIL 新建缺陷，PASS 关闭旧缺陷
+DS --> S
+deactivate DS
+S --> UI : 六类结论统计
+deactivate S
+UI --> QA : 显示汇总、证据与缺陷
+deactivate UI
+@enduml

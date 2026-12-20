@@ -1,0 +1,119 @@
+@startuml sdd_class_model
+!include ../style.iuml
+hide circle
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam nodesep 22
+skinparam ranksep 38
+
+class "ConstraintModel\n约束模型" as CM
+class "Requirement\n需求" as Requirement {
+  +id : str
+  +text : str
+}
+abstract class "Item\n约束条目" as Item {
+  +id : str
+  +excerpt : str
+}
+class "Origin\n来源" as Origin {
+  +kind : manual | llm
+  +model : str
+  +prompt_version : str
+}
+class "Review\n评审状态" as Review {
+  +status : ReviewStatus
+  +reviewer : str
+  +at : str
+  +comment : str
+}
+class "Variable\n变量" as Variable {
+  +type : VarType
+  +unit : str
+  +step : Decimal
+  +bounds : Interval
+  +values : str[*]
+  +definition : str
+  +control : ControlKind
+}
+class "FieldDomain\n字段域" as Domain
+class "Partition\n划分" as Partition {
+  +name : str
+  +valid : bool
+  +interval : Interval
+  +members : str[*]
+}
+class "DecisionTable\n判定表" as DT
+class "Condition\n判定条件" as Condition {
+  +id : str
+  +text : str
+  +values : str[*]
+}
+class "Rule\n规则" as Rule {
+  +id : str
+  +when : 取值表
+}
+class "Action\n动作" as Action {
+  +id : str
+  +text : str
+}
+class "StateMachine\n状态机" as SM {
+  +entity : str
+  +events : str[*]
+}
+class "State\n状态" as State {
+  +name : str
+  +initial : bool
+  +final : bool
+  +observable : bool
+}
+class "Transition\n迁移" as Transition {
+  +id : str
+  +event : str
+  +guard : str
+}
+class "IllegalEvent\n非法事件" as Illegal {
+  +event : str
+}
+class "Outcome\n预期结果" as Outcome {
+  +id : str
+  +kind : accept | reject
+  +error_code : str
+  +http_status : int
+}
+class "Assertion\n断言" as Assertion {
+  +op : eq | ne | in
+  +expr : str
+}
+class "Observation\n观察量" as Observation {
+  +id : str
+  +type : VarType
+  +definition : str
+}
+
+CM *-- "1..*" Requirement
+CM *-- "1..*" Item
+CM *-- "1..*" Outcome
+CM *-- "0..*" Observation
+Requirement "1..*" <-- "0..*" Item : 精化
+Item *-- "1" Origin
+Item *-- "1" Review
+Item <|-- Variable
+Item <|-- Domain
+Item <|-- DT
+Item <|-- SM
+Domain "0..*" --> "1" Variable : 约束
+Domain *-- "1..*" Partition
+Partition "0..*" --> "0..1" Outcome
+DT *-- "1..*" Condition
+DT *-- "1..*" Rule
+DT *-- "1..*" Action
+Rule "0..*" --> "1..*" Action
+Action "0..*" --> "1" Outcome
+SM *-- "1..*" State
+SM *-- "1..*" Transition
+SM *-- "0..*" Illegal
+Transition "0..*" --> "1" Outcome
+Illegal "0..*" --> "1" Outcome
+Outcome *-- "0..*" Assertion
+Assertion "0..*" --> "1" Observation
+@enduml

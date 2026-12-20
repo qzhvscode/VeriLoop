@@ -1,0 +1,28 @@
+@startdot sdd_er_model
+digraph sdd_er_model {
+  graph [dpi=180, nodesep=0.18, ranksep=0.38, fontname="Microsoft YaHei"];
+  node [fontname="Microsoft YaHei", fontsize=15, margin="0.1,0.04", style=filled, fillcolor=white];
+  edge [fontname="Microsoft YaHei", fontsize=14, dir=none];
+  node [shape=box];
+  model [label="约束模型"]; req [label="需求"]; item [label="约束条目"]; review [label="评审记录"];
+  baseline [label="需求基线"]; cr [label="变更请求"]; dc [label="定义修改记录"]; cm [label="自定义方法"];
+  node [shape=diamond, fillcolor="#eeeeee"];
+  hasReq [label="含有需求"]; hasItem [label="含有条目"]; refines [label="精化"]; reviews [label="评审"];
+  freezes [label="冻结为"]; derives [label="派生"]; basedOn [label="依据"]; proposes [label="提出"];
+  logs [label="修改"]; defines [label="定义"];
+  node [shape=ellipse, fillcolor=white];
+  k1 [label=<<U>模型编号</U>>]; k2 [label=<<U>需求编号</U>>]; k3 [label=<<U>条目编号</U>>]; k4 [label=<<U>记录编号</U>>];
+  k5 [label=<<U>基线编号</U>>]; k6 [label=<<U>变更编号</U>>]; k7 [label=<<U>修改编号</U>>]; k8 [label=<<U>方法标识</U>>];
+  k1 -> model; k2 -> req; k3 -> item; k4 -> review; k5 -> baseline; k6 -> cr; k7 -> dc; k8 -> cm;
+  model -> hasReq [label="1"]; hasReq -> req [label="N", penwidth=2.2];
+  model -> hasItem [label="1"]; hasItem -> item [label="N", penwidth=2.2];
+  req -> refines [label="M"]; refines -> item [label="N", penwidth=2.2];
+  item -> reviews [label="1"]; reviews -> review [label="N", penwidth=2.2];
+  model -> freezes [label="1"]; freezes -> baseline [label="N", penwidth=2.2];
+  baseline -> derives [label="1（父）"]; derives -> baseline [label="N（子）", constraint=false];
+  model -> proposes [label="1"]; proposes -> cr [label="N", penwidth=2.2];
+  cr -> basedOn [label="1"]; basedOn -> baseline [label="1"];
+  model -> logs [label="1"]; logs -> dc [label="N", penwidth=2.2];
+  model -> defines [label="1"]; defines -> cm [label="N", penwidth=2.2];
+}
+@enddot

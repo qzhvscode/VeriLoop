@@ -1,0 +1,52 @@
+@startuml sdd_seq_derive
+!include ../style.iuml
+hide footbox
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 118
+actor "：测试工程师" as QA
+participant "：TestDesign\nPage" as UI <<boundary>>
+participant "：Derivation\nService" as S <<control>>
+participant "：Derive\nFacade" as F <<control>>
+participant "：EcpBva\nDeriver" as E <<control>>
+participant "：StateTransition\nDeriver" as ST <<control>>
+participant "：DecisionTable\nDeriver" as D <<control>>
+participant "：Baseline" as B <<entity>>
+participant "：TestCase" as TC <<entity>>
+QA -> UI : 1: 选择基线，点击推导
+activate UI
+UI -> S : 1.1: derive(基线编号)
+activate S
+S -> B : 1.1.1: 加行锁并读取快照
+activate B
+B --> S : snapshot
+deactivate B
+alt 该基线已推导
+  S -> TC : 1.1.2: 按 position 读取
+  activate TC
+  TC --> S : 已有用例
+  deactivate TC
+else 尚未推导
+  S -> F : 1.1.3: derive(model, id)
+  activate F
+  F -> E : 1.1.3.1: derive_ecp_bva()
+  activate E
+  E --> F : ECP、BVA 用例
+  deactivate E
+  F -> ST : 1.1.3.2: derive_state_transitions()
+  activate ST
+  ST --> F : ST 用例
+  deactivate ST
+  F -> D : 1.1.3.3: derive_decision_tables()
+  activate D
+  D --> F : DT 用例
+  deactivate D
+  F --> S : 有序用例列表
+  deactivate F
+  S -> S : 1.1.4: 逐条检查用例契约与引用
+  S -> TC : 1.1.5: *[每条用例] <<create>> 写入用例与推导边
+end
+S --> UI : 用例列表
+deactivate S
+UI --> QA : 按方法分组显示用例
+deactivate UI
+@enduml

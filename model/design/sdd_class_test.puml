@@ -1,0 +1,87 @@
+@startuml sdd_class_test
+!include ../style.iuml
+hide circle
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam nodesep 25
+skinparam ranksep 40
+
+class "Baseline\n需求基线" as Baseline {
+  +id : str
+  +created_at : str
+  +approved_by : str
+  +content_hash : str
+  +snapshot : 文档
+}
+class "ChangeRequest\n变更请求" as CR {
+  +id : str
+  +problem : str
+  +change : str
+  +affected : str[*]
+}
+class "ReviewRecord\n评审记录" as RR {
+  +decision : ReviewDecision
+  +reviewer : str
+  +at : str
+  +comment : str
+}
+class "TestCase\n测试用例" as TC {
+  +id : str
+  +method : ECP | BVA | DT | ST
+  +derivation : 文档
+  +derivation_key : str
+  +inputs : 取值表
+  +preconditions : str[*]
+}
+class "CompiledScript\n执行脚本" as Script {
+  +version : int
+  +status : ScriptStatus
+  +content : 文档
+  +reviewer : str
+  +approve(reviewer)
+  +reject(reviewer, comment)
+  +steps() : ScriptStep[*]
+}
+class "TestRun\n测试运行" as Run {
+  +id : str
+  +executor : adapter | script
+  +target : str
+  +started_at : str
+  +finished_at : str
+  +status : RunStatus
+  +summarize() : 结论统计
+}
+class "Execution\n执行记录" as Exec {
+  +id : str
+  +prep : Prep
+  +actual : Actual
+  +verdict : Verdict
+  +corrected_verdict : str
+  +correction_reason : str
+  +correct(verdict, reason, by)
+}
+class "Defect\n缺陷" as Defect {
+  +id : str
+  +description : str
+  +status : DefectStatus
+  +confirm(description)
+  +withdraw(reason)
+  +close()
+}
+class "Item\n约束条目" as Item
+class "Outcome\n预期结果" as Outcome
+
+Item "1" *-- "0..*" RR
+Outcome -[hidden]right- RR
+Baseline "0..1" <-- "0..*" Baseline : 父基线
+CR "0..1" - "0..1" Baseline : 产生
+Baseline "1" <-- "0..*" TC : 依据
+TC "0..*" -> "1" Item : 推导自
+TC "0..*" --> "1" Outcome : 预期
+Script "0..*" --> "1" TC : 编译自
+Baseline "1" <-- "0..*" Run : 运行于
+Run "1" *-- "0..*" Exec
+Exec "0..*" --> "1" TC : 验证
+Exec "0..*" --> "0..1" Script : 采用
+Defect "0..1" --> "1" Exec : 检出于
+@enduml

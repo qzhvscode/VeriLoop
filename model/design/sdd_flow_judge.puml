@@ -1,0 +1,25 @@
+@startdot sdd_flow_judge
+digraph sdd_flow_judge {
+  graph [dpi=180, nodesep=0.5, ranksep=0.28, splines=ortho, fontname="Microsoft YaHei"];
+  node [fontname="Microsoft YaHei", fontsize=10.5, style=filled, fillcolor="#f2f2f2", margin="0.12,0.06"];
+  edge [fontname="Microsoft YaHei", fontsize=10, arrowsize=0.7];
+  s [shape=circle, label="", width=0.2, fillcolor=black];
+  e [shape=doublecircle, label="", width=0.13, fillcolor=black];
+  node [shape=diamond, height=0.75, width=2.6, margin="0,0"];
+  c1 [label="找到预期结果？"]; c2 [label="涉及需澄清的需求？"]; c3 [label="准备成功？"];
+  c4 [label="得到业务响应？"]; c5 [label="有检查项不通过？"]; c6 [label="有检查项无法确定？"];
+  node [shape=box, style="filled,rounded", height=0.35, width=2.6, margin="0.12,0.06"];
+  a1 [label="检查状态码、错误码\n逐条求预期值，与观察值比较"];
+  p [label="PASS：ALL_CHECKS_PASSED"];
+  node [width=3.4];
+  r1 [label="INCONCLUSIVE：NO_ORACLE"]; r2 [label="INCONCLUSIVE：REQUIREMENT_UNCLEAR"];
+  r3 [label="前置条件不满足：BLOCKED\n环境或接口出错：ERROR"]; r4 [label="ERROR：TRANSPORT"];
+  r5 [label="FAIL：CHECK_FAILED"]; r6 [label="表达式无效：INCONCLUSIVE\n缺变量取值或观察量：ERROR"];
+  s -> c1; c1 -> c2 [xlabel="是 "]; c2 -> c3 [xlabel="否 "]; c3 -> c4 [xlabel="是 "];
+  c4 -> a1 [xlabel="是 "]; a1 -> c5; c5 -> c6 [xlabel="否 "]; c6 -> p [xlabel="否 "]; p -> e;
+  {rank=same; c1 -> r1 [xlabel="否"];} {rank=same; c2 -> r2 [xlabel="是"];}
+  {rank=same; c3 -> r3 [xlabel="否"];} {rank=same; c4 -> r4 [xlabel="否"];}
+  {rank=same; c5 -> r5 [xlabel="是"];} {rank=same; c6 -> r6 [xlabel="是"];}
+  edge [style=invis]; r1 -> r2 -> r3 -> r4; r4 -> r5 -> r6;
+}
+@enddot

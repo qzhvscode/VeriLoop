@@ -1,0 +1,27 @@
+@startdot sdd_er_test
+digraph sdd_er_test {
+  graph [dpi=180, nodesep=0.3, ranksep=0.36, fontname="Microsoft YaHei"];
+  node [fontname="Microsoft YaHei", fontsize=11, style=filled, fillcolor=white];
+  edge [fontname="Microsoft YaHei", fontsize=11, dir=none];
+  node [shape=box];
+  baseline [label="需求基线"]; item [label="约束条目"]; tc [label="测试用例"]; run [label="测试运行"];
+  exec [label="执行记录"]; defect [label="缺陷"]; script [label="执行脚本"]; comp [label="编译记录"];
+  node [shape=diamond, fillcolor="#eeeeee"];
+  derive [label="推导"]; trace [label="来源于"]; runsOn [label="运行于"]; contains [label="包含"];
+  executes [label="验证"]; detects [label="检出"]; compiles [label="编译"]; yields [label="产生"]; uses [label="采用"];
+  node [shape=ellipse, fillcolor=white];
+  k1 [label=<<U>基线编号</U>>]; k2 [label=<<U>条目编号</U>>]; k3 [label=<<U>用例编号</U>>]; k4 [label=<<U>运行编号</U>>];
+  k5 [label=<<U>记录编号</U>>]; k6 [label=<<U>缺陷编号</U>>]; k7 [label=<<U>脚本编号</U>>]; k8 [label=<<U>编译编号</U>>];
+  a1 [label="推导时间"];
+  k1 -> baseline; k2 -> item; k3 -> tc; k4 -> run; k5 -> exec; k6 -> defect; k7 -> script; k8 -> comp; a1 -> derive;
+  baseline -> derive [label="1"]; derive -> tc [label="N", penwidth=2.2];
+  item -> trace [label="1"]; trace -> tc [label="N", penwidth=2.2];
+  baseline -> runsOn [label="1"]; runsOn -> run [label="N", penwidth=2.2];
+  run -> contains [label="1"]; contains -> exec [label="N", penwidth=2.2];
+  tc -> executes [label="1"]; executes -> exec [label="N", penwidth=2.2];
+  exec -> detects [label="1"]; detects -> defect [label="N", penwidth=2.2];
+  tc -> compiles [label="1"]; compiles -> comp [label="N", penwidth=2.2];
+  comp -> yields [label="1"]; yields -> script [label="1", penwidth=2.2];
+  script -> uses [label="1"]; uses -> exec [label="N"];
+}
+@enddot

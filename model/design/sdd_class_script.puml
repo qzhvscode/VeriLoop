@@ -1,0 +1,59 @@
+@startuml sdd_class_script
+!include ../style.iuml
+hide circle
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam nodesep 20
+skinparam ranksep 36
+class "ScriptCompiler\n脚本编译器" as Com <<utility>> {
+  +build_prompt(case, model, ...) : 提示词
+  +compile_case(case, model, llm, ...) : CompileOutcome
+}
+interface "LLMPort\n大模型端口" as LP {
+  +complete(system, user, temperature) : LLMReply
+}
+class "OpenAICompatibleLLM\n大模型客户端" as OL {
+  +complete(system, user, temperature)
+}
+class "CompiledScript\n执行脚本" as CS {
+  +steps() : ScriptStep[*]
+  +dump() : 文档
+}
+class "ScriptStep\n请求步骤" as SS {
+  +method : HttpMethod
+  +path : str
+  +body : 取值表
+  +save : 取值表
+}
+abstract class "ScriptObservation\n脚本观察量" as OS {
+  +target : str
+}
+class "ObservationSource\n取值位置" as Src {
+  +source : str
+  +pointer : str
+}
+class "DirectObservation\n直接取值" as O1
+class "DiffObservation\n前后差值" as O2
+class "CountObservation\n计数" as O3
+class "ScriptChecker\n脚本静态检查" as SC <<utility>> {
+  +check_script(script, case, ...) : ScriptIssue[*]
+}
+class "ScriptIssue\n检查问题" as SI {
+  +rule : S1–S7
+  +path : str
+  +message : str
+}
+Com ..> LP
+LP <|.. OL
+Com ..> CS : <<create>>
+CS *-- "1..*" SS
+CS *-- "0..*" OS
+OS <|-- O1
+OS <|-- O2
+OS <|-- O3
+O1 *-- "1" Src
+O2 *-- "2" Src
+O3 *-- "1" Src
+SC ..> CS
+SC ..> SI : <<create>>
+@enduml
