@@ -14,3 +14,14 @@ uv run --with python-docx --with pillow python docs/course/tools/build_docx.py -
 - 新增文档时，在脚本中的 `DOCUMENTS` 里登记源文件名、文件类别和版式。
 - 插图写作独占一行的 `![图题](../../model/out/<名称>.png)`，图片由 `model/render.py` 渲染；图宽不超过版心，图题置于图下方。
 - 改动 Markdown 后重新运行脚本，**不要直接改 Word 文件**，以保证源文件与提交件一致。
+
+## 测试计划的驱动程序
+
+`run_test_plan.py` 执行测试计划（`08b_测试计划.md`）中的白盒用例 WB 和黑盒用例 BB，比对预期并输出 JSON：
+
+```bash
+uv run python docs/course/tools/run_test_plan.py docs/course/dist/test_plan_result.json
+```
+
+预期结果按规格手工写定，不取自程序运行结果。全部一致时退出码为 0。
+
