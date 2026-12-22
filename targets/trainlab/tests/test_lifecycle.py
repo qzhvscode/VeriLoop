@@ -381,6 +381,7 @@ def test_timeout_worker_uses_clock_without_real_wait(monkeypatch):
 
     async def exercise():
         checked = asyncio.Event()
+        request_lock = asyncio.Lock()
 
         class Clock:
             def now(self):
@@ -394,16 +395,44 @@ def test_timeout_worker_uses_clock_without_real_wait(monkeypatch):
         async def fake_to_thread(fn, engine, passed_clock):
             assert fn is app_module.expire and passed_clock is clock
             assert passed_clock.now() == datetime(2026, 11, 1, 0, 16)
+            assert request_lock.locked()
             checked.set()
             raise asyncio.CancelledError
 
         monkeypatch.setattr(app_module.asyncio, "sleep", immediate_sleep)
         monkeypatch.setattr(app_module.asyncio, "to_thread", fake_to_thread)
         with pytest.raises(asyncio.CancelledError):
-            await app_module.timeout_worker(None, clock)
+            await app_module.timeout_worker(None, clock, request_lock)
         assert checked.is_set()
 
     asyncio.run(exercise())
+
+
+def test_reset_holds_timeout_worker_lock(tmp_path, monkeypatch):
+    import asyncio
+
+    import trainlab.app as app_module
+
+    worker_lock = None
+    original_seed = app_module.seed
+    reset_checked = False
+
+    async def idle_worker(engine, clock, request_lock):
+        nonlocal worker_lock
+        worker_lock = request_lock
+        await asyncio.Future()
+
+    def checked_seed(engine, now):
+        nonlocal reset_checked
+        assert worker_lock is not None and worker_lock.locked()
+        reset_checked = True
+        original_seed(engine, now)
+
+    monkeypatch.setattr(app_module, "timeout_worker", idle_worker)
+    monkeypatch.setattr(app_module, "seed", checked_seed)
+    with TestClient(create_app(str(tmp_path / "reset.db"), test_mode=True)) as client:
+        assert client.post("/__test__/reset").status_code == 200
+        assert reset_checked
 
 
 def test_REQ_RFD_05_one_shot_failure_then_default_success_and_retry(client):

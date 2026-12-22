@@ -41,12 +41,13 @@ auto = Jinja2Templates(directory=str(ROOT / "templates"))
 logger = logging.getLogger(__name__)
 
 
-async def timeout_worker(engine, clock):
+async def timeout_worker(engine, clock, request_lock: asyncio.Lock):
     """REQ-PAY-03：服务运行期间自动检查超时；业务时间仍只来自 Clock。"""
     while True:
         await asyncio.sleep(1)
         try:
-            await asyncio.to_thread(expire, engine, clock)
+            async with request_lock:
+                await asyncio.to_thread(expire, engine, clock)
         except Exception:
             logger.exception("支付超时检查失败，将继续重试")
 
@@ -100,7 +101,9 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         ensure_seeded(engine, clock.now())
-        worker = asyncio.create_task(timeout_worker(engine, clock))
+        request_lock = asyncio.Lock()
+        app.state.request_lock = request_lock
+        worker = asyncio.create_task(timeout_worker(engine, clock, request_lock))
         try:
             yield
         finally:
@@ -118,6 +121,11 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
     async def hide_test_routes(request: Request, call_next):
         if not enabled and request.url.path.startswith("/__test__/"):
             return JSONResponse(status_code=404, content={"detail": "Not Found"})
+        if enabled:
+            # 测试复位会重建表，须与后台超时检查及其他请求互斥。
+            async with request.app.state.request_lock:
+                expire(engine, clock)
+                return await call_next(request)
         expire(engine, clock)
         return await call_next(request)
 
