@@ -212,7 +212,7 @@ function StartDialog({ open, baselineId, onClose, onStarted }: { open: boolean; 
         </>
       }
     >
-      <p className="note text-sm">执行会访问被测系统 TrainLab（默认 127.0.0.1:8100），逐条复位后提交。耗时取决于用例数，全部 118 条约需一两分钟。</p>
+      <p className="note text-sm">执行会访问被测系统 TrainLab（默认 127.0.0.1:8100），逐条复位后提交。耗时取决于用例数，126 条约需半分钟。</p>
       <Field label="范围">
         <div className="flex flex-wrap gap-2">
           <Tabs value={scope} onChange={setScope} items={[{ key: "all", label: `全部 ${all.length}` }, { key: "method", label: "按方法" }, { key: "ids", label: "指定用例" }]} />

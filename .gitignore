@@ -31,6 +31,10 @@ artifacts/
 reports/
 *.log
 
+# 本机试用时的 SQLite 数据库
+*.db
+*.sqlite3
+
 # IDE / 系统
 .vscode/
 .idea/

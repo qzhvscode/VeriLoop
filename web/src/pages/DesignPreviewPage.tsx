@@ -324,7 +324,7 @@ export const DesignPreviewPage: React.FC = () => {
                 主标题（h1 · 中英混排对比 · EB Garamond VL + 思源宋体 500）
               </div>
               <h1 className="font-serif font-medium text-2xl sm:text-3xl text-ink tracking-tight leading-snug">
-                VeriLoop 自动化测试平台 — 需求驱动与全程可追溯 (v0.1.0)
+                VeriLoop 自动化测试平台 — 需求驱动与全程可追溯
               </h1>
             </div>
 

@@ -1,4 +1,5 @@
-import { NavLink, Route, Routes } from "react-router-dom";
+import { Link, NavLink, Route, Routes } from "react-router-dom";
+import { version } from "../package.json";
 import { useWorkbench } from "./lib/workbench";
 import { useSource } from "./lib/useSource";
 import { STEPS } from "./lib/useStats";
@@ -123,13 +124,23 @@ export function App() {
           <Route path="/analysis" element={<AnalysisPage />} />
           <Route path="/replay" element={<ReplayPage />} />
           <Route path="/report/full" element={<FullReportPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
 
       <footer className="border-t border-line py-8 text-center">
-        <p className="note text-sm">所有修改都通过后端正式接口完成。组件来自 React Bits 与 Uiverse，许可见 THIRD_PARTY_NOTICES.md。</p>
+        <p className="note text-sm">所有修改都通过后端正式接口完成。版本 {version}。组件来自 React Bits 与 Uiverse，许可见 THIRD_PARTY_NOTICES.md。</p>
       </footer>
     </div>
+  );
+}
+
+function NotFoundPage() {
+  return (
+    <>
+      <PageHead no="404" title="页面不存在" en="Not found" lead="地址可能写错了，或者页面已经移走。" />
+      <Link to="/" className="text-signal hover:underline">返回概览</Link>
+    </>
   );
 }
 
