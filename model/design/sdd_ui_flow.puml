@@ -3,37 +3,38 @@
 ' 界面跳转图：按课件 8 与教材的表示法，用顺序图表达，每个界面是一个对象，
 ' 消息写"[用户动作]"，表示用户在前一界面执行该动作后转到后一界面。
 ' 编号与 docs/course/05a_软件设计说明书.md 表 6.1 一致。
-' 主页面之间还可以随时经左侧导航栏互相切换，图中只画一次典型闭环。
+' 各页面之间还可以随时经顶部导航互相切换，图中只画一次典型闭环。
 hide footbox
 skinparam sequenceMessageAlign center
 skinparam maxMessageSize 105
 
 actor "用户" as U
-participant "UI-01\n项目概览" as O
-participant "UI-02\n需求评审" as R
-participant "UI-02a～02i\n评审类对话框" as RD
-participant "UI-03\n测试设计" as D
-participant "UI-04\n执行与判定" as E
-participant "UI-04b、04c\n执行证据与缺陷" as ED
-participant "UI-05\n追溯图谱" as T
-participant "UI-06\n影响分析" as I
-participant "UI-07\n度量报告" as M
+participant "UI-01\n概览" as O
+participant "UI-02\n需求" as R
+participant "UI-03\n约束与基线" as C
+participant "UI-04\n用例与脚本" as D
+participant "UI-06\n执行判定" as E
+participant "UI-07\n缺陷与覆盖" as F
+participant "UI-08\n变更回归" as G
+participant "UI-12\n分析" as A
+participant "UI-14\n完整报告" as M
 
 U -> O : [打开系统]
-O -> R : [导航栏：需求评审]
-R -> RD : [导入模型 / 评审 / 编辑 / 建立基线]
-RD --> R : [提交成功或取消]
-R -> D : [导航栏：测试设计]
+O -> R : [去「01」导入约束模型]（没有模型时）
+R -> R : [经 UI-02a 导入模型]
+R -> C : [导航：约束与基线]
+C -> C : [评审条目，经 UI-03b 冻结基线]
+C -> D : [导航：用例与脚本]
 D -> D : [推导用例]
-D -> E : [导航栏：执行与判定]
-E -> E : [勾选用例，经 UI-04a 确认后运行]
-E -> ED : [选择一条执行记录]
-ED --> E : [确认缺陷 / 更正结论]
-ED -> T : [追溯该执行记录]
-T -> I : [变更影响分析]
-I -> T : [追溯 →]
-I -> E : [前往执行页完整运行新基线]
-E -> M : [导航栏：度量报告]
-M -> E : [前往执行页发起运行]
-M -> R : [前往需求评审建立基线]（尚无基线时）
+D -> E : [导航：执行判定]
+E -> E : [经 UI-06a 发起运行；修正结论]
+E -> F : [导航：缺陷与覆盖]
+F -> F : [经 UI-07a 确认缺陷]
+F -> G : [导航：变更回归]
+G -> G : [经 UI-08a 提变更请求]
+G -> C : [导航：修改条目，冻结新基线]
+C -> G : [导航：比较新旧基线]
+G -> E : [发起回归运行]
+E -> A : [导航：分析]
+A -> M : [一键生成报告]
 @enduml

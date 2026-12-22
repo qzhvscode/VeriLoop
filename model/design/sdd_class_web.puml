@@ -6,41 +6,48 @@ left to right direction
 skinparam classAttributeIconSize 0
 skinparam nodesep 10
 skinparam ranksep 45
-class "AppLayout\n应用框架" as L <<boundary>>
-class "AppSidebar\n导航栏" as SB <<boundary>>
-class "TopBar\n顶栏（连接状态、本页说明、\n图例速查、主题切换）" as TB <<boundary>>
-class "OverviewPage\n项目概览" as P1 <<boundary>>
-class "RequirementsPage\n需求评审" as P2 <<boundary>>
-class "TestDesignPage\n测试设计" as P3 <<boundary>>
-class "ExecutionPage\n执行与判定" as P4 <<boundary>>
-class "TraceabilityPage\n追溯图谱" as P5 <<boundary>>
-class "ImpactAnalysisPage\n影响分析" as P6 <<boundary>>
-class "MetricsPage\n度量报告" as P7 <<boundary>>
-class "八个对话框\nImportModelDialog、ReviewDialog、\nEditItemDialog、EditRequirementDialog、\nClarificationDialog、ChangeRequestDialog、\nCreateBaselineDialog、BaselineDiffDialog" as D2 <<boundary>>
-class "三个面板\nValidationPanel、DefinitionsPanel、\nConstraintItemDetail" as D2b <<boundary>>
-class "TestCaseDetail\n用例详情" as D3 <<boundary>>
-class "ScriptReviewPanel\n脚本审查" as D3b <<boundary>>
-class "RunConfirmDialog\n运行确认" as D4 <<boundary>>
-class "ExecutionDetail\n执行证据与更正" as D4b <<boundary>>
-class "RunDefectsPanel\n运行缺陷" as D4c <<boundary>>
-class "TraceGraphView\n追溯链路图" as D5 <<boundary>>
-class "CoverageGapsPanel\n覆盖缺口" as D5b <<boundary>>
-L *-- SB
-L *-- TB
-L o-- P1
-L o-- P2
-L o-- P3
-L o-- P4
-L o-- P5
-L o-- P6
-L o-- P7
-P2 *-- D2
-P2 *-- D2b
-P3 *-- D3
-P3 *-- D3b
-P4 *-- D4
-P4 *-- D4b
-P4 *-- D4c
-P5 *-- D5
-P5 *-- D5b
+class "App\n应用框架（顶栏、两组导航、路由）" as L <<boundary>>
+class "WorkbenchProvider\n全局状态（模型、基线、\n操作人、数据版本号）" as WB <<control>>
+class "RequirementsPage\n01 需求" as W1 <<boundary>>
+class "ConstraintsPage\n02–03 约束与基线" as W2 <<boundary>>
+class "CasesPage\n04 用例与脚本" as W3 <<boundary>>
+class "MethodsPage\n04+ 自定义方法" as W4 <<boundary>>
+class "RunsPage\n05 执行判定" as W5 <<boundary>>
+class "DefectsPage\n06 缺陷与覆盖" as W6 <<boundary>>
+class "ChangePage\n07 变更回归" as W7 <<boundary>>
+class "四个概览类页面\nOverviewPage、FlowPage、\nTracePage、ReportPage" as S1 <<boundary>>
+class "AnalysisPage\nV 分析" as S2 <<boundary>>
+class "ReplayPage\nVI 回放" as S3 <<boundary>>
+class "FullReportPage\n完整报告" as S4 <<boundary>>
+class "导入、修订、需澄清\n三个对话框" as D1 <<boundary>>
+class "BaselineDialog\n冻结为基线" as D2 <<boundary>>
+class "ItemDetail、Definitions\n条目评审、预期结果与观察量" as D2b <<boundary>>
+class "用例详情与\n脚本审查面板" as D3 <<boundary>>
+class "发起运行对话框" as D5 <<boundary>>
+class "ExecutionDetail\n执行证据与修正" as D5b <<boundary>>
+class "确认缺陷对话框\n覆盖缺口面板" as D6 <<boundary>>
+class "提变更请求对话框\n差异与影响面板" as D7 <<boundary>>
+class "FindingsList、TraceMatrix\n解读、需求追溯矩阵" as P1 <<boundary>>
+L ..> WB
+L o-- W1
+L o-- W2
+L o-- W3
+L o-- W4
+L o-- W5
+L o-- W6
+L o-- W7
+L o-- S1
+L o-- S2
+L o-- S3
+L o-- S4
+W1 *-- D1
+W2 *-- D2
+W2 *-- D2b
+W3 *-- D3
+W5 *-- D5
+W5 *-- D5b
+W6 *-- D6
+W7 *-- D7
+S2 *-- P1
+S4 *-- P1
 @enduml

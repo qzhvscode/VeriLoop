@@ -4,7 +4,7 @@ hide footbox
 skinparam sequenceMessageAlign left
 skinparam maxMessageSize 118
 actor "：项目负责人" as PM
-participant "：Requirements\nPage" as UI <<boundary>>
+participant "：Constraints\nPage" as UI <<boundary>>
 participant "：Baseline\nService" as S <<control>>
 participant "：Model\nValidator" as V <<control>>
 participant "：Codec" as C <<control>>
