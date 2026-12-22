@@ -1,0 +1,42 @@
+@startuml sdd_seq_impact
+!include ../style.iuml
+hide footbox
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 118
+actor "：项目负责人" as PM
+participant "：Impact\nAnalysisPage" as UI <<boundary>>
+participant "：Trace\nService" as S <<control>>
+participant "：Impact\nAnalyzer" as I <<control>>
+participant "：Codec" as C <<control>>
+participant "：Baseline" as B <<entity>>
+participant "：TraceGraph" as G <<entity>>
+PM -> UI : 1: 选择旧基线和新基线
+activate UI
+UI -> S : 1.1: impact_view(新基线, 旧基线)
+activate S
+S -> B : 1.1.1: 读取两个基线的快照
+activate B
+B --> S : old、new
+deactivate B
+alt 不是同一模型的两个不同基线
+  S --> UI : 422
+else 新基线尚未推导
+  S --> UI : 409
+else 可以分析
+  S -> G ** : 1.1.2: <<create>>(旧基线的节点与边)
+  S -> I : 1.1.3: analyze_impact()
+  activate I
+  I -> C : 1.1.3.1: baseline_diff(old, new)
+  activate C
+  C --> I : 新增、删除、修改
+  deactivate C
+  I -> G : 1.1.3.2: 从变更条目出发广度优先遍历
+  I -> I : 1.1.3.3: 按推导键分类，选出回归用例
+  I --> S : ImpactResult
+  deactivate I
+  S --> UI : 可疑用例及路径、回归清单
+end
+deactivate S
+UI --> PM : 显示影响，可发起回归
+deactivate UI
+@enduml

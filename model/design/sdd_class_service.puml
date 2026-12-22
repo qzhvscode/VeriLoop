@@ -1,0 +1,69 @@
+@startuml sdd_class_service
+!include ../style.iuml
+hide circle
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam nodesep 14
+skinparam ranksep 34
+class "ModelService\n模型与评审服务" as M <<control>> {
+  +import_model(yaml)
+  +edit_item(id, item_id, data)
+  +edit_requirement(id, req_id, data)
+  +clarify(id, req_id, question)
+  +review(id, item_id, data)
+  +validate(id)
+  +create_change_request(id, data)
+}
+class "BaselineService\n基线服务" as B <<control>> {
+  +create_baseline(id, data)
+  +list_baselines(id)
+  +diff(a, b)
+}
+class "DerivationService\n推导服务" as D <<control>> {
+  +derive(baseline_id, replace)
+  +test_cases(baseline_id, ...)
+  +create_method(model_id, data)
+  +apply_method(baseline_id, key)
+}
+class "ModelValidator\nCodec" as V <<utility>>
+class "DeriveFacade\nAdmissionGate" as DF <<utility>>
+class "RunService\n运行服务" as R <<control>> {
+  +start_run(baseline_id, data)
+  +list_runs(baseline_id)
+  +get_executions(run_id)
+}
+class "ScriptService\n脚本服务" as S <<control>> {
+  +compile_script(baseline_id, case_id)
+  +approve_script(script_id, data)
+  +reject_script(script_id, data)
+}
+class "TraceService\n追溯与影响服务" as T <<control>> {
+  +trace_view(baseline_id, ...)
+  +gaps_view(baseline_id)
+  +impact_view(baseline_id, against)
+}
+class "Executor\nJudge" as E <<utility>>
+class "ScriptCompiler\nScriptChecker" as SC <<utility>>
+class "TraceQuery\nImpactAnalyzer" as TQ <<utility>>
+class "CoverageAnalyzer" as CA <<utility>>
+class "DefectService\n缺陷服务" as F <<control>> {
+  +finish_run_defects(run)
+  +correct(execution_id, data)
+  +confirm(defect_id, data)
+}
+class "MetricsService\n度量服务" as X <<control>> {
+  +metrics(baseline_id, run_id)
+}
+M ..> V
+B ..> V
+D ..> DF
+V -[hidden]down- R
+V -[hidden]down- S
+DF -[hidden]down- T
+R ..> E
+R ..> F
+S ..> SC
+T ..> TQ
+T ..> CA
+SC -[hidden]down- X
+@enduml

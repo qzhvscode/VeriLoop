@@ -1,0 +1,14 @@
+@startuml sdd_state_script
+!include ../style.iuml
+hide empty description
+left to right direction
+state 草稿
+state 已批准
+state 已驳回
+[*] --> 草稿 : 编译 [静态检查无问题]
+[*] --> 已驳回 : 编译 [静态检查有问题]
+草稿 --> 已批准 : 批准(审查人)
+草稿 --> 已驳回 : 驳回(审查人, 意见)
+已批准 --> [*]
+已驳回 --> [*]
+@enduml

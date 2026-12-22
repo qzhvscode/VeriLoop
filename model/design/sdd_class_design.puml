@@ -1,0 +1,87 @@
+@startuml sdd_class_design
+!include ../style.iuml
+hide circle
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam nodesep 22
+skinparam ranksep 40
+class "DeriveFacade\n推导入口" as F <<utility>> {
+  +derive(model, baseline_id) : TestCase[*]
+}
+class "EcpBvaDeriver\n等价类与边界值推导" as E <<utility>> {
+  +derive_ecp_bva(model, baseline_id)
+  +numeric_layout(domain, variable)
+}
+class "StateTransitionDeriver\n状态转换推导" as S <<utility>> {
+  +derive_state_transitions(model, baseline_id)
+}
+class "DecisionTableDeriver\n判定表推导" as D <<utility>> {
+  +derive_decision_tables(model, baseline_id)
+  -rule_points()
+  -check_overlap()
+  -check_coverage()
+}
+class "NumericLayout\n数值布局" as NL {
+  +boundaries : Decimal[*]
+  +outcome_at(point) : str
+}
+class "Grid\n取值网格" as G {
+  +anchor : Decimal
+  +step : Decimal
+  +index(endpoint) : Fraction
+  +span(interval) : Span
+  +value(index) : str
+}
+class "Span\n网格区间" as Sp {
+  +lower : int
+  +upper : int
+  +includes(point) : bool
+  +intersects(other) : bool
+  +representative() : int
+}
+class "CustomMethod\n自定义方法" as CM {
+  +key : str
+  +name : str
+  +params : 参数表
+  +scope : str[*]
+}
+abstract class "Strategy\n推导策略" as St {
+  +key : str
+  +base : ECP | BVA | DT
+  +applicable(model) : str[*]
+  +{abstract} derive(...) : TestCase[*]
+}
+class "BvaRobust\n健壮边界值" as B1
+class "DtPairwise\n判定表成对组合" as B2
+class "EcpMembers\n等价类全成员" as B3
+class "AdmissionGate\n准入检查" as AG <<utility>> {
+  +admit(raw, model, baseline_id) : Admission
+}
+class "Admission\n准入报告" as A {
+  +cases : TestCase[*]
+  +coverage : 计数表
+  +admitted : bool
+}
+class "Check\n检查项" as C {
+  +code : A1–A8
+  +title : str
+  +passed : bool
+  +detail : str
+}
+F ..> E
+F ..> S
+F ..> D
+E ..> NL : <<create>>
+NL *-- "1" G
+NL *-- "1..*" Sp
+CM "0..*" --> "1" St : 采用
+St <|-- B1
+St <|-- B2
+St <|-- B3
+B1 ..> NL
+AG ..> CM
+AG ..> St
+AG ..> F : 查重
+AG ..> A : <<create>>
+A *-- "1..*" C
+@enduml

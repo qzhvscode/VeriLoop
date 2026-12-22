@@ -1,0 +1,73 @@
+@startuml sdd_class_trace
+!include ../style.iuml
+hide circle
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam nodesep 22
+skinparam ranksep 36
+class "TraceQuery\n追溯查询" as Q <<utility>> {
+  +trace(graph, start, direction, max_depth)
+}
+class "CoverageAnalyzer\n覆盖缺口分析" as C <<utility>> {
+  +coverage_gaps(graph)
+}
+class "ImpactAnalyzer\n影响分析" as I <<utility>> {
+  +analyze_impact(old, new, old_graph,\n    old_cases, new_cases, max_depth)
+  -changes(old, new, diff)
+  -dependency_edges(model, cases)
+  -walk(roots, graph, dependencies, max_depth)
+}
+class "TraceGraph\n追溯图" as G {
+  +baseline : str
+}
+class "TraceNode\n节点" as N {
+  +kind : NodeKind
+  +id : str
+}
+class "TraceEdge\n边" as E {
+  +kind : EdgeKind
+}
+class "TraceResult\n追溯结果" as R {
+  +start : str
+  +direction : forward | backward
+}
+class "ReachedNode\n到达节点" as RN {
+  +kind : NodeKind
+  +id : str
+  +depth : int
+}
+class "CoverageGaps\n覆盖缺口" as CG {
+  +requirements_without_constraints
+  +constraints_without_cases
+  +cases_without_executions
+}
+class "ImpactResult\n影响分析结果" as IR {
+  +identical : bool
+  +constraints : str[*]
+  +defects : str[*]
+  +regression_case_ids : str[*]
+  +truncated : bool
+}
+class "ChangedItem\n变更条目" as CI {
+  +id : str
+  +group : ChangeGroup
+  +change : ChangeKind
+}
+class "SuspiciousCase\n可疑用例" as SC {
+  +id : str
+  +status : affected | obsolete
+  +path : str[*]
+}
+G *-- "0..*" N
+G *-- "0..*" E
+E "0..*" --> "2" N : 源点、终点
+Q ..> G
+Q ..> R : <<create>>
+R *-- "1..*" RN
+C ..> G
+C ..> CG : <<create>>
+I ..> G
+I ..> IR : <<create>>
+IR *-- "0..*" CI
+IR *-- "0..*" SC
+@enduml

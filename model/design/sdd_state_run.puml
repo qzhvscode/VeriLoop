@@ -1,0 +1,13 @@
+@startuml sdd_state_run
+!include ../style.iuml
+hide empty description
+left to right direction
+state 运行中
+state 已完成
+state 已中止
+[*] --> 运行中 : 发起运行 [靶场空闲]
+运行中 --> 已完成 : 所选用例处理完毕
+运行中 --> 已中止 : 出现未预期的异常
+已完成 --> [*]
+已中止 --> [*]
+@enduml

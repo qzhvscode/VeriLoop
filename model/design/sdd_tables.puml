@@ -1,0 +1,110 @@
+@startuml sdd_tables
+!include ../style.iuml
+hide circle
+hide methods
+skinparam nodesep 18
+skinparam ranksep 42
+entity constraint_model {
+ * id <<PK>>
+}
+entity requirement {
+ * pk <<PK>>
+ --
+ model_id <<FK>>
+ item_id
+}
+entity constraint_item {
+ * pk <<PK>>
+ --
+ model_id <<FK>>
+ item_id
+}
+entity review_record {
+ * id <<PK>>
+ --
+ item_pk <<FK>>
+}
+entity definition_change {
+ * id <<PK>>
+ --
+ model_id <<FK>>
+}
+entity custom_method {
+ * pk <<PK>>
+ --
+ model_id <<FK>>
+ key
+}
+entity change_request {
+ * id <<PK>>
+ --
+ model_id <<FK>>
+}
+entity baseline {
+ * id <<PK>>
+ --
+ model_id <<FK>>
+ parent <<FK>>
+ change_request <<FK>>
+}
+entity derivation {
+ * baseline_id <<PK,FK>>
+}
+entity trace_link {
+ * id <<PK>>
+ --
+ baseline_id <<FK>>
+}
+entity test_case {
+ * pk <<PK>>
+ --
+ baseline_id <<FK>>
+ case_id
+}
+entity test_run {
+ * id <<PK>>
+ --
+ baseline_id <<FK>>
+}
+entity execution {
+ * id <<PK>>
+ --
+ run_id <<FK>>
+ case_pk <<FK>>
+}
+entity defect {
+ * id <<PK>>
+ --
+ execution_id <<FK>>
+}
+entity script_compilation {
+ * id <<PK>>
+ --
+ baseline_id <<FK>>
+}
+entity script {
+ * id <<PK>>
+ --
+ baseline_id <<FK>>
+ compilation_id <<FK>>
+}
+constraint_model ||--o{ requirement
+constraint_model ||--o{ constraint_item
+constraint_model ||--o{ definition_change
+constraint_model ||--o{ custom_method
+constraint_model |o--o{ change_request
+constraint_model ||--o{ baseline
+constraint_item ||--o{ review_record
+change_request |o--o{ baseline
+baseline |o--o{ baseline
+baseline ||--o| derivation
+baseline |o--o{ trace_link
+baseline ||--o{ test_case
+baseline ||--o{ test_run
+baseline ||--o{ script_compilation
+baseline ||--o{ script
+test_case ||--o{ execution
+test_run ||--o{ execution
+execution ||--o{ defect
+script_compilation ||--o{ script
+@enduml

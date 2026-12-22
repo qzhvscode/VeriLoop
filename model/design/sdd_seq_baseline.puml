@@ -1,0 +1,47 @@
+@startuml sdd_seq_baseline
+!include ../style.iuml
+hide footbox
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 118
+actor "：项目负责人" as PM
+participant "：Requirements\nPage" as UI <<boundary>>
+participant "：Baseline\nService" as S <<control>>
+participant "：Model\nValidator" as V <<control>>
+participant "：Codec" as C <<control>>
+participant "：Change\nRequest" as CR <<entity>>
+participant "：Baseline" as B <<entity>>
+PM -> UI : 1: 填写基线编号、批准人、父基线、变更请求并确认
+activate UI
+UI -> S : 1.1: create_baseline(id, data)
+activate S
+opt 已有基线
+  S -> CR : 1.1.1: usable_change_request(编号)
+  activate CR
+  CR --> S : 可用的变更请求
+  deactivate CR
+end
+S -> V : 1.1.2: validate_model(document, true)
+activate V
+V --> S : 错误列表
+deactivate V
+alt 存在错误（含未评审通过的条目）
+  S --> UI : 409，全部错误及路径
+else 没有错误
+  S -> C : 1.1.3: canonical_json(document)
+  activate C
+  C --> S : 规范化快照
+  deactivate C
+  S -> C : 1.1.4: content_hash(snapshot)
+  activate C
+  C --> S : SHA-256 摘要
+  deactivate C
+  S -> B ** : 1.1.5: <<create>>(快照, 摘要, 父基线, 变更请求)
+  opt 已有基线
+    S -> CR : 1.1.6: 回填 to_baseline
+  end
+  S --> UI : 201，基线信息
+end
+deactivate S
+UI --> PM : 显示结果
+deactivate UI
+@enduml

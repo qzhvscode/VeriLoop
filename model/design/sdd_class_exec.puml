@@ -1,0 +1,46 @@
+@startuml sdd_class_exec
+!include ../style.iuml
+hide circle
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam nodesep 20
+skinparam ranksep 36
+class "Executor\n执行器" as Ex {
+  -model : ConstraintModel
+  +run(case) : Execution
+}
+interface "ExecutionTarget\n被测系统端口" as ET {
+  +prepare(case, prep) : Fixture
+  +observe(case, fixture, prep) : Actual
+}
+class "TrainLabTarget\nTrainLab 适配器" as TT {
+  +{static} skip_reason(case) : str
+  +reset()
+  +prepare(case, prep)
+  +observe(case, fixture, prep)
+}
+class "ScriptTarget\n脚本执行目标" as ST {
+  +prepare(case, prep)
+  +observe(case, fixture, prep)
+  -resolve(value, case, state)
+  -send(step, state)
+}
+class "PrepProblem\n准备失败异常" as PP {
+  +step : str
+  +kind : FailureKind
+  +message : str
+}
+class "Judge\n判定器" as J <<utility>> {
+  +judge(case, model, prep,\n    actual, unclear) : Verdict
+}
+class "ExpressionEvaluator\n表达式求值" as EE <<utility>> {
+  +evaluate(source, membership,\n    types, bindings)
+  +render_value(value) : str
+}
+Ex "1" o-- "1" ET
+Ex ..> PP : 捕获
+Ex ..> J : 注入
+ET <|.. TT
+ET <|.. ST
+J ..> EE
+@enduml

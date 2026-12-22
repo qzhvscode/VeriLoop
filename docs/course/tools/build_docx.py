@@ -43,6 +43,7 @@ DOCUMENTS = {
     "03_需求获取报告.md": ("软件需求说明书", "report"),
     "04_需求分析报告.md": ("需求分析报告", "report"),
     "05_概要设计说明书.md": ("概要设计说明书", "report"),
+    "05a_软件设计说明书.md": ("软件设计说明书", "report"),
     "06_数据库设计说明书.md": ("数据库设计说明书", "report"),
     "07_详细设计说明书.md": ("详细设计说明书", "report"),
     "08_系统测试计划.md": ("系统测试计划", "report"),
@@ -191,6 +192,7 @@ def shade(cell, color: str = "F2F2F2") -> None:
 SHORT_COLUMN = 14  # 显示宽度不超过此值（约 7 个汉字）的列不换行
 CM_PER_UNIT = 0.19  # 五号字一个半角字符约 0.19 cm
 CELL_PADDING_CM = 0.45
+CM_PER_CODE = 0.21  # 等宽字体的一个字符略宽
 
 
 def column_widths(rows: list[list[str]], width: int, total_cm: float) -> list[Cm]:
@@ -205,14 +207,47 @@ def column_widths(rows: list[list[str]], width: int, total_cm: float) -> list[Cm
         cells = [r[c] for r in rows if c < len(r)]
         longest.append(max((display_width(t) for t in cells), default=1))
 
+    code_cm = [
+        max(
+            (
+                len(word) * CM_PER_CODE
+                for r in rows
+                if c < len(r)
+                for word in re.findall(r"[\x21-\x7e]+", re.sub(r"[*`]", "", r[c]))
+            ),
+            default=0,
+        )
+        for c in range(width)
+    ]
     fixed = {
-        c: n * CM_PER_UNIT + CELL_PADDING_CM for c, n in enumerate(longest) if n <= SHORT_COLUMN
+        c: max(n * CM_PER_UNIT, code_cm[c]) + CELL_PADDING_CM
+        for c, n in enumerate(longest)
+        if n <= SHORT_COLUMN
     }
     flexible = [c for c in range(width) if c not in fixed]
     remaining = total_cm - sum(fixed.values())
+    # 长列至少容得下表头和其中最长的英文标识符，避免从中间断行
+    floors = {
+        c: max(code_cm[c], display_width(rows[0][c]) * CM_PER_UNIT if c < len(rows[0]) else 0)
+        + CELL_PADDING_CM
+        for c in flexible
+    }
+    if flexible and sum(floors.values()) <= remaining * 0.9:
+        widths = dict(fixed)
+        pending = set(flexible)
+        while pending:
+            rest = total_cm - sum(widths.values())
+            total = sum(min(longest[c], 60) for c in pending)
+            share = {c: rest * min(longest[c], 60) / total for c in pending}
+            short = {c for c in pending if share[c] < floors[c]}
+            for c in short or pending:
+                widths[c] = floors[c] if short else share[c]
+            pending -= short or set(pending)
+        return [Cm(widths[c]) for c in range(width)]
     if not flexible or remaining <= 0:
-        scale = total_cm / sum(max(n, 1) for n in longest)
-        return [Cm(max(n, 1) * scale) for n in longest]
+        # 列太多时按内容比例压缩，最窄的列仍容得下两个汉字
+        scale = total_cm / sum(max(n, 8) for n in longest)
+        return [Cm(max(n, 8) * scale) for n in longest]
     weights = {c: min(longest[c], 60) for c in flexible}
     total_weight = sum(weights.values())
     return [
@@ -232,12 +267,17 @@ def write_table(container, rows: list[list[str]], header: bool = True, total_cm:
         for cell in table.columns[c].cells:
             cell.width = w
     for r, row in enumerate(rows):
+        row_pr = table.rows[r]._tr.get_or_add_trPr()
+        row_pr.append(OxmlElement("w:cantSplit"))  # 一行不跨页
+        if header and r == 0:
+            row_pr.append(OxmlElement("w:tblHeader"))  # 跨页时重复表头
         for c in range(width):
             cell = table.cell(r, c)
             paragraph = cell.paragraphs[0]
             format_paragraph(paragraph, indent=False, size=TABLE_SIZE)
             text = row[c] if c < len(row) else ""
             add_inline(paragraph, text, TABLE_SIZE, bold=header and r == 0)
+            paragraph.paragraph_format.keep_with_next = header and r == 0
             if header and r == 0:
                 shade(cell)
     return table
@@ -256,11 +296,14 @@ def write_blocks(
             fmt.space_before = Pt(12 if level <= 2 else 6)
             fmt.space_after = Pt(6)
             fmt.keep_with_next = True
-            set_run_font(paragraph.add_run(block.text), HEADING_FONT, size, True)
+            set_run_font(paragraph.add_run(block.text.replace("`", "")), HEADING_FONT, size, True)
         elif block.kind == "para":
             paragraph = container.add_paragraph()
             format_paragraph(paragraph, indent=not block.text.startswith("**"))
             add_inline(paragraph, block.text)
+            # 表题与引出列表的短句不单独留在页末
+            if block.text.startswith("**表 ") or block.text in ("说明：", "设计要点："):
+                paragraph.paragraph_format.keep_with_next = True
         elif block.kind == "reference":
             paragraph = container.add_paragraph()
             format_paragraph(paragraph, indent=False, size=Pt(10.5))
@@ -286,6 +329,7 @@ def write_blocks(
                 format_paragraph(paragraph, indent=False, size=Pt(9))
                 set_run_font(paragraph.add_run(line), CODE_FONT, Pt(9))
                 paragraph.runs[0]._element.rPr.rFonts.set(qn("w:eastAsia"), "新宋体")
+            paragraph.paragraph_format.space_after = Pt(6)
 
 
 def write_figure(container, caption: str, path: Path) -> None:
