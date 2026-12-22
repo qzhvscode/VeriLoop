@@ -1,15 +1,19 @@
 import { sankey, sankeyLinkHorizontal, type SankeyLink, type SankeyNode } from "d3-sankey";
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { PageHead } from "../App";
 import { PageState } from "../components/PageState";
+import { TraceExplorer } from "../components/TraceExplorer";
 import { Loader } from "../components/uiverse/Loader";
 import { api } from "../lib/api";
 import { VERDICT_TEXT } from "../lib/format";
 import { KIND_HEX, VERDICT_HEX, useStats } from "../lib/useStats";
 import { useQuery, type Source } from "../lib/useSource";
+import { Tabs } from "./work/shared";
 
 /**
+ * 两个视图：流向图看整体，单点追溯看一个节点的上下游（地址参数 view、node）。
  * 流向：用桑基图看一条基线里的用例从哪里来、到哪里去。
  * 需求 → 约束 → 推导方法 → 最近一次运行的结论，带宽 = 用例数。
  * 一条用例关联多条需求时，按需求数平分它的宽度，保证每一列总量都等于用例总数。
@@ -39,6 +43,9 @@ export function TracePage({ source }: { source: Source }) {
   const runId = stats.latest?.id ?? null;
   const execs = useQuery(runId ? () => api.executions(runId) : null, [runId]);
   const [focus, setFocus] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const node = params.get("node");
+  const view = node || params.get("view") === "node" ? "node" : "flow";
 
   const graph = useMemo(() => {
     if (!stats.cases) return null;
@@ -113,11 +120,16 @@ export function TracePage({ source }: { source: Source }) {
         no="III"
         title="追溯流向"
         en="Trace flow"
-        lead="带宽就是用例数。从左往右读：需求精化为约束，约束推导出用例，用例在最近一次运行里落到某个结论。点任意一个节点，只看经过它的那几股流。"
+        lead="带宽就是用例数。从左往右读：需求精化为约束，约束推导出用例，用例在最近一次运行里落到某个结论。点任意一个节点，只看经过它的那几股流。要从某条用例、执行或缺陷逐级查，切到「单点追溯」。"
       />
 
-      {!graph && <Loader label="正在汇总用例" />}
-      {graph && (
+      <div className="mb-6 w-fit">
+        <Tabs value={view} onChange={(v) => setParams(v === "node" ? { view: "node" } : {})} items={[{ key: "flow", label: "流向图" }, { key: "node", label: "单点追溯" }]} />
+      </div>
+
+      {view === "node" && <TraceExplorer baselineId={baselineId} cases={stats.cases ?? []} node={node} onSelect={(id) => setParams(id ? { node: id } : { view: "node" })} />}
+      {view === "flow" && !graph && <Loader label="正在汇总用例" />}
+      {view === "flow" && graph && (
         <div className="card p-4">
           <svg viewBox={`0 0 ${VW} ${VH}`} className="w-full" role="img" aria-label="需求到结论的桑基图">
             {COLS.map((c, i) => {
@@ -199,7 +211,7 @@ export function TracePage({ source }: { source: Source }) {
         </div>
       )}
 
-      <div className="mt-6 grid gap-6 md:grid-cols-3">
+      {view === "flow" && <div className="mt-6 grid gap-6 md:grid-cols-3">
         <div className="card p-6">
           <p className="eyebrow">reading</p>
           <p className="note mt-2">
@@ -219,7 +231,7 @@ export function TracePage({ source }: { source: Source }) {
             <p className="note mt-2">点一条需求，看它最终落到哪些结论；点“前置未满足”，反查是哪些约束的用例卡住了。</p>
           )}
         </div>
-      </div>
+      </div>}
     </>
   );
 }

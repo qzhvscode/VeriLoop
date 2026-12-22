@@ -48,24 +48,24 @@ export function App() {
   return (
     <div className="min-h-[100dvh]">
       <header className="sticky top-0 z-30 border-b print:hidden border-line bg-paper/90 backdrop-blur">
-        <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-8 gap-y-2 px-8 pt-4">
+        <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 md:flex-nowrap xl:gap-x-6 xl:px-8">
           <div className="flex items-baseline gap-3">
             <span className="font-display text-2xl font-semibold tracking-tight text-ink [font-variation-settings:'opsz'_72,'SOFT'_100]">VeriLoop</span>
-            <span className="eyebrow">a lab notebook · workbench</span>
+            <span className="eyebrow hidden whitespace-nowrap min-[1400px]:inline">a lab notebook · workbench</span>
           </div>
 
-          <nav aria-label="展示" className="flex gap-1">
+          <nav aria-label="展示" className="flex max-w-full shrink-0 overflow-x-auto xl:gap-1">
             {SHOW.map((n) => (
-              <NavLink key={n.to} to={n.to} end={n.to === "/" || n.to === "/report"} className={({ isActive }) => `flex items-baseline gap-1.5 rounded-full px-3 py-1.5 text-sm transition ${isActive ? "bg-ink text-paper" : "text-muted hover:text-ink"}`}>
-                <span className="font-display italic opacity-70">{n.no}</span>
+              <NavLink key={n.to} to={n.to} end={n.to === "/" || n.to === "/report"} className={({ isActive }) => `flex shrink-0 items-baseline gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-sm transition xl:px-3 ${isActive ? "bg-ink text-paper" : "text-muted hover:text-ink"}`}>
+                <span className="hidden font-display italic opacity-70 lg:inline">{n.no}</span>
                 {n.label}
               </NavLink>
             ))}
           </nav>
 
-          <div className="ml-auto flex flex-wrap items-center gap-4 text-sm text-ink2">
+          <div className="ml-auto flex min-w-0 items-center gap-2 text-sm text-ink2 xl:gap-4">
             {wb.models.length > 1 && (
-              <select className="rounded-lg border border-line bg-panel px-2 py-1 font-mono text-xs" value={wb.model?.id ?? ""} onChange={(e) => wb.setModelId(e.target.value)} aria-label="模型">
+              <select className="w-24 min-w-0 rounded-lg border border-line bg-panel px-2 py-1 font-mono text-xs xl:w-40" value={wb.model?.id ?? ""} onChange={(e) => wb.setModelId(e.target.value)} aria-label="模型">
                 {wb.models.map((m) => (
                   <option key={m.id} value={m.id}>{m.id.slice(0, 8)} · {m.requirement_count} 条需求</option>
                 ))}
@@ -73,8 +73,8 @@ export function App() {
             )}
             {source.baselines.length > 0 && (
               <label className="flex items-center gap-2">
-                <span className="eyebrow !text-sm">baseline</span>
-                <select className="rounded-lg border border-line bg-panel px-2 py-1 font-mono text-sm text-ink" value={source.baselineId ?? ""} onChange={(e) => source.setBaselineId(e.target.value)}>
+                <span className="eyebrow hidden !text-sm xl:inline">baseline</span>
+                <select className="rounded-lg border border-line bg-panel px-2 py-1 font-mono text-sm text-ink" aria-label="基线" value={source.baselineId ?? ""} onChange={(e) => source.setBaselineId(e.target.value)}>
                   {source.baselines.map((b) => (
                     <option key={b.id} value={b.id}>{b.id}{b.derived ? "" : "（未推导）"}</option>
                   ))}
@@ -82,20 +82,20 @@ export function App() {
               </label>
             )}
             <label className="flex items-center gap-2">
-              <span className="eyebrow !text-sm">operator</span>
-              <input className="w-28 rounded-lg border border-line bg-panel px-2 py-1 text-sm" placeholder="你的名字" value={wb.operator} onChange={(e) => wb.setOperator(e.target.value)} />
+              <span className="eyebrow hidden !text-sm xl:inline">operator</span>
+              <input aria-label="操作人" className="w-20 min-w-0 rounded-lg border border-line bg-panel px-2 py-1 text-sm" placeholder="你的名字" value={wb.operator} onChange={(e) => wb.setOperator(e.target.value)} />
             </label>
-            <span className="flex items-center gap-2" role="status">
+            <span className="flex shrink-0 items-center gap-2 whitespace-nowrap" role="status">
               <span className={`h-2 w-2 rounded-full ${wb.status === "ready" || wb.status === "empty" ? "bg-pass" : wb.status === "loading" ? "bg-warn" : "bg-fail"}`} aria-hidden="true" />
               {wb.status === "offline" ? "后端未连接" : wb.status === "loading" ? "连接中" : "已连接"}
             </span>
           </div>
         </div>
 
-        <nav aria-label="工作台七步" className="mx-auto mt-3 flex max-w-[1320px] gap-1 overflow-x-auto px-8">
-          <span className="eyebrow self-center pr-2">workbench</span>
+        <nav aria-label="工作台七步" className="mx-auto mt-3 flex max-w-[1320px] overflow-x-auto px-4 xl:gap-1 xl:px-8">
+          <span className="eyebrow hidden self-center pr-2 xl:inline">workbench</span>
           {WORK.map((n) => (
-            <NavLink key={n.to} to={n.to} className={({ isActive }) => `group relative flex shrink-0 items-baseline gap-2 px-3 pb-3 pt-1 transition-colors ${isActive ? "text-ink" : "text-muted hover:text-ink2"}`}>
+            <NavLink key={n.to} to={n.to} className={({ isActive }) => `group relative flex shrink-0 items-baseline gap-1 whitespace-nowrap px-1.5 pb-3 pt-1 text-sm transition-colors lg:gap-2 lg:px-3 lg:text-base ${isActive ? "text-ink" : "text-muted hover:text-ink2"}`}>
               {({ isActive }) => (
                 <>
                   <span className="font-mono text-xs" style={{ color: n.hex }}>{n.no}</span>
@@ -108,7 +108,7 @@ export function App() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-[1320px] px-8 pb-24">
+      <main className="mx-auto max-w-[1320px] px-4 pb-24 md:px-8">
         <Routes>
           <Route path="/" element={<OverviewPage key={wb.version} source={source} />} />
           <Route path="/flow" element={<FlowPage key={wb.version} source={source} />} />

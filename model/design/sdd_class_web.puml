@@ -16,6 +16,7 @@ class "RunsPage\n05 执行判定" as W5 <<boundary>>
 class "DefectsPage\n06 缺陷与覆盖" as W6 <<boundary>>
 class "ChangePage\n07 变更回归" as W7 <<boundary>>
 class "四个概览类页面\nOverviewPage、FlowPage、\nTracePage、ReportPage" as S1 <<boundary>>
+class "TraceExplorer\n单点追溯" as P0 <<boundary>>
 class "AnalysisPage\nV 分析" as S2 <<boundary>>
 class "ReplayPage\nVI 回放" as S3 <<boundary>>
 class "FullReportPage\n完整报告" as S4 <<boundary>>
@@ -48,6 +49,7 @@ W5 *-- D5
 W5 *-- D5b
 W6 *-- D6
 W7 *-- D7
+S1 *-- P0
 S2 *-- P1
 S4 *-- P1
 @enduml
