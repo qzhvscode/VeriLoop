@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from copy import deepcopy
 from pathlib import Path
 
@@ -218,6 +219,22 @@ def test_static_openapi_references_and_response_contract():
     walk(doc)
     assert "multipart/form-data" in doc["paths"]["/api/models"]["post"]["requestBody"]["content"]
     assert doc["paths"]["/api/baselines/{id}"]["patch"]["responses"]["409"]
+
+
+def test_static_openapi_lists_exactly_the_implemented_operations():
+    """契约与实现的路径、方法必须一致；路径参数名不同不算差异。"""
+    methods = {"get", "post", "put", "patch", "delete"}
+
+    def operations(doc):
+        return {
+            (method, re.sub(r"\{[^}]+\}", "{}", path))
+            for path, item in doc["paths"].items()
+            for method in item
+            if method in methods
+        }
+
+    contract = yaml.safe_load(Path("docs/api/openapi.yaml").read_text(encoding="utf-8"))
+    assert operations(contract) == operations(create_app("sqlite:///:memory:").openapi())
 
 
 def test_missing_database_configuration_fails_at_startup(monkeypatch):

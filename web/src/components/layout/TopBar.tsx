@@ -87,7 +87,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
             role="status"
             aria-label={`后端连接状态: ${
               isConnected
-                ? `后端已连接，版本 ${health?.version ?? "0.1.0"}`
+                ? `后端已连接，版本 ${health?.version ?? "未知"}`
                 : "后端未连接（环境异常）"
             }`}
             className={cn(
@@ -98,7 +98,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
             )}
             title={
               isConnected
-                ? `后端已连接: ${API_BASE_URL} (v${health?.version ?? "0.1.0"})`
+                ? `后端已连接: ${API_BASE_URL} (v${health?.version ?? "未知"})`
                 : `后端不可达: ${API_BASE_URL}/health，请检查 FastAPI 服务`
             }
           >
@@ -109,7 +109,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenSidebar }) => {
                   aria-hidden="true"
                 />
                 <span className="tabular-nums whitespace-nowrap">
-                  已连接<span className="hidden sm:inline"> (v{health?.version ?? "0.1.0"})</span>
+                  已连接<span className="hidden sm:inline"> (v{health?.version ?? "未知"})</span>
                 </span>
               </>
             ) : (

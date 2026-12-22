@@ -3,4 +3,4 @@
 业务规则以仓库 docs/trainlab/业务规则基线.md 为唯一依据。
 """
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

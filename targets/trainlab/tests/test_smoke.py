@@ -1,5 +1,7 @@
+from importlib.metadata import version
+
 import trainlab
 
 
-def test_package_importable() -> None:
-    assert trainlab.__version__ == "0.1.0"
+def test_package_version_matches_metadata() -> None:
+    assert trainlab.__version__ == version("trainlab")

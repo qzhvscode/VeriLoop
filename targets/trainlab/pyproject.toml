@@ -1,6 +1,6 @@
 [project]
 name = "trainlab"
-version = "0.1.0"
+version = "1.0.0"
 description = "TrainLab：铁路客票订票退票子系统（教学靶场），带可控时钟与故障开关"
 requires-python = ">=3.12"
 dependencies = [

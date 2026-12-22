@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import { X, Palette } from "lucide-react";
 import { NAV_ITEMS } from "@/config/navigation";
 import { cn } from "@/lib/utils";
+import { version } from "../../../package.json";
 
 interface AppSidebarProps {
   isOpen: boolean;
@@ -57,7 +58,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, onClose }) => {
                   VeriLoop
                 </span>
                 <span className="text-[10px] font-mono px-1 py-0.2 rounded-sm bg-surface-card text-muted border border-hairline">
-                  v0.1.0
+                  v{version}
                 </span>
               </div>
               <p className="text-[11px] text-muted leading-tight truncate">

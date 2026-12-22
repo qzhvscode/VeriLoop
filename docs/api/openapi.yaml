@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: VeriLoop API
-  version: 0.2.0
-  description: T11.1 需求模型、评审和不可变基线接口。
+  version: 1.0.0
+  description: 需求模型与基线、用例推导、执行判定、追溯与影响分析、度量、接口脚本、自定义推导方法。
 paths:
   /health:
     get:
@@ -23,7 +23,7 @@ paths:
                     example: ok
                   version:
                     type: string
-                    example: 0.1.0
+                    example: 1.0.0
   /api/models:
     post:
       summary: 从 YAML 导入模型
@@ -978,6 +978,154 @@ paths:
         '404': {description: 缺陷不存在}
         '409': {description: 缺陷不在待确认状态}
         '422': {description: 确认说明为空}
+  /api/custom-methods/strategies:
+    get:
+      summary: 列出自定义推导方法可用的策略及参数（SPEC-010 第 2 节）
+      responses:
+        '200':
+          description: 策略列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CustomStrategy'}
+  /api/models/{id}/custom-methods/check:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    post:
+      summary: 在工作版本上试推导，不保存
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomMethodDefinition'}
+      responses:
+        '200':
+          description: 准入报告。未通过准入时同样返回 200，由 admitted 说明结果
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomMethodAdmission'}
+        '404':
+          description: 模型不存在
+        '422':
+          description: 请求体不是 JSON 对象
+  /api/models/{id}/custom-methods:
+    parameters:
+    - $ref: '#/components/parameters/ModelId'
+    get:
+      summary: 列出模型的自定义方法及其应用情况
+      responses:
+        '200':
+          description: 方法列表，按创建顺序
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CustomMethod'}
+        '404':
+          description: 模型不存在
+    post:
+      summary: 通过准入检查后保存方法
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [created_by, definition]
+              properties:
+                created_by: {type: string, minLength: 1}
+                definition: {$ref: '#/components/schemas/CustomMethodDefinition'}
+      responses:
+        '201':
+          description: 已保存
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomMethod'}
+        '404':
+          description: 模型不存在
+        '409':
+          description: 方法标识已存在
+        '422':
+          description: 未通过准入时返回准入报告；请求格式错误时返回字段错误
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomMethodAdmission'}
+  /api/baselines/{id}/custom-methods/{key}/derivations:
+    parameters:
+    - $ref: '#/components/parameters/BaselineId'
+    - name: key
+      in: path
+      description: 方法标识
+      required: true
+      schema: {type: string}
+    post:
+      summary: 在冻结快照上重新准入，然后追加用例
+      description: 只追加，不替换或修改已有用例、执行记录和脚本。
+      responses:
+        '201':
+          description: 已追加
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [baseline_id, key, added, admission]
+                properties:
+                  baseline_id: {type: string}
+                  key: {type: string}
+                  added: {type: integer, minimum: 1}
+                  admission: {$ref: '#/components/schemas/CustomMethodAdmission'}
+        '404':
+          description: 基线或方法不存在
+        '409':
+          description: 基线尚未推导、方法已应用过，或基线正在运行
+        '422':
+          description: 在冻结快照上未通过准入
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomMethodAdmission'}
+  /api/report-summaries:
+    post:
+      summary: 由大模型写报告综述，不入库、不参与判定
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [baseline_id]
+              properties:
+                baseline_id: {type: string, minLength: 1}
+                run_id:
+                  type: [string, 'null']
+                facts:
+                  type: object
+                  description: 调用方报告中已经算好的事实
+      responses:
+        '200':
+          description: 综述
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [summary, provider, model, input_tokens, output_tokens, generated_at]
+                properties:
+                  summary: {type: string}
+                  provider: {type: [string, 'null']}
+                  model: {type: [string, 'null']}
+                  input_tokens: {type: [integer, 'null']}
+                  output_tokens: {type: [integer, 'null']}
+                  generated_at: {type: string, format: date-time}
+        '404':
+          description: 基线不存在
+        '422':
+          description: 请求格式错误
+        '502':
+          description: 大模型输出格式无法识别
+        '503':
+          description: 未配置大模型或服务不可用
 components:
   parameters:
     RequirementId:
@@ -1015,6 +1163,77 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/ModelErrors'}
   schemas:
+    CustomStrategy:
+      type: object
+      required: [key, name, base, category, summary, principle, params]
+      properties:
+        key: {type: string, enum: [bva_robust, dt_pairwise, ecp_members]}
+        name: {type: string}
+        base: {type: string, enum: [ECP, BVA, DT]}
+        category: {type: string, enum: [domains, decision_tables]}
+        summary: {type: string}
+        principle: {type: string}
+        params:
+          type: array
+          items:
+            type: object
+            required: [key, label, minimum, maximum, default]
+            properties:
+              key: {type: string}
+              label: {type: string}
+              minimum: {type: integer}
+              maximum: {type: integer}
+              default: {type: integer}
+    CustomMethodDefinition:
+      type: object
+      description: 方法定义。字段规则由准入检查 A1～A3 判断，见 SPEC-010 第 2、3 节
+      required: [key, name, strategy]
+      properties:
+        key: {type: string, pattern: '^[a-z][a-z0-9_]{1,23}$'}
+        name: {type: string}
+        description: {type: string}
+        strategy: {type: string}
+        params: {type: object}
+        scope:
+          type: array
+          items: {type: string}
+          description: 约束编号；为空表示全部适用约束
+    CustomMethodAdmission:
+      type: object
+      required: [admitted, checks, case_count, coverage, preview]
+      properties:
+        admitted: {type: boolean}
+        checks:
+          type: array
+          items:
+            type: object
+            required: [code, title, passed, detail]
+            properties:
+              code: {type: string, pattern: '^A[1-8]$'}
+              title: {type: string}
+              passed: {type: boolean}
+              detail: {type: string}
+        case_count: {type: integer, minimum: 0}
+        coverage:
+          type: object
+          additionalProperties: {type: integer}
+        preview:
+          type: array
+          maxItems: 20
+          items: {$ref: '#/components/schemas/DerivedCase'}
+    CustomMethod:
+      type: object
+      required: [key, definition, admission, created_by, created_at, applied]
+      properties:
+        key: {type: string}
+        definition: {$ref: '#/components/schemas/CustomMethodDefinition'}
+        admission: {$ref: '#/components/schemas/CustomMethodAdmission'}
+        created_by: {type: string}
+        created_at: {type: string, format: date-time}
+        applied:
+          type: object
+          description: 基线编号到该方法追加用例数的映射
+          additionalProperties: {type: integer}
     OutcomeWrite:
       type: object
       additionalProperties: false
