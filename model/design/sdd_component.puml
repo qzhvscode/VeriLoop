@@ -5,9 +5,9 @@ skinparam defaultFontSize 15
 skinparam nodesep 18
 skinparam ranksep 38
 
-package "表示层  web/（React）" as Web {
-  component "七个工作区页面\npages/" as Pages
-  component "业务组件与对话框\ncomponents/" as Comps
+package "表示层  web-lab/（React）" as Web {
+  component "工作台与展示页面\npages/" as Pages
+  component "图表与通用组件\ncomponents/" as Comps
   component "接口访问\napi/" as Client
 }
 package "应用服务层  api/（FastAPI）" as Api {

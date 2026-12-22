@@ -4,7 +4,7 @@ hide footbox
 skinparam sequenceMessageAlign left
 skinparam maxMessageSize 118
 actor "：项目负责人" as PM
-participant "：Impact\nAnalysisPage" as UI <<boundary>>
+participant "：ChangePage" as UI <<boundary>>
 participant "：Trace\nService" as S <<control>>
 participant "：Impact\nAnalyzer" as I <<control>>
 participant "：Codec" as C <<control>>

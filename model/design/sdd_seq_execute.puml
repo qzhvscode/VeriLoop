@@ -4,7 +4,7 @@ hide footbox
 skinparam sequenceMessageAlign left
 skinparam maxMessageSize 118
 actor "：测试工程师" as QA
-participant "：Execution\nPage" as UI <<boundary>>
+participant "：RunsPage" as UI <<boundary>>
 participant "：Run\nService" as S <<control>>
 participant "：Executor" as X <<control>>
 participant "：Judge" as J <<control>>
