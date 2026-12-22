@@ -1,0 +1,256 @@
+[
+  {
+    "baseline_id": "TL-B2",
+    "run_id": "a3265763-2756-4e32-988b-f1046dd2a9c6",
+    "requirement_coverage": {
+      "design": {
+        "covered": 26,
+        "total": 26,
+        "ratio": "1.0000",
+        "definition": "基线中至少有一条推导用例的需求数 ÷ 基线需求总数"
+      },
+      "execution": {
+        "covered": 26,
+        "total": 26,
+        "ratio": "1.0000",
+        "definition": "本次运行中至少有一条用例得出 PASS 或 FAIL 的需求数 ÷ 基线需求总数；ERROR、BLOCKED、INCONCLUSIVE、SKIPPED 不计入"
+      }
+    },
+    "method_coverage": [
+      {
+        "key": "partition",
+        "method": "ECP",
+        "item": "划分",
+        "design": {
+          "covered": 29,
+          "total": 29,
+          "ratio": "1.0000",
+          "definition": "声明的划分中有对应等价类用例的数量 ÷ 声明的划分总数；M1 自动补出的补集无效类不计入"
+        },
+        "execution": {
+          "covered": 29,
+          "total": 29,
+          "ratio": "1.0000",
+          "definition": "声明的划分中有对应等价类用例的数量 ÷ 声明的划分总数；M1 自动补出的补集无效类不计入"
+        }
+      },
+      {
+        "key": "boundary",
+        "method": "BVA",
+        "item": "边界点",
+        "design": {
+          "covered": 39,
+          "total": 39,
+          "ratio": "1.0000",
+          "definition": "边界点由 M1 按 SPEC-002 第 5 节产生，设计层面恒为 100%；执行层面为得出 PASS 或 FAIL 的边界点数 ÷ 边界点总数"
+        },
+        "execution": {
+          "covered": 39,
+          "total": 39,
+          "ratio": "1.0000",
+          "definition": "边界点由 M1 按 SPEC-002 第 5 节产生，设计层面恒为 100%；执行层面为得出 PASS 或 FAIL 的边界点数 ÷ 边界点总数"
+        }
+      },
+      {
+        "key": "rule",
+        "method": "DT",
+        "item": "判定规则",
+        "design": {
+          "covered": 8,
+          "total": 8,
+          "ratio": "1.0000",
+          "definition": "有对应判定表用例的规则数 ÷ 规则总数"
+        },
+        "execution": {
+          "covered": 8,
+          "total": 8,
+          "ratio": "1.0000",
+          "definition": "有对应判定表用例的规则数 ÷ 规则总数"
+        }
+      },
+      {
+        "key": "transition",
+        "method": "ST",
+        "item": "状态迁移",
+        "design": {
+          "covered": 14,
+          "total": 14,
+          "ratio": "1.0000",
+          "definition": "有对应状态转换用例的迁移数 ÷ 迁移总数"
+        },
+        "execution": {
+          "covered": 12,
+          "total": 14,
+          "ratio": "0.8571",
+          "definition": "有对应状态转换用例的迁移数 ÷ 迁移总数"
+        }
+      },
+      {
+        "key": "illegal_event",
+        "method": "ST",
+        "item": "非法事件",
+        "design": {
+          "covered": 25,
+          "total": 25,
+          "ratio": "1.0000",
+          "definition": "有对应用例的非法事件组合数 ÷ 非法事件组合总数"
+        },
+        "execution": {
+          "covered": 11,
+          "total": 25,
+          "ratio": "0.4400",
+          "definition": "有对应用例的非法事件组合数 ÷ 非法事件组合总数"
+        }
+      }
+    ],
+    "verdicts": {
+      "PASS": 110,
+      "FAIL": 0,
+      "ERROR": 0,
+      "BLOCKED": 16,
+      "INCONCLUSIVE": 0,
+      "SKIPPED": 0,
+      "pending": 0
+    },
+    "verdicts_definition": "六类结论按有效结论统计，有更正时取更正后的结论；SKIPPED 为未执行的用例，pending 为已执行但尚无结论的记录。",
+    "defects": {
+      "created_in_run": 0,
+      "open": 0,
+      "by_status": {
+        "待确认": 0,
+        "已确认": 0,
+        "已撤销": 0,
+        "已关闭": 0
+      },
+      "definition": "缺陷只由 FAIL 产生（T14.3），ERROR 等其他结论不产生缺陷；\"未关闭\"指待确认和已确认"
+    },
+    "previous": null
+  },
+  {
+    "baseline_id": "TL-B2",
+    "run_id": "83046f57-90dd-4f46-801d-cbd31e4a0dd5",
+    "requirement_coverage": {
+      "design": {
+        "covered": 26,
+        "total": 26,
+        "ratio": "1.0000",
+        "definition": "基线中至少有一条推导用例的需求数 ÷ 基线需求总数"
+      },
+      "execution": {
+        "covered": 26,
+        "total": 26,
+        "ratio": "1.0000",
+        "definition": "本次运行中至少有一条用例得出 PASS 或 FAIL 的需求数 ÷ 基线需求总数；ERROR、BLOCKED、INCONCLUSIVE、SKIPPED 不计入"
+      }
+    },
+    "method_coverage": [
+      {
+        "key": "partition",
+        "method": "ECP",
+        "item": "划分",
+        "design": {
+          "covered": 29,
+          "total": 29,
+          "ratio": "1.0000",
+          "definition": "声明的划分中有对应等价类用例的数量 ÷ 声明的划分总数；M1 自动补出的补集无效类不计入"
+        },
+        "execution": {
+          "covered": 29,
+          "total": 29,
+          "ratio": "1.0000",
+          "definition": "声明的划分中有对应等价类用例的数量 ÷ 声明的划分总数；M1 自动补出的补集无效类不计入"
+        }
+      },
+      {
+        "key": "boundary",
+        "method": "BVA",
+        "item": "边界点",
+        "design": {
+          "covered": 39,
+          "total": 39,
+          "ratio": "1.0000",
+          "definition": "边界点由 M1 按 SPEC-002 第 5 节产生，设计层面恒为 100%；执行层面为得出 PASS 或 FAIL 的边界点数 ÷ 边界点总数"
+        },
+        "execution": {
+          "covered": 39,
+          "total": 39,
+          "ratio": "1.0000",
+          "definition": "边界点由 M1 按 SPEC-002 第 5 节产生，设计层面恒为 100%；执行层面为得出 PASS 或 FAIL 的边界点数 ÷ 边界点总数"
+        }
+      },
+      {
+        "key": "rule",
+        "method": "DT",
+        "item": "判定规则",
+        "design": {
+          "covered": 8,
+          "total": 8,
+          "ratio": "1.0000",
+          "definition": "有对应判定表用例的规则数 ÷ 规则总数"
+        },
+        "execution": {
+          "covered": 8,
+          "total": 8,
+          "ratio": "1.0000",
+          "definition": "有对应判定表用例的规则数 ÷ 规则总数"
+        }
+      },
+      {
+        "key": "transition",
+        "method": "ST",
+        "item": "状态迁移",
+        "design": {
+          "covered": 14,
+          "total": 14,
+          "ratio": "1.0000",
+          "definition": "有对应状态转换用例的迁移数 ÷ 迁移总数"
+        },
+        "execution": {
+          "covered": 12,
+          "total": 14,
+          "ratio": "0.8571",
+          "definition": "有对应状态转换用例的迁移数 ÷ 迁移总数"
+        }
+      },
+      {
+        "key": "illegal_event",
+        "method": "ST",
+        "item": "非法事件",
+        "design": {
+          "covered": 25,
+          "total": 25,
+          "ratio": "1.0000",
+          "definition": "有对应用例的非法事件组合数 ÷ 非法事件组合总数"
+        },
+        "execution": {
+          "covered": 11,
+          "total": 25,
+          "ratio": "0.4400",
+          "definition": "有对应用例的非法事件组合数 ÷ 非法事件组合总数"
+        }
+      }
+    ],
+    "verdicts": {
+      "PASS": 110,
+      "FAIL": 0,
+      "ERROR": 0,
+      "BLOCKED": 16,
+      "INCONCLUSIVE": 0,
+      "SKIPPED": 0,
+      "pending": 0
+    },
+    "verdicts_definition": "六类结论按有效结论统计，有更正时取更正后的结论；SKIPPED 为未执行的用例，pending 为已执行但尚无结论的记录。",
+    "defects": {
+      "created_in_run": 0,
+      "open": 0,
+      "by_status": {
+        "待确认": 0,
+        "已确认": 0,
+        "已撤销": 0,
+        "已关闭": 0
+      },
+      "definition": "缺陷只由 FAIL 产生（T14.3），ERROR 等其他结论不产生缺陷；\"未关闭\"指待确认和已确认"
+    },
+    "previous": null
+  }
+]

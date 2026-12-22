@@ -1,0 +1,69 @@
+{
+  "truth_commit": "c302bd029b5b236207abc31c140dc437e3236d79",
+  "started_at": "2026-12-20T11:57:24.595862+00:00",
+  "finished_at": "2026-12-20T11:57:26.870361+00:00",
+  "source_commit": "c302bd029b5b236207abc31c140dc437e3236d79",
+  "old_baseline": "TL-B2",
+  "old_hash": "7af4c1cfd401615f2e798816c11da4fba8ac7256f4a9f9bdfe3dd746ca9fc2f3",
+  "new_baseline": "TL-B3",
+  "new_hash": "6e30bf74a03f90f7537f9d8a103ad186588f34fb784cfcd4348abc34a5519357",
+  "change_request": "CR-002",
+  "reviewer": "负责人确认（授权代录，E3 实验）",
+  "old_cases": 126,
+  "new_cases": 126,
+  "changed_derivation_keys": [
+    "TC-dom.passenger_count-ECP-02"
+  ],
+  "truth": [
+    "TC-dom.passenger_count-ECP-02"
+  ],
+  "prediction": [
+    "TC-dom.passenger_count-BVA-01",
+    "TC-dom.passenger_count-BVA-02",
+    "TC-dom.passenger_count-BVA-03",
+    "TC-dom.passenger_count-BVA-04",
+    "TC-dom.passenger_count-BVA-05",
+    "TC-dom.passenger_count-BVA-06",
+    "TC-dom.passenger_count-ECP-01",
+    "TC-dom.passenger_count-ECP-02",
+    "TC-dom.passenger_count-ECP-03"
+  ],
+  "true_positive": [
+    "TC-dom.passenger_count-ECP-02"
+  ],
+  "false_positive": [
+    "TC-dom.passenger_count-BVA-01",
+    "TC-dom.passenger_count-BVA-02",
+    "TC-dom.passenger_count-BVA-03",
+    "TC-dom.passenger_count-BVA-04",
+    "TC-dom.passenger_count-BVA-05",
+    "TC-dom.passenger_count-BVA-06",
+    "TC-dom.passenger_count-ECP-01",
+    "TC-dom.passenger_count-ECP-03"
+  ],
+  "false_negative": [],
+  "recall": 1.0,
+  "false_positive_rate": 0.8888888888888888,
+  "regression_ids": [
+    "TC-dom.passenger_count-ECP-01",
+    "TC-dom.passenger_count-ECP-02",
+    "TC-dom.passenger_count-ECP-03",
+    "TC-dom.passenger_count-BVA-01",
+    "TC-dom.passenger_count-BVA-02",
+    "TC-dom.passenger_count-BVA-03",
+    "TC-dom.passenger_count-BVA-04",
+    "TC-dom.passenger_count-BVA-05",
+    "TC-dom.passenger_count-BVA-06"
+  ],
+  "regression_run": "e285bd42-e84b-4bc4-b9e0-81e3cc5d5f49",
+  "regression_status": "finished",
+  "regression_counts": {
+    "PASS": 9,
+    "FAIL": 0,
+    "ERROR": 0,
+    "BLOCKED": 0,
+    "INCONCLUSIVE": 0,
+    "SKIPPED": 0,
+    "pending": 0
+  }
+}
