@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { PageHead } from "../../App";
 import { Badge, Button, Dialog, Empty, Field, inputCls, JsonBlock, Section } from "../../components/ui";
 import { getTestCases } from "../../api/cases";
@@ -133,6 +134,7 @@ function ExecutionDetail({ e }: { e: ExecutionRecord }) {
         {e.verdict && <Badge hex={VERDICT_HEX[e.verdict]}>自动 {VERDICT_CN[e.verdict]}</Badge>}
         {e.corrected_verdict && <Badge hex={VERDICT_HEX[e.corrected_verdict]}>修正为 {VERDICT_CN[e.corrected_verdict]}</Badge>}
         {e.defects.map((d) => <Badge key={d.id} hex={DEFECT_HEX[d.status]}>{d.id.slice(0, 8)} {d.status}</Badge>)}
+        <Link to={`/trace?node=${encodeURIComponent(e.id)}`} className="ml-auto shrink-0 rounded-full border border-ink/15 px-3 py-1 text-xs hover:border-ink/40">追溯</Link>
       </div>
       {vd && <p className="rounded-xl bg-[#f3f2fa] px-4 py-3"><span className="code text-xs text-muted">{vd.reason}</span><br />{vd.message}</p>}
       {e.correction_reason && <p className="note">修正理由（{e.corrected_by}，{fmtTime(e.corrected_at)}）：{e.correction_reason}</p>}

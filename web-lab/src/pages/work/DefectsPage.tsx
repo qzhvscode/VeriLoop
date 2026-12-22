@@ -62,6 +62,7 @@ export function DefectsPage() {
                   </div>
                   <div className="flex flex-col items-end gap-2">
                     <Badge hex={DEFECT_HEX[d.status]}>{d.status}</Badge>
+                    <Link to={`/trace?node=${encodeURIComponent(d.id)}`} onClick={() => wb.setBaselineId(d.baseline_id)} className="rounded-full border border-ink/15 px-3 py-1 text-xs hover:border-ink/40">追溯</Link>
                     {d.status === "待确认" && <Button className="!px-3 !py-1 !text-xs" tone="primary" onClick={() => setConfirming(d)}>确认</Button>}
                   </div>
                 </li>

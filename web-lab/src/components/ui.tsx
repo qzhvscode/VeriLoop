@@ -132,11 +132,13 @@ export const useToast = () => useContext(ToastCtx);
 
 export function ToastHost({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
+  const close = useCallback((id: number) => setItems((xs) => xs.filter((x) => x.id !== id)), []);
   const push = useCallback((kind: "ok" | "err", text: string) => {
     const id = Date.now() + Math.random();
-    setItems((xs) => [...xs, { id, kind, text }]);
-    window.setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), kind === "err" ? 7000 : 3500);
-  }, []);
+    // 错误提示留到用户关闭；同一条错误重复出现时只保留最新的一条。
+    setItems((xs) => [...xs.filter((x) => !(x.kind === "err" && x.text === text)), { id, kind, text }]);
+    if (kind === "ok") window.setTimeout(() => close(id), 3500);
+  }, [close]);
   return (
     <ToastCtx.Provider value={push}>
       {children}
@@ -151,7 +153,12 @@ export function ToastHost({ children }: { children: ReactNode }) {
               className="card pointer-events-auto flex items-start gap-3 !bg-panel p-4"
             >
               <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${t.kind === "ok" ? "bg-pass" : "bg-fail"}`} />
-              <span className="text-sm">{t.text}</span>
+              <span className="max-h-[40vh] min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words text-sm">{t.text}</span>
+              {t.kind === "err" && (
+                <button type="button" onClick={() => close(t.id)} className="shrink-0 text-muted hover:text-ink" aria-label="关闭提示">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+              )}
             </motion.div>
           ))}
         </AnimatePresence>

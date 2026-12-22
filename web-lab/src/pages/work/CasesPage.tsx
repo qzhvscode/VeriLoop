@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { PageHead } from "../../App";
 import { Badge, Button, Empty, inputCls, JsonBlock, Section } from "../../components/ui";
 import { deriveTestCases, getTestCases, type DerivedCase } from "../../api/cases";
@@ -92,6 +93,7 @@ function CaseDetail({ baselineId, item }: { baselineId: string; item: DerivedCas
         <div className="flex items-baseline gap-3">
           <h3 className="font-display text-2xl font-bold text-kcase">{tc.id}</h3>
           <span className="eyebrow">{METHOD_TEXT[tc.method] ?? tc.method}</span>
+          <Link to={`/trace?node=${encodeURIComponent(tc.id)}`} className="ml-auto shrink-0 rounded-full border border-ink/15 px-3 py-1 text-xs hover:border-ink/40">追溯</Link>
         </div>
         <dl className="mt-4 grid grid-cols-[6rem_1fr] gap-y-2 text-sm">
           <dt className="text-muted">约束</dt><dd className="code">{tc.constraint}</dd>

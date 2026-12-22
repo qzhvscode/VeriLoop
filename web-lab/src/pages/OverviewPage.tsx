@@ -47,7 +47,7 @@ export function OverviewPage({ source }: { source: Source }) {
   return (
     <div className="grid gap-10 pt-10 lg:grid-cols-[1fr_1.05fr] lg:items-center">
       <section className="relative">
-        <div className="pointer-events-auto absolute -inset-10 -z-10 opacity-70" aria-hidden="true">
+        <div className="pointer-events-auto absolute -inset-x-4 -inset-y-10 -z-10 md:-inset-x-8 opacity-70" aria-hidden="true">
           <DotGrid dotSize={4} gap={22} baseColor="#DCD9E8" activeColor={SIGNAL_HEX} proximity={110} shockRadius={180} shockStrength={4} />
         </div>
         <p className="eyebrow text-lg">requirement-driven, fully traceable black-box testing</p>
