@@ -27,8 +27,8 @@ core/              VeriLoop 核心（Python 包 veriloop）
     adapters/      外部构件适配器：TrainLab 执行、接口脚本与大模型
 api/               后端服务（FastAPI）
 targets/trainlab/  被测靶场 TrainLab
-web/               前端工作台（React + TypeScript）
-web-lab/           展台：演示用的实验前端，含分析、一键报告、回放和自定义推导方法
+web-lab/           正式前端：七步工作台、分析、一键报告、回放（React + TypeScript）
+web/               最初的工作台，保留作对照
 experiments/       对照实验 E1～E3 的脚本与记录
 model/             UML 源码（PlantUML），各文档的图都由此生成
 docs/              RFC、ADR、需求基线、任务卡、周进度、课程文档
@@ -44,7 +44,7 @@ docs/              RFC、ADR、需求基线、任务卡、周进度、课程文�
 
 ```powershell
 uv sync --all-packages --locked
-npm --prefix web ci
+npm --prefix web-lab ci
 Copy-Item .env.example .env
 ```
 
@@ -62,12 +62,12 @@ uv run uvicorn veriloop_api.main:app --env-file .env --host 127.0.0.1 --port 800
 ```
 
 ```powershell
-# 终端 3：前端工作台
-npm --prefix web run build
-npm --prefix web run preview
+# 终端 3：前端
+npm --prefix web-lab run build
+npm --prefix web-lab run preview
 ```
 
-**3. 打开 http://127.0.0.1:4173**，顶栏显示“已连接”后，在“需求评审”页导入 `core/tests/golden/trainlab/model.yaml`，再按[用户手册](docs/course/09_用户手册.md)第 4.2 节操作。
+**3. 打开 http://127.0.0.1:4173**，顶栏显示“已连接”后，在 operator 处填写姓名，到“01 需求”页导入 `core/tests/golden/trainlab/model.yaml`，再按[用户手册](docs/course/09_用户手册.md)第 4.2 节操作。
 
 自带模型是初始版本，首次全量运行会有 4 条已知的 FAIL，原因和修正方法见手册第 4.2 节第 6 步。
 
@@ -82,9 +82,8 @@ uv run pytest
 uv run ruff check .
 uv run ruff format --check .
 uv run lint-imports
-npm --prefix web run lint
-npm --prefix web test
-npm --prefix web run build
+npm --prefix web-lab test
+npm --prefix web-lab run build
 ```
 
 ## 文档入口

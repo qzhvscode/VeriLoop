@@ -69,3 +69,21 @@ jobs:
         run: npm test --if-present
       - if: steps.detect.outputs.exists == 'true'
         run: npm run build
+
+  web-lab:
+    name: web-lab（正式前端）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-lab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web-lab/package-lock.json
+      - run: npm ci
+      - run: npm test
+      # build 先做类型检查（tsc）再打包
+      - run: npm run build

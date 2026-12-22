@@ -1,13 +1,13 @@
 {
   "name": "veriloop-web-lab",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
-  "description": "VeriLoop 展台：只读的演示前端实验，与主线工作台 web/ 相互独立",
+  "description": "VeriLoop 正式前端：七步工作台、分析、报告与回放",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview --port 4191",
+    "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
